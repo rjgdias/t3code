@@ -410,6 +410,7 @@ export const make = Effect.gen(function* () {
               !opened && canLookUp()
                 ? yield* detail(CommitJson, `${base}/commits/${pull.head}`)
                 : null;
+            const committedAt = commit?.commit.committer?.date;
             events.push({
               key: opened ? `opened:${pull.number}` : `commits:${pull.number}:${pull.head}`,
               topic: "pull-requests",
@@ -420,6 +421,8 @@ export const make = Effect.gen(function* () {
               url: pull.url,
               excerpt: null,
               commit: pull.head,
+              // Any later activity moves `updatedAt`, which would hide whose run made this commit.
+              ...(committedAt === undefined ? {} : { committedAt }),
               failedChecks: [],
             });
           }

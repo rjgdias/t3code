@@ -200,7 +200,11 @@ function harness() {
           assert.notInclude(JSON.stringify(result), "ghp_");
           cursor = result.cursor;
           return [
-            ...result.events.map(({ key }) => key),
+            ...result.events.map(({ key, kind, committedAt }) =>
+              kind === "pull-request-commits" && committedAt !== undefined
+                ? `${key} made ${committedAt}`
+                : key,
+            ),
             ...result.missed.map((topic) => `missed:${topic}`),
           ];
         }),
@@ -230,8 +234,10 @@ describe("GitHubRepositoryEvents", () => {
           assert.deepStrictEqual(yield* read(), ["opened:3", "commits:1:pushed"]);
           assert.deepStrictEqual(yield* read(), []);
           // The pull request that left the list keeps its place.
+          // A comment came after the push, so only the commit says when it was made.
+          host.pages.set("commits/later", { commit: { committer: { date: iso(6) } } });
           host.pages.set("pulls", [pull(2, { head: { sha: "later" }, updated_at: iso(9) })]);
-          assert.deepStrictEqual(yield* read(), ["commits:2:later"]);
+          assert.deepStrictEqual(yield* read(), [`commits:2:later made ${iso(6)}`]);
         }),
       "pull-requests",
     );
