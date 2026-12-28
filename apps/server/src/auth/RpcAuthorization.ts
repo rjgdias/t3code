@@ -169,6 +169,7 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.secondBrainSuggestion]: AuthFilesystemReadScope,
   [WS_METHODS.secondBrainSubscribe]: AuthFilesystemReadScope,
   [WS_METHODS.homeWidgetsSubscribe]: AuthOrchestrationReadScope,
+  [WS_METHODS.teammatesSubscribe]: AuthOrchestrationReadScope,
   [WS_METHODS.workflowsSubscribe]: AuthOrchestrationReadScope,
   [WS_METHODS.workflowsCounts]: AuthOrchestrationReadScope,
   [WS_METHODS.workflowsGet]: AuthOrchestrationReadScope,

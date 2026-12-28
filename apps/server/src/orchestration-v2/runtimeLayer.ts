@@ -21,6 +21,8 @@ import * as ProjectService from "../project/ProjectService.ts";
 import * as ProjectSetupScriptRunner from "../project/ProjectSetupScriptRunner.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as ThreadWorkspaceService from "../project/ThreadWorkspaceService.ts";
+import * as TeammateService from "../teammates/TeammateService.ts";
+import * as TeammateStore from "../teammates/TeammateStore.ts";
 import * as BackgroundCompactionService from "./BackgroundCompactionService.ts";
 import * as CheckpointCaptureService from "./CheckpointCaptureService.ts";
 import * as CheckpointService from "./CheckpointService.ts";
@@ -88,7 +90,7 @@ const layerWorkspaceFoldersProvided = WorkspaceFolders.layer.pipe(
 const layerRuntimePolicyProvided = RuntimePolicy.layerFromProjectStore.pipe(
   Layer.provide(layerWorkspaceFoldersProvided),
   Layer.provide(AgentSourceControlEnvironment.layer),
-  Layer.provide(ProjectStore.layer),
+  Layer.provide(Layer.merge(ProjectStore.layer, TeammateStore.layer)),
 );
 
 const layerEventStoreProvided = EventStore.layerFromOrchestrationEventStore.pipe(
@@ -347,6 +349,18 @@ const layerThreadWorkspaceServiceProvided = ThreadWorkspaceService.layer.pipe(
     ).pipe(Layer.provideMerge(layerProjectService)),
   ),
 );
+const layerTeammatesProvided = TeammateService.layer.pipe(
+  Layer.provide(
+    Layer.mergeAll(
+      layerThreadLaunchProvided,
+      layerThreadManagementProvided,
+      layerThreadWorkspaceServiceProvided,
+      layerScheduledTaskProvided,
+    ),
+  ),
+  // Layers memoize by reference, so runtime policy and the MCP tools read this same store.
+  Layer.provideMerge(TeammateStore.layer),
+);
 const layerProviderContinuationWorkerProvided = ProviderContinuationService.layer.pipe(
   Layer.provide(
     Layer.mergeAll(layerThreadManagementProvided, IdAllocator.layer, EffectOutbox.layer),
@@ -455,6 +469,7 @@ export const layerProduction = Layer.mergeAll(
   layerScheduledTaskProvided,
   layerWorkflowsProvided,
   layerThreadWorkspaceServiceProvided,
+  layerTeammatesProvided,
   layerSecretRequestsProvided,
   layerFeedbackStoreProvided,
   GuestShareService.layer.pipe(Layer.provide(layerOrchestratorProvided)),

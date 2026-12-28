@@ -1656,6 +1656,29 @@ export function summarizeT3ToolCalls(
           );
       break;
     }
+    case "teammate-list": {
+      const count = selected.length;
+      label = done
+        ? resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Listed teammates ${{ count }} time`,
+                other: part`Listed teammates ${{ count }} times`,
+              },
+            )}`,
+          )
+        : resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Tried to list teammates ${{ count }} time`,
+                other: part`Tried to list teammates ${{ count }} times`,
+              },
+            )}`,
+          );
+      break;
+    }
     case "note-search": {
       const count = selected.length;
       label = done

@@ -3861,6 +3861,18 @@
   ],
   "7b7048dd26546035": [["count", "plural", { "few": ["Przejrzano ", ["count"], " pull requesty"], "many": ["Przejrzano ", ["count"], " pull requestów"], "one": ["Przejrzano ", ["count"], " pull request"], "other": ["Przejrzano ", ["count"], " pull requestów"] }]],
   "9a2772060dcbd67b": [["count", "plural", { "few": ["Próbowano przejrzeć ", ["count"], " pull requesty"], "many": ["Próbowano przejrzeć ", ["count"], " pull requestów"], "one": ["Próbowano przejrzeć ", ["count"], " pull request"], "other": ["Próbowano przejrzeć ", ["count"], " pull requestów"] }]],
+  "5caa3ffc13b3a14d": "Recenzent",
+  "eeb4943cac98c63f": "Czyta zmiany i wskazuje, co może się zepsuć.",
+  "a6a7d1dab7c85ea9": "Przejrzyj zmiany w kodzie, które wskażę. Szukaj błędów, pominiętych przypadków i wszystkiego, co trudno zrozumieć. Wyjaśnij każdy problem prostym językiem, podaj plik i powiedz, dlaczego to ważne. Nie edytuj plików, chyba że o to poproszę.",
+  "08374816089175e9": "Naprawa błędów",
+  "cbf4a1727c8dc0c6": "Znajduje przyczynę problemu i ją usuwa.",
+  "f89e475f4f11e642": "Napraw błędy, które opiszę. Najpierw odtwórz problem i znajdź jego przyczynę, a potem wprowadź najmniejszą zmianę, która go naprawia, i sprawdź, czy działa. Powiedz, co było nie tak, co zostało zmienione i czego nie udało się sprawdzić.",
+  "50085138466ddee8": "Planista dnia",
+  "5f52b8594ab58745": "Zamienia otwarte sprawy w krótki plan na dziś.",
+  "79b480c6194faa2e": "Pomóż mi zaplanować dzień. Przejrzyj ostatnią pracę w tym projekcie i to, co ci powiem, a potem zaproponuj krótką listę na dziś w kolejności ważności. Powiedz, co jest zablokowane i co wymaga mojej decyzji. Nie zaczynaj pracy bez mojej zgody.",
+  "4651604c6c12c2fb": "Autor nowości",
+  "2fac06173ef5518a": "Wyjaśnia, co się zmieniło, osobom korzystającym z projektu.",
+  "67719b888401ce0b": "Napisz krótkie nowości o tym, co zmieniło się w tym projekcie, dla osób, które z niego korzystają. Używaj prostego języka, zacznij od tego, co dla nich najważniejsze, i pomiń szczegóły wewnętrzne. Sprawdź każde stwierdzenie z rzeczywistymi zmianami. Pokaż mi tekst i go nie publikuj.",
   "9540ac14fc2ed0ee": "Niestandardowy (zgodny z OpenAI)",
   "74b268ebb7cc202f": "Ten sekret zapisano dla starego adresu URL. Wybierz inny albo usuń ten generator i dodaj go ponownie.",
   "a4ac071959ee3a5d": "Wpisz adres http:// lub https://.",
@@ -8368,6 +8380,16 @@
         "one": ["Próbowano ustawić widżet ekranu początkowego ", ["count"], " raz"],
         "other": ["Próbowano ustawić widżety ekranu początkowego ", ["count"], " razy"]
       }
+    ]
+  ],
+  "fbbff922e05bff16": [
+    ["count", "plural", { "few": ["Wyświetlono listę współpracowników ", ["count"], " razy"], "many": ["Wyświetlono listę współpracowników ", ["count"], " razy"], "one": ["Wyświetlono listę współpracowników ", ["count"], " raz"], "other": ["Wyświetlono listę współpracowników ", ["count"], " razy"] }]
+  ],
+  "6e664160fdb957b1": [
+    [
+      "count",
+      "plural",
+      { "few": ["Próbowano wyświetlić listę współpracowników ", ["count"], " razy"], "many": ["Próbowano wyświetlić listę współpracowników ", ["count"], " razy"], "one": ["Próbowano wyświetlić listę współpracowników ", ["count"], " raz"], "other": ["Próbowano wyświetlić listę współpracowników ", ["count"], " razy"] }
     ]
   ],
   "55f5c0bef715e69a": [["count", "plural", { "few": ["Przeszukano notatki ", ["count"], " razy"], "many": ["Przeszukano notatki ", ["count"], " razy"], "one": ["Przeszukano notatki ", ["count"], " raz"], "other": ["Przeszukano notatki ", ["count"], " razy"] }]],

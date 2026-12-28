@@ -101,6 +101,7 @@ import { MessageToolkit } from "../../mcp/toolkits/message/tools.ts";
 import { OrchestratorToolkit } from "../../mcp/toolkits/orchestrator/tools.ts";
 import { PreviewControlsToolkit } from "../../mcp/toolkits/previewControls/tools.ts";
 import { ProjectToolkit } from "../../mcp/toolkits/project/tools.ts";
+import { TeammateToolkit } from "../../mcp/toolkits/teammate/tools.ts";
 import { ThemeToolkit } from "../../mcp/toolkits/theme/tools.ts";
 import { HomeWidgetToolkit } from "../../mcp/toolkits/homeWidgets/tools.ts";
 import { SecondBrainToolkit } from "../../mcp/toolkits/secondBrain/tools.ts";
@@ -913,6 +914,7 @@ describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () =
       ...Object.values(WorktreeToolkit.tools),
       ...Object.values(ProjectToolkit.tools),
       ...Object.values(EnvironmentToolkit.tools),
+      ...Object.values(TeammateToolkit.tools),
       ...Object.values(ThemeToolkit.tools),
       ...Object.values(HomeWidgetToolkit.tools),
       ...Object.values(SecondBrainToolkit.tools),
@@ -956,21 +958,24 @@ describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () =
       }),
     );
     assert.notEqual(rotatedKey, initialKey);
-    const keyFor = (folderPath?: string) =>
-      ClaudeAdapter.claudeEffectiveQueryPolicyKey(
-        queryPolicy,
-        overrides,
-        folderPath === undefined
-          ? undefined
-          : {
-              folders: [{ name: "api", path: folderPath, isGitRepository: true }],
-              extraRoots: [folderPath],
-            },
-      );
+    const keyFor = (folderPath?: string, standingInstructions?: string) =>
+      ClaudeAdapter.claudeEffectiveQueryPolicyKey(queryPolicy, overrides, {
+        standingInstructions,
+        workspace:
+          folderPath === undefined
+            ? undefined
+            : {
+                folders: [{ name: "api", path: folderPath, isGitRepository: true }],
+                extraRoots: [folderPath],
+              },
+      });
     assert.equal(keyFor(), initialKey);
     assert.notEqual(keyFor("/repos/api"), initialKey);
     assert.notEqual(keyFor("/repos/api"), keyFor("/repos/api-moved"));
     assert.equal(keyFor("/repos/api"), keyFor("/repos/api"));
+    // A teammate's edited job reaches Claude only through a new query.
+    assert.notEqual(keyFor(undefined, "Review code."), initialKey);
+    assert.notEqual(keyFor(undefined, "Review code."), keyFor(undefined, "Fix bugs."));
   });
 
   it("adds user servers and skill switches next to t3-code, and reopens when they change", () => {

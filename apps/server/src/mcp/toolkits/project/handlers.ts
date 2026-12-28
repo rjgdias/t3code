@@ -34,6 +34,7 @@ import { mutateProjectWithClone } from "../../../project/ProjectMutation.ts";
 import * as ManagedProjectFolders from "../../../project/ManagedProjectFolders.ts";
 import * as Repositories from "../../../sourceControl/SourceControlRepositoryService.ts";
 import * as GitVcsDriver from "../../../vcs/GitVcsDriver.ts";
+import * as TeammateStore from "../../../teammates/TeammateStore.ts";
 import * as WorkspacePaths from "../../../workspace/WorkspacePaths.ts";
 import * as ServerSettings from "../../../serverSettings.ts";
 import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
@@ -656,10 +657,12 @@ const launchesThread = McpToolAccess.startsThreads(
       const run = result.projection.runs.find((run) => run.userMessageId === messageId);
       // A retry leaves the thread's group to the user. One that raced the first call only
       // shows as resumed.
-      if (caller !== undefined && !replaying && !result.resumed)
+      if (caller !== undefined && !replaying && !result.resumed) {
         yield* SpawnGroup.groupSpawnedThread(scope, context.threads, caller.id, (group) =>
           SpawnGroup.joinSpawnGroup(context.threads, thread.id, group),
         );
+        yield* TeammateStore.joinTeamOf(caller.id, thread.id);
+      }
       const link = McpInvocationContext.threadLinkFor(scope, thread.id, thread.title);
       if (input.notifyOnCompletion === true && caller !== undefined && run !== undefined)
         yield* (yield* LaunchNotices.LaunchNotices).watch({

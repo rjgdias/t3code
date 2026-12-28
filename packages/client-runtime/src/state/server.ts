@@ -1866,6 +1866,10 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:server:home-widgets:live",
       tag: WS_METHODS.homeWidgetsSubscribe,
     }),
+    teammatesLive: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+      label: "environment-data:server:teammates:live",
+      tag: WS_METHODS.teammatesSubscribe,
+    }),
     // A cold transcript scan is measured in seconds, so persist settled daily summaries
     // locally and keep results warm across window switches and revisits. Automatic reads
     // allow the server to reuse a recent superset scan; explicit Refresh forces a fresh scan.
@@ -2276,6 +2280,30 @@ export function createServerEnvironmentAtoms<R, E>(
     deleteHomeWidget: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:home-widget:delete",
       tag: WS_METHODS.homeWidgetsDelete,
+      scheduler: configScheduler,
+      concurrency: configConcurrency,
+    }),
+    saveTeammate: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:teammate:save",
+      tag: WS_METHODS.teammatesSave,
+      scheduler: configScheduler,
+      concurrency: configConcurrency,
+    }),
+    deleteTeammate: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:teammate:delete",
+      tag: WS_METHODS.teammatesDelete,
+      scheduler: configScheduler,
+      concurrency: configConcurrency,
+    }),
+    setTeammateTeamThread: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:teammate:set-team-thread",
+      tag: WS_METHODS.teammatesSetTeamThread,
+      scheduler: configScheduler,
+      concurrency: configConcurrency,
+    }),
+    openTeammateConversation: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:teammate:open-conversation",
+      tag: WS_METHODS.teammatesOpenConversation,
       scheduler: configScheduler,
       concurrency: configConcurrency,
     }),

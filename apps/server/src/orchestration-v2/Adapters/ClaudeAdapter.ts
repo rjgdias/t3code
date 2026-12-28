@@ -3111,6 +3111,7 @@ export function makeClaudeQueryOptions(input: {
   readonly cwd: string | null;
   /** The thread's other folders: listed in the system prompt and granted as directories. */
   readonly workspace?: ProviderAdapter.ProviderAdapterRuntimePolicy["workspace"];
+  readonly standingInstructions?: string;
   readonly attachmentsDir?: string;
   readonly settings?: ClaudeSettings;
   readonly promptSuggestions?: boolean;
@@ -3294,7 +3295,11 @@ export function makeClaudeQueryOptions(input: {
         buildRuntimeInstructions({
           harness: "Claude Code",
           agentFeedback,
-          runtimePolicy: { cwd: input.cwd, workspace: input.workspace },
+          runtimePolicy: {
+            cwd: input.cwd,
+            workspace: input.workspace,
+            standingInstructions: input.standingInstructions,
+          },
         }) +
           CLAUDE_BACKGROUND_MOVE_INSTRUCTIONS +
           (input.mcpServers?.[CLAUDE_T3_MCP_SERVER] === undefined
@@ -3414,6 +3419,7 @@ export const CLAUDE_READ_ONLY_T3_MCP_ALLOWED_TOOLS: ReadonlyArray<string> = [
   "mcp__t3-code__t3_widget_list",
   "mcp__t3-code__t3_note_search",
   "mcp__t3-code__t3_note_read",
+  "mcp__t3-code__t3_teammate_list",
   "mcp__t3-code__html_preview",
   "mcp__t3-code__html_render",
   "mcp__t3-code__send_to_user",
@@ -4782,11 +4788,15 @@ export function claudeEffectiveQueryPolicyKey(
     /** Identifies the workspace variables: a process keeps the ones it started with. */
     readonly environmentKey?: string;
   },
-  // Folders are fixed when a query starts, so a changed list needs a new one.
-  workspace?: ProviderAdapter.ProviderAdapterRuntimePolicy["workspace"],
+  // Folders and standing instructions are fixed when a query starts, so a change needs a new one.
+  fixedAtStart?: Pick<
+    ProviderAdapter.ProviderAdapterRuntimePolicy,
+    "workspace" | "standingInstructions"
+  >,
 ): string {
   return JSON.stringify({
-    workspace,
+    workspace: fixedAtStart?.workspace,
+    standingInstructions: fixedAtStart?.standingInstructions,
     environment: mcpOverrides.environmentKey ?? "[]",
     runtimePolicy: claudeRuntimeQueryPolicyKey({
       ...queryPolicy,
@@ -17112,7 +17122,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           const openedQueryPolicyKey = claudeEffectiveQueryPolicyKey(
             queryPolicy,
             { ...mcpOverrides, environmentKey },
-            turnInput.runtimePolicy.workspace,
+            turnInput.runtimePolicy,
           );
           const backgroundWorkPolicyKey = claudeEffectiveQueryPolicyKey(queryPolicy, {
             ...mcpOverrides,
@@ -17401,6 +17411,9 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             ...(turnInput.runtimePolicy.workspace === undefined
               ? {}
               : { workspace: turnInput.runtimePolicy.workspace }),
+            ...(turnInput.runtimePolicy.standingInstructions === undefined
+              ? {}
+              : { standingInstructions: turnInput.runtimePolicy.standingInstructions }),
             attachmentsDir,
             settings: adapterOptions.settings,
             promptSuggestions,

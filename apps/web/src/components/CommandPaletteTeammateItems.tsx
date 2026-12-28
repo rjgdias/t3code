@@ -1,0 +1,84 @@
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import { useNavigate } from "@tanstack/react-router";
+import { useGT, useMessages } from "gt-react";
+import { EyeIcon, UserRoundPlusIcon, UsersRoundIcon } from "lucide-react";
+
+import { useEnvironments } from "../state/environments";
+import { useEnvironmentsWithScope } from "../state/session";
+import { useTeammateEnvironments, useTeammates } from "../state/teammates";
+import { type CommandPaletteActionItem, ITEM_ICON_CLASS } from "./CommandPalette.logic";
+import { TEAMMATE_STATE_LABELS, TeammateFace } from "./teammates/TeammateFace";
+import { openTeammateDialog, projectOfThread } from "./teammates/teammateDialogStore";
+import { useTeammateActions } from "./teammates/useTeammateActions";
+
+export function useCommandPaletteTeammateItems(
+  activeThread: Pick<EnvironmentThreadShell, "environmentId" | "projectId"> | null,
+): ReadonlyArray<CommandPaletteActionItem> {
+  const gt = useGT();
+  const m = useMessages();
+  const navigate = useNavigate();
+  const supporting = useTeammateEnvironments();
+  const operable = useEnvironmentsWithScope(supporting, AuthOrchestrationOperateScope);
+  const teammates = useTeammates();
+  const { environments } = useEnvironments();
+  const actions = useTeammateActions();
+  if (supporting.length === 0) return [];
+
+  const severalEnvironments = new Set(teammates.map((entry) => entry.environmentId)).size > 1;
+  return [
+    ...(operable.size === 0
+      ? []
+      : [
+          {
+            kind: "action" as const,
+            value: "action:new-teammate",
+            searchTerms: ["new teammate", "create agent", "permanent agent"],
+            title: gt`New teammate`,
+            icon: <UserRoundPlusIcon className={ITEM_ICON_CLASS} />,
+            run: async () =>
+              openTeammateDialog({ kind: "create", ...projectOfThread(activeThread) }),
+          },
+        ]),
+    {
+      kind: "action",
+      value: "action:manage-teammates",
+      searchTerms: ["teammates", "agents", "settings"],
+      title: gt`Manage teammates`,
+      icon: <UsersRoundIcon className={ITEM_ICON_CLASS} />,
+      run: async () => {
+        await navigate({ to: "/settings/teammates" });
+      },
+    },
+    ...teammates.flatMap((entry): ReadonlyArray<CommandPaletteActionItem> => {
+      const { teammate } = entry;
+      const machine = severalEnvironments
+        ? environments.find(({ environmentId }) => environmentId === entry.environmentId)?.label
+        : undefined;
+      const state = m(TEAMMATE_STATE_LABELS[entry.state]);
+      return [
+        {
+          kind: "action",
+          value: `action:open-teammate:${entry.key}`,
+          searchTerms: ["open teammate", teammate.name],
+          title: gt`Open ${{ name: teammate.name }}`,
+          description: machine ? `${state} · ${machine}` : state,
+          icon: <TeammateFace face={teammate.face} color={teammate.color} className="size-4" />,
+          run: () => actions.openConversation(entry),
+        },
+        ...(teammate.hidden && operable.has(entry.environmentId)
+          ? [
+              {
+                kind: "action" as const,
+                value: `action:show-teammate:${entry.key}`,
+                searchTerms: ["show teammate", "unhide", teammate.name],
+                title: gt`Show ${{ name: teammate.name }} in the sidebar`,
+                icon: <EyeIcon className={ITEM_ICON_CLASS} />,
+                run: () => actions.show(entry),
+              },
+            ]
+          : []),
+      ];
+    }),
+  ];
+}

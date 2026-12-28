@@ -32,6 +32,11 @@ import {
   type ThreadActionMenuState,
 } from "../components/threadActionMenu.logic";
 import { titleRegenerationToast } from "../components/threadTitleRegenerationToast";
+import {
+  teammateMenuTarget,
+  teammateThreadMenuItem,
+} from "../components/teammates/teammateThreadMenu";
+import { useTeammateActions } from "../components/teammates/useTeammateActions";
 import { stackedThreadToast, toastManager } from "../components/ui/toast";
 import { copyThreadReference } from "../lib/copyThreadReference";
 import { popOutThread } from "../threadPopoutActions";
@@ -106,6 +111,7 @@ export function useThreadActionMenu(input: {
     turnThreadIntoProject,
   } = useThreadActions();
   const setThreadGroups = useSetThreadGroups();
+  const { moveThread: moveToTeammate } = useTeammateActions();
   const regenerateThreadTitle = useOrchestrationCommand(threadEnvironment.regenerateTitle, {
     reportFailure: false,
   });
@@ -158,6 +164,7 @@ export function useThreadActionMenu(input: {
         isPoppedOut: wasPoppedOut,
         canRename: onStartRename !== undefined,
         ...(groups ? { grouped: !!thread.group, groups } : {}),
+        teammates: teammateThreadMenuItem(thread, m),
         branch: thread.branch ?? null,
         isPinned: thread.pinnedAt != null,
         isSettled: supports.settlement && thread.settledOverride === "settled",
@@ -216,6 +223,11 @@ export function useThreadActionMenu(input: {
         // Read again: a group can be renamed or removed while the menu is open.
         const group = joinableGroups([thread])?.find((g) => g.id === action.slice("group:".length));
         if (group) void setThreadGroups([{ thread, group }]);
+        return;
+      }
+      const teammateId = teammateMenuTarget(action);
+      if (teammateId !== undefined) {
+        await moveToTeammate(threadRef, teammateId);
         return;
       }
       const reportFailure = async (

@@ -76,6 +76,7 @@ import {
   PI_T3_INLINE_CONTEXT_COMMAND,
   PI_T3_PREPARED_COMPACTION_COMMAND,
   PI_T3_SERVICE_TIER_COMMAND,
+  PI_T3_STANDING_INSTRUCTIONS_COMMAND,
 } from "./mcpExtensionSource.ts";
 import { makePiRpcConnection, PiRpcTimeoutError } from "./rpc.ts";
 
@@ -1161,6 +1162,38 @@ describe("PiAdapter", () => {
           .allRequests()
           .flatMap((r) => (String(r["message"]).startsWith(tierCmd) ? [r["message"]] : [])),
         [`${tierCmd} priority`, `${tierCmd} priority`, `${tierCmd} ultrafast`, tierCmd],
+      );
+    }),
+  );
+
+  piTest(
+    "sends a teammate's job before every prompt, and clears it once",
+    Effect.gen(function* () {
+      const { fake, thread } = yield* openPi();
+      const jobs = ['<teammate>\nSay "hi".\n</teammate>', "<teammate>\nFix bugs.\n</teammate>"];
+      for (const standingInstructions of [
+        undefined,
+        jobs[0],
+        jobs[0],
+        jobs[1],
+        undefined,
+        undefined,
+      ]) {
+        const turn = yield* thread.startTurn("Go", {
+          runtimePolicy: { ...BASE_POLICY, standingInstructions },
+        });
+        while ((yield* fake.takeRequest("prompt"))["message"] !== "Go") {}
+        yield* fake.emitTurnEnd();
+        assert.equal((yield* turn.awaitTerminal()).status, "completed");
+      }
+      const command = `/${PI_T3_STANDING_INSTRUCTIONS_COMMAND}`;
+      const set = (job: string | undefined) => `${command} ${JSON.stringify(job)}`;
+      assert.deepEqual(
+        fake
+          .requestsOf("prompt")
+          .map((request) => String(request["message"]))
+          .filter((message) => message === "Go" || message.startsWith(command)),
+        ["Go", set(jobs[0]), "Go", set(jobs[0]), "Go", set(jobs[1]), "Go", command, "Go", "Go"],
       );
     }),
   );

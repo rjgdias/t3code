@@ -15,6 +15,7 @@ import {
   PI_T3_INLINE_CONTEXT_COMMAND,
   PI_T3_PREPARED_COMPACTION_COMMAND,
   PI_T3_SERVICE_TIER_COMMAND,
+  PI_T3_STANDING_INSTRUCTIONS_COMMAND,
 } from "./mcpExtensionSource.ts";
 import { loadMcpBridge, mcpExtensionScript } from "./mcpBridge.testkit.ts";
 
@@ -118,6 +119,32 @@ describe("Pi orchestration prompt section", () => {
       );
       assert.include(JSON.stringify(sections), "## T3 Code browser");
     }
+  });
+
+  it("adds a teammate's job to the prompt until T3 Code changes or clears it", async () => {
+    const bridge = await loadMcpBridge();
+    const setJob = bridge.commands.get(PI_T3_STANDING_INSTRUCTIONS_COMMAND)!;
+    const prompt = async () => {
+      const ctx = { ui: { notify: assert.fail } };
+      const start = bridge.handlers.get("before_agent_start")!;
+      const sections: Record<string, string> = {};
+      await start({ systemPrompt: "base", systemPromptOptions: { sections } }, ctx);
+      const appended = (await start({ systemPrompt: "base" }, ctx))!.systemPrompt;
+      return { appended, section: sections.t3_code_orchestration! };
+    };
+    const plain = await prompt();
+    for (const job of [
+      '<teammate>\nSay "hi".\n</teammate>',
+      "<teammate>\nFix bugs.\n</teammate>",
+    ]) {
+      await setJob(JSON.stringify(job));
+      assert.deepEqual(await prompt(), {
+        appended: `${plain.appended}\n\n${job}`,
+        section: `${plain.section}\n\n${job}`,
+      });
+    }
+    await setJob("");
+    assert.deepEqual(await prompt(), plain);
   });
 
   it("routes delegation according to the active Pi tools on each turn", async () => {

@@ -214,6 +214,29 @@ describe("T3 device instructions", () => {
       assert.equal(stripT3PromptInstructions(own), own);
     }
 
+    // A teammate's job trails the runtime block, with and without a folder list before it.
+    const block = (withFolders: boolean) =>
+      buildRuntimeInstructions({
+        harness: "Cursor",
+        runtimePolicy: {
+          cwd: "/work/app",
+          standingInstructions: "<teammate>\nReview code.\n</teammate>",
+          ...(withFolders
+            ? {
+                workspace: {
+                  folders: [{ name: "api", path: "/work/api", isGitRepository: true }],
+                  extraRoots: [],
+                },
+              }
+            : {}),
+        },
+      });
+    for (const withFolders of [false, true]) {
+      assert.equal(stripT3PromptInstructions(`Hi\n${block(withFolders)}`), "Hi");
+    }
+    const quotesJob = `${block(false)}\nWhat is this job?`;
+    assert.equal(stripT3PromptInstructions(quotesJob), quotesJob);
+
     const prose = "Why does <t3_code_instructions> show up in chat?";
     assert.equal(stripT3PromptInstructions(prose), prose);
   });

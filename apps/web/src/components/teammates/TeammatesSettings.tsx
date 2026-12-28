@@ -1,0 +1,163 @@
+import type { TeammateEntry } from "@t3tools/client-runtime/state/teammates";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import { T, useGT, useMessages, Var } from "gt-react";
+import { MoreHorizontalIcon, PlusIcon } from "lucide-react";
+
+import { useEnvironments } from "../../state/environments";
+import { useEnvironmentsWithScope } from "../../state/session";
+import { useTeammateEnvironments, useTeammates } from "../../state/teammates";
+import { textDirection } from "../../textDirection";
+import { SettingsPageContainer, SettingsRow, SettingsSection } from "../settings/settingsLayout";
+import { useSearchableSetting } from "../settings/settingsSearch";
+import { Button } from "../ui/button";
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "../ui/empty";
+import { Menu, MenuTrigger } from "../ui/menu";
+import { openTeammateDialog } from "./teammateDialogStore";
+import { TEAMMATE_STATE_LABELS, TeammateFace } from "./TeammateFace";
+import { TeammateMenuPopup } from "./TeammateMenu";
+
+function TeammateSettingsRow({ entry }: { readonly entry: TeammateEntry }) {
+  const gt = useGT();
+  const m = useMessages();
+  const { teammate, state } = entry;
+  return (
+    <SettingsRow
+      title={
+        <span className="flex items-center gap-2">
+          <TeammateFace face={teammate.face} color={teammate.color} />
+          <span dir={textDirection(teammate.name)}>{teammate.name}</span>
+        </span>
+      }
+      description={
+        <span dir="auto" className="line-clamp-2">
+          {teammate.job}
+        </span>
+      }
+      status={
+        teammate.hidden
+          ? gt`${{ state: m(TEAMMATE_STATE_LABELS[state]) }} · Hidden from the sidebar`
+          : m(TEAMMATE_STATE_LABELS[state])
+      }
+      control={
+        <Menu>
+          <MenuTrigger
+            render={
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                aria-label={gt`Actions for ${{ name: teammate.name }}`}
+              />
+            }
+          >
+            <MoreHorizontalIcon />
+          </MenuTrigger>
+          <TeammateMenuPopup entry={entry} />
+        </Menu>
+      }
+    />
+  );
+}
+
+export function TeammatesSettings() {
+  const gt = useGT();
+  const section = useSearchableSetting()("teammates");
+  const supporting = useTeammateEnvironments();
+  const entries = useTeammates();
+  const { environments } = useEnvironments();
+  const canCreate = useEnvironmentsWithScope(supporting, AuthOrchestrationOperateScope).size > 0;
+  const labelOf = (id: string) =>
+    environments.find(({ environmentId }) => environmentId === id)?.label ?? id;
+  return (
+    <SettingsPageContainer>
+      <SettingsSection
+        {...section}
+        variant="plain"
+        description={
+          <T>
+            Agents with a name, a job and a conversation that stays. They use the same permissions
+            as your other threads.
+          </T>
+        }
+        headerAction={
+          <Button
+            size="xs"
+            variant="ghost-muted"
+            disabled={!canCreate}
+            onClick={() => openTeammateDialog({ kind: "create" })}
+          >
+            <PlusIcon />
+            <T>New teammate</T>
+          </Button>
+        }
+      >
+        {supporting.length === 0 ? (
+          <Empty>
+            <EmptyHeader>
+              <EmptyTitle>
+                <T>Teammates are not available here</T>
+              </EmptyTitle>
+              <EmptyDescription>
+                <T>
+                  Connect an environment to see its teammates. If one is connected, it runs an older
+                  T3 Code: update it.
+                </T>
+              </EmptyDescription>
+            </EmptyHeader>
+          </Empty>
+        ) : (
+          <div className="space-y-8">
+            {supporting.map(({ environmentId, storageProblem, loaded, failed }) => {
+              const own = entries.filter((entry) => entry.environmentId === environmentId);
+              const label = labelOf(environmentId);
+              return (
+                <SettingsSection
+                  key={environmentId}
+                  title={label}
+                  hideTitle={supporting.length === 1}
+                >
+                  {storageProblem !== null ? (
+                    <SettingsRow
+                      role="alert"
+                      title={gt`The teammates file has a problem`}
+                      description={
+                        storageProblem === "damaged" ? (
+                          <T>
+                            Part of the file could not be read. A copy is kept next to it before the
+                            next change is saved.
+                          </T>
+                        ) : (
+                          <T>
+                            The file exists but could not be read, so changes are off. Check its
+                            permissions on that machine and restart T3 Code.
+                          </T>
+                        )
+                      }
+                    />
+                  ) : null}
+                  {own.map((entry) => (
+                    <TeammateSettingsRow key={entry.key} entry={entry} />
+                  ))}
+                  {own.length === 0 && storageProblem === null ? (
+                    <SettingsRow
+                      title={
+                        failed ? (
+                          <T>
+                            Could not load the teammates of <Var>{label}</Var>
+                          </T>
+                        ) : loaded ? (
+                          <T>No teammates yet</T>
+                        ) : (
+                          <T>Loading teammates…</T>
+                        )
+                      }
+                    />
+                  ) : null}
+                </SettingsSection>
+              );
+            })}
+          </div>
+        )}
+      </SettingsSection>
+    </SettingsPageContainer>
+  );
+}

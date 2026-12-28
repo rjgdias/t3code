@@ -349,6 +349,41 @@ describe("CodexAdapter runtime policy", () => {
     }),
   );
 
+  it.effect("sends a teammate's job beside the folder list, also without T3 Code's tools", () =>
+    Effect.gen(function* () {
+      const standingInstructions = "<teammate>\nReview code.\n</teammate>";
+      const workspace = {
+        folders: [{ name: "api", path: "/work/api", isGitRepository: true }],
+        extraRoots: ["/work/api"],
+      };
+      const contextOf = (
+        policy: Partial<
+          Parameters<typeof CodexAdapter.buildCodexTurnStartParams>[0]["runtimePolicy"]
+        >,
+      ) =>
+        CodexAdapter.buildCodexTurnStartParams({
+          nativeThreadId: "native-teammate",
+          codexInput: [{ type: "text", text: "test" }],
+          runtimePolicy: {
+            runtimeMode: "full-access",
+            interactionMode: "default",
+            cwd: "/work/app",
+            ...policy,
+          },
+          modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" },
+          hasT3Mcp: false,
+        }).pipe(Effect.map((params) => params.additionalContext));
+
+      const job = {
+        t3_code_teammate: { kind: "application" as const, value: standingInstructions },
+      };
+      assert.deepEqual(yield* contextOf({ standingInstructions }), job);
+      const withFolders = yield* contextOf({ standingInstructions, workspace });
+      assert.deepEqual(Object.keys(withFolders ?? {}), ["t3_code_workspace", "t3_code_teammate"]);
+      assert.isUndefined(yield* contextOf({}));
+    }),
+  );
+
   it.effect("sends MCP app model context as untrusted Codex context", () =>
     Effect.gen(function* () {
       const policy = { runtimeMode: "full-access", interactionMode: "default", cwd: null } as const;

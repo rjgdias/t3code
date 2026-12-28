@@ -1,11 +1,35 @@
 import { assert, describe, it } from "@effect/vitest";
 
+import type { ProviderAdapterRuntimePolicy } from "./ProviderAdapter.ts";
 import {
   buildRuntimeInstructions,
   PULL_REQUEST_LINKING_INSTRUCTIONS,
 } from "./runtimeInstructions.ts";
 
 describe("buildRuntimeInstructions", () => {
+  it("ends with a thread's standing instructions, after its folder list", () => {
+    const standingInstructions = "<teammate>\nReview code.\n</teammate>";
+    const policy = {
+      runtimeMode: "full-access",
+      interactionMode: "default",
+      cwd: "/work/app",
+    } as const;
+    const text = (runtimePolicy: ProviderAdapterRuntimePolicy) =>
+      buildRuntimeInstructions({ harness: "Cursor", runtimePolicy });
+    assert.equal(
+      text({ ...policy, standingInstructions }),
+      `${text(policy)}\n\n${standingInstructions}`,
+    );
+    const workspace = {
+      folders: [{ name: "api", path: "/work/api", isGitRepository: true }],
+      extraRoots: [],
+    };
+    assert.equal(
+      text({ ...policy, workspace, standingInstructions }),
+      `${text({ ...policy, workspace })}\n\n${standingInstructions}`,
+    );
+  });
+
   it("lists a multi-folder thread's folders and leaves single-folder text unchanged", () => {
     const base = { runtimeMode: "full-access", interactionMode: "default" } as const;
     const single = buildRuntimeInstructions({ harness: "Codex" });

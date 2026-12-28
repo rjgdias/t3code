@@ -5,6 +5,7 @@ import type { SnoozePreset } from "@t3tools/client-runtime/state/thread-settled"
 import { mSource, msg } from "gt-react";
 
 import type { MessageResolver } from "../i18n/messages";
+import type { TeammateMenuId } from "./teammates/teammateThreadMenu";
 
 export type ThreadActionMenuId =
   | "find"
@@ -23,6 +24,7 @@ export type ThreadActionMenuId =
   | `snooze:${string}`
   | "unsnooze"
   | GroupMenuId
+  | TeammateMenuId
   | "rename"
   | "regenerate-title"
   | "mark-unread"
@@ -116,6 +118,8 @@ export interface ThreadActionMenuState {
   readonly grouped?: boolean;
   /** The groups this thread can join. */
   readonly groups?: ReadonlyArray<ThreadGroup>;
+  /** Null where the thread cannot join a teammate's team. */
+  readonly teammates?: ContextMenuItem<TeammateMenuId> | null;
   readonly branch: string | null;
   readonly isPinned: boolean;
   readonly isSettled: boolean;
@@ -490,6 +494,7 @@ export function buildSidebarThreadMenuItems(
         },
         organize,
       ),
+      ...(state.teammates ? [state.teammates] : []),
     ],
     [
       ...(state.canPopout
@@ -605,6 +610,7 @@ export function buildThreadActionMenuItems(
     ...(state.grouped !== undefined
       ? buildGroupMenuItems({ grouped: state.grouped, groups: state.groups ?? [] }, resolve)
       : []),
+    ...(state.teammates ? [{ ...state.teammates, icon: "users-round" }] : []),
     {
       id: "rename",
       label: resolve(msg("Rename thread")),

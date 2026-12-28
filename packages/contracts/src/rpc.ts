@@ -549,6 +549,19 @@ import {
   HomeWidgetListResult,
 } from "./homeWidget.ts";
 import {
+  TeammateDeleteInput,
+  TeammateDeleteResult,
+  TeammateError,
+  TeammateListInput,
+  TeammateListResult,
+  TeammateOpenConversationInput,
+  TeammateOpenConversationResult,
+  TeammateSaveInput,
+  TeammateSaveResult,
+  TeammateSetTeamThreadInput,
+  TeammateSetTeamThreadResult,
+} from "./teammate.ts";
+import {
   SecretRequestAnswerInput,
   SecretRequestError,
   SecretStorePastedInput,
@@ -793,6 +806,11 @@ export const WS_METHODS = {
   homeWidgetsSubscribe: "homeWidgets.subscribe",
   homeWidgetsDelete: "homeWidgets.delete",
   homeWidgetsApplyEdits: "homeWidgets.applyEdits",
+  teammatesSubscribe: "teammates.subscribe",
+  teammatesSave: "teammates.save",
+  teammatesDelete: "teammates.delete",
+  teammatesSetTeamThread: "teammates.setTeamThread",
+  teammatesOpenConversation: "teammates.openConversation",
   scheduledTasksUpsert: "scheduledTasks.upsert",
   scheduledTasksSetEnabled: "scheduledTasks.setEnabled",
   scheduledTasksDelete: "scheduledTasks.delete",
@@ -2954,6 +2972,37 @@ const WsHomeWidgetsApplyEditsRpc = Rpc.make(WS_METHODS.homeWidgetsApplyEdits, {
   error: Schema.Union([HomeWidgetError, EnvironmentAuthorizationError]),
 });
 
+const WsTeammatesSubscribeRpc = Rpc.make(WS_METHODS.teammatesSubscribe, {
+  payload: TeammateListInput,
+  success: TeammateListResult,
+  error: Schema.Union([TeammateError, EnvironmentAuthorizationError]),
+  stream: true,
+});
+
+const WsTeammatesSaveRpc = Rpc.make(WS_METHODS.teammatesSave, {
+  payload: TeammateSaveInput,
+  success: TeammateSaveResult,
+  error: Schema.Union([TeammateError, EnvironmentAuthorizationError]),
+});
+
+const WsTeammatesDeleteRpc = Rpc.make(WS_METHODS.teammatesDelete, {
+  payload: TeammateDeleteInput,
+  success: TeammateDeleteResult,
+  error: Schema.Union([TeammateError, EnvironmentAuthorizationError]),
+});
+
+const WsTeammatesSetTeamThreadRpc = Rpc.make(WS_METHODS.teammatesSetTeamThread, {
+  payload: TeammateSetTeamThreadInput,
+  success: TeammateSetTeamThreadResult,
+  error: Schema.Union([TeammateError, EnvironmentAuthorizationError]),
+});
+
+const WsTeammatesOpenConversationRpc = Rpc.make(WS_METHODS.teammatesOpenConversation, {
+  payload: TeammateOpenConversationInput,
+  success: TeammateOpenConversationResult,
+  error: Schema.Union([TeammateError, EnvironmentAuthorizationError]),
+});
+
 const WsGuestShareCreateRpc = Rpc.make(WS_METHODS.guestShareCreate, {
   payload: GuestShareCreateInput,
   success: GuestShareCreateResult,
@@ -3152,6 +3201,11 @@ export const WsRpcGroup = RpcGroup.make(
   WsHomeWidgetsSubscribeRpc,
   WsHomeWidgetsDeleteRpc,
   WsHomeWidgetsApplyEditsRpc,
+  WsTeammatesSubscribeRpc,
+  WsTeammatesSaveRpc,
+  WsTeammatesDeleteRpc,
+  WsTeammatesSetTeamThreadRpc,
+  WsTeammatesOpenConversationRpc,
   WsScheduledTasksUpsertRpc,
   WsScheduledTasksSetEnabledRpc,
   WsScheduledTasksDeleteRpc,

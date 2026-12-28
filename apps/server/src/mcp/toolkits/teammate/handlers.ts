@@ -1,0 +1,54 @@
+import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
+import * as Effect from "effect/Effect";
+
+import * as TeammateStore from "../../../teammates/TeammateStore.ts";
+import { assertNotLinked } from "../../linkOrigin.ts";
+import * as McpInvocationContext from "../../McpInvocationContext.ts";
+import * as McpToolAccess from "../../McpToolAccess.ts";
+import { loadCaller, unavailable } from "../../threadAccess.ts";
+import { TeammateToolkit } from "./tools.ts";
+
+const JOB_PREVIEW_LENGTH = 300;
+
+const stateOf = (shell: OrchestrationV2ThreadShell | null) => {
+  if (shell === null || shell.deletedAt !== null) return "unavailable" as const;
+  if (shell.pendingRuntimeRequest !== null) return "waiting_for_user" as const;
+  return shell.activeRunId === null ? ("idle" as const) : ("working" as const);
+};
+
+export const layer = McpToolAccess.toLayer(TeammateToolkit, {
+  t3_teammate_list: McpToolAccess.reads(() =>
+    Effect.gen(function* () {
+      const caller = yield* loadCaller();
+      yield* assertNotLinked(caller, "read this environment's teammates");
+      const teammates = yield* (yield* TeammateStore.TeammateStore).list;
+      const rows = yield* Effect.forEach(teammates, (teammate) =>
+        caller.threads.getThreadShell(teammate.mainThreadId).pipe(
+          Effect.mapError(unavailable),
+          Effect.map((shell) => {
+            const job = Array.from(teammate.job);
+            return {
+              name: teammate.name,
+              job:
+                job.length > JOB_PREVIEW_LENGTH
+                  ? `${job.slice(0, JOB_PREVIEW_LENGTH - 1).join("")}…`
+                  : teammate.job,
+              projectId: shell?.projectId ?? teammate.projectId,
+              mainThreadId: teammate.mainThreadId,
+              link: McpInvocationContext.threadLinkFor(
+                caller.scope,
+                teammate.mainThreadId,
+                teammate.name,
+              ),
+              state: stateOf(shell),
+              ...(caller.scope.thread?.threadId === teammate.mainThreadId
+                ? { isYou: true as const }
+                : {}),
+            };
+          }),
+        ),
+      );
+      return { teammates: rows };
+    }),
+  ),
+});

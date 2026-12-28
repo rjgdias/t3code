@@ -43,6 +43,7 @@ import * as SqlitePersistence from "../../../persistence/Sqlite.ts";
 import * as ManagedProjectFolders from "../../../project/ManagedProjectFolders.ts";
 import * as Project from "../../../project/ProjectService.ts";
 import * as DocumentText from "../../../provider/DocumentText.ts";
+import * as TeammateStore from "../../../teammates/TeammateStore.ts";
 import * as ProviderRegistryMock from "../../../provider/testUtils/providerRegistryMock.ts";
 import * as GitVcsDriver from "../../../vcs/GitVcsDriver.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
@@ -74,6 +75,8 @@ const clientLaunchHarness = (input: {
   readonly refusedByCeiling?: true;
   /** A thread making the call, instead of a client. */
   readonly callerThread?: OrchestrationV2ThreadShell;
+  /** Receives each launch the teammates store is told about, as parent and new thread. */
+  readonly teamLaunches?: Array<readonly [ThreadId, ThreadId]>;
   readonly isScratchProject?: (projectId: ProjectId) => boolean;
   readonly onDeleteProject?: (projectId: ProjectId) => void;
   readonly importThread?: ThreadImportService.ThreadImportService["Service"]["importThread"];
@@ -275,6 +278,14 @@ const clientLaunchHarness = (input: {
     layerWrappedProjects,
     layerWrappedManagedFolders,
     layerWrappedImport,
+    Layer.succeed(TeammateStore.TeammateStore, {
+      list: Effect.succeed([]),
+      changes: Stream.empty,
+      findByMainThread: () => Effect.undefined,
+      modify: () => Effect.die("unused"),
+      joinTeamOf: (parentId, launchedId) =>
+        Effect.sync(() => void input.teamLaunches?.push([parentId, launchedId])),
+    }),
     Layer.succeed(McpInvocationContext.McpInvocationContext, {
       environmentId,
       requestNamespace: "client:session-1",
@@ -546,34 +557,39 @@ it.effect("launches a review only with PR access and a recognized URL", () =>
   ),
 );
 
-it.effect("a worker launched by a thread starts with that thread's tool overrides", () =>
-  Effect.scoped(
-    Effect.gen(function* () {
-      const launched: Array<ThreadLaunch.ThreadLaunchInput> = [];
-      const toolOverrides = { mcpServers: { github: true }, skills: { "grill-me": false } };
-      const { projectId, modelSelection, call } = yield* clientLaunchHarness({
-        runtimeModeCeiling: "full-access",
-        launched,
-        callerThread: {
-          ...liveThreadShell(ThreadId.make("thread:bot"), {
-            runtimeMode: "full-access",
-            interactionMode: "default",
-            activeRunId: RunId.make("run:bot"),
-          }),
-          projectId: ProjectId.make("project:client-target"),
-          providerInstanceId: ProviderInstanceId.make("claudeAgent"),
-          modelSelection: {
-            instanceId: ProviderInstanceId.make("claudeAgent"),
-            model: "claude-opus",
+it.effect(
+  "a worker launched by a thread starts with that thread's tool overrides and joins its team",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const launched: Array<ThreadLaunch.ThreadLaunchInput> = [];
+        const teamLaunches: Array<readonly [ThreadId, ThreadId]> = [];
+        const toolOverrides = { mcpServers: { github: true }, skills: { "grill-me": false } };
+        const { projectId, modelSelection, call } = yield* clientLaunchHarness({
+          runtimeModeCeiling: "full-access",
+          launched,
+          teamLaunches,
+          callerThread: {
+            ...liveThreadShell(ThreadId.make("thread:bot"), {
+              runtimeMode: "full-access",
+              interactionMode: "default",
+              activeRunId: RunId.make("run:bot"),
+            }),
+            projectId: ProjectId.make("project:client-target"),
+            providerInstanceId: ProviderInstanceId.make("claudeAgent"),
+            modelSelection: {
+              instanceId: ProviderInstanceId.make("claudeAgent"),
+              model: "claude-opus",
+            },
+            toolOverrides,
           },
-          toolOverrides,
-        },
-      });
-      yield* call("t3_thread_launch", { projectId, title: "Worker", modelSelection });
+        });
+        yield* call("t3_thread_launch", { projectId, title: "Worker", modelSelection });
 
-      expect(launched[0]?.toolOverrides).toEqual(toolOverrides);
-    }),
-  ),
+        expect(launched[0]?.toolOverrides).toEqual(toolOverrides);
+        expect(teamLaunches).toEqual([["thread:bot", launched[0]?.threadId ?? "thread:launched"]]);
+      }),
+    ),
 );
 
 it.effect("a launch with a model its provider does not advertise creates no thread", () =>

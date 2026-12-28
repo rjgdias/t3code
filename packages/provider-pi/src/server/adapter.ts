@@ -108,6 +108,7 @@ import {
   PI_T3_COMPACTION_POINT_COMMAND,
   PI_T3_COMPACTION_POINT_STATUS,
   PI_T3_INLINE_CONTEXT_COMMAND,
+  PI_T3_STANDING_INSTRUCTIONS_COMMAND,
   PI_T3_PREPARED_COMPACTION_COMMAND,
   PI_T3_SERVICE_TIER_COMMAND,
 } from "./mcpExtensionSource.ts";
@@ -4208,6 +4209,24 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
         }
       });
 
+      let standingInstructionsSet = false;
+      // Each turn, because a new Pi session runs the extension again without what it held.
+      const applyStandingInstructions = Effect.fnUntraced(function* (text: string | undefined) {
+        if (text === undefined && !standingInstructionsSet) return;
+        standingInstructionsSet = true;
+        const argument =
+          text === undefined ? "" : ` ${yield* encodePiJson(text).pipe(Effect.orDie)}`;
+        const result = yield* request({
+          type: "prompt",
+          message: `/${PI_T3_STANDING_INSTRUCTIONS_COMMAND}${argument}`,
+        });
+        const disposition = recordString(result, "disposition");
+        if (disposition !== undefined && disposition !== "handled") {
+          return yield* protocolError("T3 Code's Pi extension did not apply the teammate's job");
+        }
+        standingInstructionsSet = text !== undefined;
+      });
+
       // Before every turn; cleanup runs on wakes too. Best effort: without it Pi compacts as before.
       const syncBackgroundCompaction = Effect.fnUntraced(function* (continuation: boolean) {
         if (yield* backgroundCompactionEnabled) {
@@ -4376,6 +4395,7 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
               turnInput.message.createdBy === "agent" &&
               turnInput.message.creationSource === "provider";
             if (!continuation) yield* applySelection(turnInput.modelSelection);
+            yield* applyStandingInstructions(turnInput.runtimePolicy.standingInstructions);
             yield* syncBackgroundCompaction(continuation);
             if (turnInput.appThread.title !== appliedSessionName) {
               yield* request({

@@ -393,6 +393,7 @@ const instructionsPut = (sessionID: string, value = "<any>") =>
   req("session.instructions.entry.put", { sessionID, key: "t3-code", value });
 const withInstructions = (
   entries: ReadonlyArray<ProviderReplayEntry>,
+  value?: string,
 ): ReadonlyArray<ProviderReplayEntry> => {
   const first = entries.findIndex(
     (e) =>
@@ -421,7 +422,7 @@ const withInstructions = (
   const at = after < 0 ? first : after + 1;
   return first < 0
     ? entries
-    : [...entries.slice(0, at), ...instructionsPut(SESSION), ...entries.slice(at)];
+    : [...entries.slice(0, at), ...instructionsPut(SESSION, value), ...entries.slice(at)];
 };
 
 const baseProviderThread = (
@@ -506,6 +507,8 @@ const nativeGoal = (status: "active" | "paused" | "complete") => ({
 
 type ReplayOpts = Parameters<typeof openCode2ReplayAdapter>[1];
 type ResumedOpts = ReplayOpts & {
+  /** What the main session must be given before its first prompt. Unset accepts anything. */
+  readonly instructions?: string;
   readonly version?: "2.2.1" | "2.2.5" | "2.2.6";
   readonly shellRecovery?: ReadonlyArray<ProviderReplayEntry>;
   readonly lastRunOrdinal?: number;
@@ -551,21 +554,24 @@ const openResumed = Effect.fn("openResumed")(function* (
           : opts.version === "2.2.6"
             ? req("job.list", { kind: "shell" }, { data: [] })
             : emptyShells)),
-      ...withInstructions([
-        ...(opts?.supervised
-          ? [
-              ...req("agent.list", "<any>", agentList),
-              // T3's MCP rule holds a hash of the thread id.
-              ...req(
-                "session.update",
-                opts.appThreadId === undefined
-                  ? { sessionID: SESSION, permissions: supervisedRules }
-                  : "<any>",
-              ),
-            ]
-          : []),
-        ...entries,
-      ]),
+      ...withInstructions(
+        [
+          ...(opts?.supervised
+            ? [
+                ...req("agent.list", "<any>", agentList),
+                // T3's MCP rule holds a hash of the thread id.
+                ...req(
+                  "session.update",
+                  opts.appThreadId === undefined
+                    ? { sessionID: SESSION, permissions: supervisedRules }
+                    : "<any>",
+                ),
+              ]
+            : []),
+          ...entries,
+        ],
+        opts?.instructions,
+      ),
     ],
     opts,
   );
@@ -1922,21 +1928,34 @@ it.layer(testLayer)("OpenCode2 adapter", (it) => {
       }),
   );
 
-  it.effect("gives native subagents T3 Code's instructions without the thread's model", () =>
+  it.effect("keeps the thread's model and a teammate's job from its native subagents", () =>
     Effect.gen(function* () {
+      const runtimePolicy = {
+        ...policy(),
+        standingInstructions: "<teammate>\nReview code.\n</teammate>",
+      };
+      const forThread = buildRuntimeInstructions({
+        harness: "OpenCode",
+        model: bigPickle.model,
+        runtimePolicy,
+      });
+      assert.include(forThread, runtimePolicy.standingInstructions);
       const forSubagents = buildRuntimeInstructions({ harness: "OpenCode" });
-      const { thread } = yield* openResumed([
-        ...promptSeq(),
-        execStart(),
-        ...subagentStart(SESSION, "call-middle", MIDDLE, "Middle", true, forSubagents),
-        returnedRunning("call-middle", MIDDLE),
-        execStart(MIDDLE),
-        ...subagentStart(MIDDLE, "call-deep", DEEP, "Deep", true, forSubagents),
-        // A child of a session T3 Code does not own gets nothing.
-        ev("session.created", childCreated(CHILD, { parentID: "ses_unowned" })),
-        execOk(),
-      ]);
-      assert.equal((yield* thread.turn("hi")).terminal.status, "completed");
+      const { thread } = yield* openResumed(
+        [
+          ...promptSeq(),
+          execStart(),
+          ...subagentStart(SESSION, "call-middle", MIDDLE, "Middle", true, forSubagents),
+          returnedRunning("call-middle", MIDDLE),
+          execStart(MIDDLE),
+          ...subagentStart(MIDDLE, "call-deep", DEEP, "Deep", true, forSubagents),
+          // A child of a session T3 Code does not own gets nothing.
+          ev("session.created", childCreated(CHILD, { parentID: "ses_unowned" })),
+          execOk(),
+        ],
+        { instructions: forThread },
+      );
+      assert.equal((yield* thread.turn("hi", { runtimePolicy })).terminal.status, "completed");
     }),
   );
 

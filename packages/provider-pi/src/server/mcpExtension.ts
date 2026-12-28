@@ -362,6 +362,15 @@ export default async function t3McpExtension(pi: ExtensionAPI) {
     },
   });
 
+  let standingInstructions = "";
+  pi.registerCommand(piMcpConfig.STANDING_INSTRUCTIONS_COMMAND, {
+    description: "Set the standing instructions T3 Code gives this thread",
+    handler: async (args) => {
+      const value: unknown = args.trim() === "" ? "" : JSON.parse(args);
+      standingInstructions = typeof value === "string" ? value : "";
+    },
+  });
+
   // Keep skill chips in the request. Pi expands only one leading /skill:
   // command, so use its own frontmatter loader for every selected chip here.
   pi.on("input", async (event, ctx) => {
@@ -862,7 +871,10 @@ export default async function t3McpExtension(pi: ExtensionAPI) {
       orchestration +
       "\n\n" +
       piMcpConfig.PULL_REQUEST_LINKING_INSTRUCTIONS +
-      (env(piMcpConfig.BROWSER_TOOLS_ENV) === "1" ? "\n\n" + piMcpConfig.BROWSER_INSTRUCTIONS : "");
+      (env(piMcpConfig.BROWSER_TOOLS_ENV) === "1"
+        ? "\n\n" + piMcpConfig.BROWSER_INSTRUCTIONS
+        : "") +
+      (standingInstructions === "" ? "" : "\n\n" + standingInstructions);
     const sections = event.systemPromptOptions?.sections;
     if (
       sections &&

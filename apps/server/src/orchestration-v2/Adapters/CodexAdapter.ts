@@ -1083,12 +1083,18 @@ export const buildCodexTurnStartParams = Effect.fn("CodexAdapter.buildCodexTurnS
       workspaceInstructions === ""
         ? undefined
         : { t3_code_workspace: { kind: "application" as const, value: workspaceInstructions } };
+    const standingInstructions = input.runtimePolicy.standingInstructions;
+    const standingContext =
+      standingInstructions === undefined
+        ? undefined
+        : { t3_code_teammate: { kind: "application" as const, value: standingInstructions } };
     const additionalContext =
       t3Context === undefined &&
       workspaceContext === undefined &&
+      standingContext === undefined &&
       Object.keys(appContext).length === 0
         ? undefined
-        : { ...t3Context, ...workspaceContext, ...appContext };
+        : { ...t3Context, ...workspaceContext, ...standingContext, ...appContext };
     return yield* decodeCodexTurnStartParams({
       threadId: input.nativeThreadId,
       input: input.codexInput,

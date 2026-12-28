@@ -184,6 +184,8 @@ import * as ServerConfig from "./config.ts";
 import * as EnvironmentTheme from "./environmentTheme.ts";
 import * as HomeWidgets from "./homeWidgets.ts";
 import * as SecondBrain from "./secondBrain/SecondBrain.ts";
+import * as TeammateService from "./teammates/TeammateService.ts";
+import * as TeammateStore from "./teammates/TeammateStore.ts";
 import * as Keybindings from "./keybindings.ts";
 import * as ExternalLauncher from "./process/externalLauncher.ts";
 import * as ThreadManagementService from "./orchestration-v2/ThreadManagementService.ts";
@@ -3494,6 +3496,8 @@ const layerWsRpc = (
         const scheduledTasks = yield* ScheduledTasks.ScheduledTaskService;
         const homeWidgets = yield* HomeWidgets.HomeWidgetService;
         const secondBrain = yield* SecondBrain.SecondBrain;
+        const teammates = yield* TeammateService.TeammateService;
+        const teammateStore = yield* TeammateStore.TeammateStore;
         const workflows = yield* Workflows.Workflows;
         const workflowDefinitions = yield* WorkflowRuntime.WorkflowDefinitions;
         // The service's messages are built from its own attributes, so they are safe to send.
@@ -4109,6 +4113,11 @@ const layerWsRpc = (
             Effect.annotateCurrentSpan({ "home_widget.id": input.id }).pipe(
               Effect.andThen(homeWidgets.applyEdits(input)),
             ),
+          [WS_METHODS.teammatesSubscribe]: (_input) => teammateStore.changes,
+          [WS_METHODS.teammatesSave]: (input) => teammates.save(input),
+          [WS_METHODS.teammatesDelete]: (input) => teammates.delete(input),
+          [WS_METHODS.teammatesSetTeamThread]: (input) => teammates.setTeamThread(input),
+          [WS_METHODS.teammatesOpenConversation]: (input) => teammates.openConversation(input),
           [WS_METHODS.homeWidgetsDelete]: (input) =>
             Effect.annotateCurrentSpan({ "home_widget.id": input.id }).pipe(
               Effect.andThen(homeWidgets.delete(input.id)),

@@ -93,6 +93,8 @@ import * as EnvironmentHandlers from "./toolkits/environment/handlers.ts";
 import { ThemeToolkit } from "./toolkits/theme/tools.ts";
 import * as ThemeHandlers from "./toolkits/theme/handlers.ts";
 import { HomeWidgetToolkit } from "./toolkits/homeWidgets/tools.ts";
+import { TeammateToolkit } from "./toolkits/teammate/tools.ts";
+import * as TeammateHandlers from "./toolkits/teammate/handlers.ts";
 import * as HomeWidgetHandlers from "./toolkits/homeWidgets/handlers.ts";
 import { ProjectToolkit } from "./toolkits/project/tools.ts";
 import * as ProjectHandlers from "./toolkits/project/handlers.ts";
@@ -136,6 +138,7 @@ import * as MessageHandlers from "./toolkits/message/handlers.ts";
 import { HtmlPreviewTool, HtmlPreviewToolkit, HtmlRenderToolkit } from "./toolkits/html/tools.ts";
 import { MCP_HTTP_PATH } from "../httpCors.ts";
 import { requestUrl } from "../requestUrl.ts";
+import * as TeammateStore from "../teammates/TeammateStore.ts";
 import { routineSpan } from "@t3tools/shared/observability";
 
 const mcpResourceMetadataUrl = (request: HttpServerRequest.HttpServerRequest) =>
@@ -353,6 +356,7 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
       threadGroups: false,
     })),
   );
+  const teammateStore = yield* Effect.serviceOption(TeammateStore.TeammateStore);
   const pullRequests = yield* Effect.serviceOption(PullRequestService.PullRequestService);
   const projections = yield* Effect.serviceOption(ProjectionStore.ProjectionStoreV2);
   const sessions = yield* Effect.serviceOption(SessionStore.SessionStore);
@@ -493,6 +497,7 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
       agentFeedback,
       workflows,
       threadGroups,
+      teammates: Option.isSome(teammateStore) && (yield* teammateStore.value.list).length > 0,
       origin,
       ...(forge === undefined ? {} : { forge }),
       ...(toolExposure === undefined ? {} : { toolExposure }),
@@ -1700,6 +1705,7 @@ const layerSecondBrainToolkit = servedToolkitRegistration(
   SecondBrainToolkit,
   SecondBrainHandlers.layer,
 );
+const layerTeammateToolkit = servedToolkitRegistration(TeammateToolkit, TeammateHandlers.layer);
 
 export const layerProjectRegistration = servedToolkitRegistration(
   ProjectToolkit,
@@ -1789,6 +1795,7 @@ export const layerTools = Layer.mergeAll(
   layerThemeToolkit,
   layerHomeWidgetToolkit,
   layerSecondBrainToolkit,
+  layerTeammateToolkit,
   layerPreviewControlsRegistration,
   layerWorktreeToolkitRegistration,
   layerPullRequestsToolkit,

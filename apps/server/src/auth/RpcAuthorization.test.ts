@@ -72,6 +72,20 @@ describe("RPC authorization scopes", () => {
     }
   });
 
+  it("keeps teammates, whose job a thread runs with, behind operate scope", () => {
+    expect(requiredScopeForRpcMethod(WS_METHODS.teammatesSubscribe)).toBe(
+      AuthOrchestrationReadScope,
+    );
+    for (const method of [
+      WS_METHODS.teammatesSave,
+      WS_METHODS.teammatesDelete,
+      WS_METHODS.teammatesSetTeamThread,
+      WS_METHODS.teammatesOpenConversation,
+    ]) {
+      expect(requiredScopeForRpcMethod(method)).toBe(AuthOrchestrationOperateScope);
+    }
+  });
+
   it("lets only a session that operates threads approve sending a feedback report", () => {
     // Guest links have no RPC session, and read-only sessions lack this scope.
     expect(requiredScopeForRpcMethod(WS_METHODS.agentFeedbackAnswerRequest)).toBe(
