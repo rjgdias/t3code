@@ -8301,6 +8301,7 @@
   "8971e6bb65d28386": "Las notas pueden ocupar hasta 1 MB.",
   "5d6e557d1912e8aa": "Este archivo no es texto UTF-8, así que no se puede abrir como nota.",
   "b007bbd9c8d37cdf": "Esta sugerencia ya se respondió.",
+  "408e0545c27be491": "Parece contener una contraseña, clave o token, que la memoria de un compañero no debe guardar. No se guardó nada.",
   "e2b197dc628aa587": "La carpeta de notas no respondió como se esperaba. Puede que otro programa esté usando el archivo. Inténtalo de nuevo.",
   "e8ff40bafb2c5f3f": "Se agotó el tiempo de espera de T3 Connect. Vuelve a intentarlo.",
   "a5caf3bdb8b7f889": "No se pudo acceder a T3 Connect. Comprueba tu red.",

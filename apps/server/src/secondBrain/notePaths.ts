@@ -1,3 +1,5 @@
+import { TEAMMATE_MEMORY_ROOT } from "@t3tools/contracts/secondBrain";
+
 const PATH_MAX_LENGTH = 1024;
 const SEGMENT_MAX_LENGTH = 255;
 const WINDOWS_RESERVED = /^(?:con|prn|aux|nul|conin\$|conout\$|com[0-9¹²³]|lpt[0-9¹²³])(?:\.|$)/i;
@@ -38,3 +40,7 @@ export const isPortablePath = (value: string): boolean => !/[<>"|?*]/.test(value
 
 /** Compares names the way note links do: any letter case, and composed or decomposed accents. */
 export const nameKey = (value: string): string => value.normalize("NFC").toLowerCase();
+
+/** Notes that teammates are given in every conversation, where a secret must never end up. */
+export const isTeammateMemoryPath = (value: string): boolean =>
+  nameKey(value).startsWith(`${nameKey(TEAMMATE_MEMORY_ROOT)}/`);

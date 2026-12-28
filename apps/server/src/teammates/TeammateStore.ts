@@ -20,6 +20,7 @@ import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 
 import * as ServerConfig from "../config.ts";
+import { withMemoryFolders } from "./memoryFolder.ts";
 
 type JsonObject = { readonly [key: string]: unknown };
 
@@ -62,7 +63,18 @@ function parseFile(text: string): FileState {
     seen.add(teammate.id);
     return { raw, teammate };
   });
-  return { entries, rest, problem: null };
+  const complete = withMemoryFolders(
+    entries.flatMap(({ teammate }) => (teammate === null ? [] : [teammate])),
+  );
+  const byId = new Map(complete.map((teammate) => [teammate.id, teammate]));
+  return {
+    entries: entries.map(({ raw, teammate }) => ({
+      raw,
+      teammate: teammate === null ? null : byId.get(teammate.id)!,
+    })),
+    rest,
+    problem: null,
+  };
 }
 
 /** Keeps unreadable entries, and the fields of readable ones that this version does not know. */
@@ -88,6 +100,13 @@ function applyTeammates(
     ...[...next.values()].map((teammate) => ({ raw: encodeTeammate(teammate), teammate })),
   ];
 }
+
+/** The teammate a thread belongs to: as its main thread, or as one of its team. */
+export const teammateOf = (teammates: ReadonlyArray<Teammate>, threadId: ThreadId) =>
+  teammates.find(
+    ({ mainThreadId, teamThreadIds }) =>
+      mainThreadId === threadId || teamThreadIds.includes(threadId),
+  );
 
 /** Puts a thread first in one team, and in no other. */
 export function assignTeamThread(
@@ -115,7 +134,8 @@ export class TeammateStore extends Context.Service<
     readonly list: Effect.Effect<ReadonlyArray<Teammate>>;
     /** The list now, then again after each change. */
     readonly changes: Stream.Stream<TeammateListResult>;
-    readonly findByMainThread: (threadId: ThreadId) => Effect.Effect<Teammate | undefined>;
+    /** The teammate this is the main thread or a team thread of. */
+    readonly findByThread: (threadId: ThreadId) => Effect.Effect<Teammate | undefined>;
     /** Changes the list under the file's lock. Subscribers hear about it once it is on disk. */
     readonly modify: <A, E, R>(
       change: (
@@ -219,15 +239,11 @@ const make = Effect.gen(function* () {
 
   const joinTeamOf: TeammateStore["Service"]["joinTeamOf"] = Effect.fn("TeammateStore.joinTeamOf")(
     function* (parentId, launchedId) {
-      const teamOf = (teammates: ReadonlyArray<Teammate>) =>
-        teammates.find(
-          ({ mainThreadId, teamThreadIds }) =>
-            mainThreadId === parentId || teamThreadIds.includes(parentId),
-        );
       // Most launches come from no teammate; they must not wait for the file's lock.
-      if (teamOf(teammatesOf(yield* SubscriptionRef.get(state))) === undefined) return;
+      if (teammateOf(teammatesOf(yield* SubscriptionRef.get(state)), parentId) === undefined)
+        return;
       yield* modify((teammates) => {
-        const team = teamOf(teammates);
+        const team = teammateOf(teammates, parentId);
         return Effect.succeed([
           undefined,
           team === undefined ? teammates : assignTeamThread(teammates, launchedId, team.id),
@@ -247,9 +263,8 @@ const make = Effect.gen(function* () {
         ...(current.problem === null ? {} : { storageProblem: current.problem }),
       })),
     ),
-    findByMainThread: Effect.fn("TeammateStore.findByMainThread")(function* (threadId) {
-      const teammates = teammatesOf(yield* SubscriptionRef.get(state));
-      return teammates.find(({ mainThreadId }) => mainThreadId === threadId);
+    findByThread: Effect.fn("TeammateStore.findByThread")(function* (threadId) {
+      return teammateOf(teammatesOf(yield* SubscriptionRef.get(state)), threadId);
     }),
     modify,
     joinTeamOf,

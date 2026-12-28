@@ -118,6 +118,7 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.teammateEventsSave]: AuthOrchestrationOperateScope,
   [WS_METHODS.teammateEventsPreview]: AuthOrchestrationOperateScope,
   [WS_METHODS.teammateEventsTest]: AuthOrchestrationOperateScope,
+  [WS_METHODS.teammatesSetMemoryArchived]: AuthFilesystemWriteScope,
   [WS_METHODS.scheduledTasksRunNow]: AuthOrchestrationOperateScope,
   [WS_METHODS.scheduledTasksRotateWebhookToken]: AuthOrchestrationOperateScope,
   [ORCHESTRATION_V2_WS_METHODS.stopWorkflow]: AuthOrchestrationOperateScope,

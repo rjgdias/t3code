@@ -240,6 +240,7 @@ export const make = Effect.gen(function* () {
       threadActivity: true,
       threadImages: true,
       teammates: true,
+      teammateMemory: true,
       secondBrainGraph: true,
       teammateEvents: true,
       linkedThreadRefreshes: true,

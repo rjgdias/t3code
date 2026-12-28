@@ -23,9 +23,41 @@ Creating a teammate does not run a model. It opens an empty conversation, ready 
 - **Edit it**: You can change everything except where it runs. A new project moves the conversation there.
 - **If its project is removed**: The conversation and routines go with the project, but the teammate stays. Edit it to choose another project; opening it then starts a new conversation.
 
+## The teammate's page
+
+Choose **Open page** in the teammate's menu, select its name in **Settings → Teammates**, or find the page in the command palette. It has five tabs:
+
+- **Now**: what it is doing and what waits for you.
+- **Conversations**: its main conversation and the threads in its team.
+- **Routines**: the messages it gets at set times.
+- **Memory**: what it remembers, and what it asks to remember.
+- **Job**: its instructions and how it runs.
+
+Each tab has its own address, so you can bookmark it and use back and forward.
+
+## Memory
+
+A teammate can remember things between messages, such as how you like reviews written. Each memory is a note in your [Second Brain](./second-brain.md#teammate-memory), in a folder of its own.
+
+**Nothing is remembered until you approve it.** When a teammate wants to remember, correct or forget something, it leaves a suggestion on its **Memory** tab, with the reason and the text before and after. Approve it, edit it first, or reject it. You can also select several and approve or reject them together. Suggestions that rely on something from outside your conversation, such as a web page, or whose origin is unknown, say so and must be answered one at a time. The teammate declares where a suggestion came from, so read the text before you approve it.
+
+If the note changed after the suggestion was made, it stays unchanged and T3 Code asks you to look again.
+
+You can also write a memory yourself with **New memory**, or edit the notes in any other program. The teammate gets the current notes with each new message, without an extra model run. Its main conversation and the threads in its team all get them. The job goes only to the main conversation.
+
+### How much it is given
+
+The **Memory** tab shows how much of the limit the notes use. Up to the limit, the teammate gets all of them in full. Above it, the teammate gets a list of the notes and opens the ones it needs. Notes count toward the tokens of each message, so short notes work best.
+
+### Forget and bring back
+
+Archiving a memory stops the teammate from being given it. The note moves to the teammate's archive, where you can restore it. Approving a request to forget does the same.
+
+Renaming or deleting a teammate keeps its notes where they are.
+
 ## Routines
 
-A routine asks the teammate for something in its conversation, either at a set time or when something happens in the project. Open the teammate's menu and choose **Routines** to add, edit, pause, or remove them.
+A routine asks the teammate for something in its conversation, either at a set time or when something happens in the project. Open the teammate's menu or page and choose **Routines** to add, edit, pause, or remove them.
 
 Routines are [scheduled tasks](./project-settings.md#scheduled-tasks-and-webhooks) and also appear in **Settings → Scheduled tasks**. Each run can count toward your usage limits, and the environment must be running.
 
@@ -62,7 +94,7 @@ Text from GitHub is marked as untrusted data in the message. That lowers the ris
 ## Hide or delete
 
 - **Hide from sidebar** keeps the teammate and its routines running. Show it again from **Settings → Teammates** or the command palette.
-- **Delete teammate** keeps every thread and pauses its routines. The threads go back to the thread list.
+- **Delete teammate** keeps every thread and memory note, and pauses its routines. The threads go back to the thread list.
 
 Deleting the main conversation itself also deletes its routines.
 

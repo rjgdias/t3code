@@ -486,6 +486,8 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
     const origin = Option.getOrUndefined(Option.map(requestUrl(request), (url) => url.origin));
     const forge =
       limited.thread === undefined ? undefined : yield* lookupForge(limited.thread.threadId);
+    const teammates = Option.isSome(teammateStore) ? yield* teammateStore.value.list : [];
+    const threadId = limited.thread?.threadId;
     const toolExposure = parseMcpToolExposureMode(request.headers[MCP_TOOL_EXPOSURE_HEADER]);
     return {
       ...limited,
@@ -497,7 +499,13 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
       agentFeedback,
       workflows,
       threadGroups,
-      teammates: Option.isSome(teammateStore) && (yield* teammateStore.value.list).length > 0,
+      teammates: teammates.length > 0,
+      teammateThread:
+        threadId !== undefined &&
+        teammates.some(
+          ({ mainThreadId, teamThreadIds }) =>
+            mainThreadId === threadId || teamThreadIds.includes(threadId),
+        ),
       origin,
       ...(forge === undefined ? {} : { forge }),
       ...(toolExposure === undefined ? {} : { toolExposure }),

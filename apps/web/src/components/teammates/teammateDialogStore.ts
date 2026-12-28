@@ -1,5 +1,7 @@
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
+import type { AtomCommandResult } from "@t3tools/client-runtime/state/runtime";
+import type { TeammateEventPreviewResult } from "@t3tools/contracts/teammateEvents";
 import type { ScopedProjectRef } from "@t3tools/contracts/environment";
 import type { CommandId, ScheduledTaskId } from "@t3tools/contracts/baseSchemas";
 import { create } from "zustand";
@@ -9,13 +11,24 @@ import type { RoutineDraft } from "./teammateDraft";
 /** Where the routines dialog opens. Without one it shows the list. */
 export type RoutinesStart =
   | { readonly kind: "edit" | "history"; readonly taskId: ScheduledTaskId }
+  | {
+      readonly kind: "test";
+      readonly taskId: ScheduledTaskId;
+      /** The message to show. Null while it loads. */
+      readonly preview: AtomCommandResult<TeammateEventPreviewResult, unknown> | null;
+    }
   /** A routine that could not be saved with its new teammate. */
   | { readonly kind: "new"; readonly draft: RoutineDraft; readonly commandId: CommandId };
 
 export type TeammateDialogRequest =
   | { readonly kind: "create"; readonly project?: ScopedProjectRef }
   | { readonly kind: "edit"; readonly key: string }
-  | { readonly kind: "routines"; readonly key: string; readonly start?: RoutinesStart };
+  | {
+      readonly kind: "routines";
+      readonly key: string;
+      readonly start?: RoutinesStart;
+      readonly closesWhenDone?: boolean;
+    };
 
 export const useTeammateDialog = create<{ readonly request: TeammateDialogRequest | null }>(() => ({
   request: null,

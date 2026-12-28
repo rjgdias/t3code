@@ -465,6 +465,7 @@ const T3_MCP_TOOL_DEFINITIONS = {
   ),
   t3_note_search: tool(["Search", "Searching", "Searched", "notes"], "note-search"),
   t3_note_read: tool(["Read", "Reading", "Read", "a note"], "note-read"),
+  t3_memory_suggest: tool(["Suggest", "Suggesting", "Suggested", "a memory"], "note-suggest"),
   t3_note_suggest: tool(["Suggest", "Suggesting", "Suggested", "a note change"], "note-suggest"),
   t3_mcp_servers_read: tool(["List", "Listing", "Listed", "MCP servers"], "mcp-server-list"),
   t3_mcp_server_update: tool(

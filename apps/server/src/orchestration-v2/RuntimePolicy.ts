@@ -13,8 +13,12 @@ import * as Schema from "effect/Schema";
 import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as ServerSettings from "../serverSettings.ts";
+import * as TeammateMemory from "../teammates/TeammateMemory.ts";
 import * as TeammateStore from "../teammates/TeammateStore.ts";
-import { teammateStandingInstructions } from "../teammates/standingInstructions.ts";
+import {
+  teamThreadInstructions,
+  teammateStandingInstructions,
+} from "../teammates/standingInstructions.ts";
 import * as AgentSourceControlEnvironment from "../sourceControl/AgentSourceControlEnvironment.ts";
 import * as WorkspaceFolders from "../workspace/WorkspaceFolders.ts";
 import * as ProjectStore from "./ProjectStore.ts";
@@ -136,6 +140,7 @@ export const layerFromProjectStore: Layer.Layer<
   | ServerSettings.ServerSettingsService
   | WorkspaceFolders.WorkspaceFolders
   | AgentSourceControlEnvironment.AgentSourceControlEnvironment
+  | TeammateMemory.TeammateMemory
   | TeammateStore.TeammateStore
 > = Layer.effect(
   RuntimePolicyV2,
@@ -144,6 +149,7 @@ export const layerFromProjectStore: Layer.Layer<
     const agentEnvironment = yield* AgentSourceControlEnvironment.AgentSourceControlEnvironment;
     const workspaceFolders = yield* WorkspaceFolders.WorkspaceFolders;
     const teammates = yield* TeammateStore.TeammateStore;
+    const teammateMemory = yield* TeammateMemory.TeammateMemory;
     const providerInstances = yield* ProviderInstanceRegistry.ProviderInstanceRegistry;
     // The same ceiling the orchestrator enforces, fixed for the server's life.
     const serverSettings = yield* ServerSettings.ServerSettingsService;
@@ -218,12 +224,26 @@ export const layerFromProjectStore: Layer.Layer<
         const [workspace, environment] = yield* Effect.all([readWorkspace, readEnvironment], {
           concurrency: 2,
         });
-        const teammate = yield* teammates.findByMainThread(input.thread.id);
+        const teammate = yield* teammates.findByThread(input.thread.id);
         return ProviderAdapter.ProviderAdapterRuntimePolicy.make({
           ...policy,
           ...(teammate === undefined
             ? {}
-            : { standingInstructions: teammateStandingInstructions(teammate) }),
+            : {
+                standingInstructions: [
+                  {
+                    id: "teammate" as const,
+                    text:
+                      teammate.mainThreadId === input.thread.id
+                        ? teammateStandingInstructions(teammate)
+                        : teamThreadInstructions(teammate),
+                  },
+                  {
+                    id: "teammate_memory" as const,
+                    text: yield* teammateMemory.instructionsFor(teammate),
+                  },
+                ],
+              }),
           ...(workspace === undefined || workspace.folders.length === 0 ? {} : { workspace }),
           ...(Object.keys(environment).length === 0 ? {} : { environment }),
         });

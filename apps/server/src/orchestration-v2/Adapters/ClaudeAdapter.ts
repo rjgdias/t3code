@@ -3111,7 +3111,7 @@ export function makeClaudeQueryOptions(input: {
   readonly cwd: string | null;
   /** The thread's other folders: listed in the system prompt and granted as directories. */
   readonly workspace?: ProviderAdapter.ProviderAdapterRuntimePolicy["workspace"];
-  readonly standingInstructions?: string;
+  readonly standingInstructions?: ProviderAdapter.ProviderAdapterRuntimePolicy["standingInstructions"];
   readonly attachmentsDir?: string;
   readonly settings?: ClaudeSettings;
   readonly promptSuggestions?: boolean;
@@ -3291,6 +3291,9 @@ export function makeClaudeQueryOptions(input: {
     systemPrompt: {
       type: "preset" as const,
       preset: "claude_code" as const,
+      // Claude records the first prompt and resumes with it, which would drop an edited job or a
+      // newly approved memory.
+      ...(input.standingInstructions === undefined ? {} : { snapshot: false }),
       append: [
         buildRuntimeInstructions({
           harness: "Claude Code",

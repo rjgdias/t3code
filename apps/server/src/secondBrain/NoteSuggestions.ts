@@ -1,6 +1,7 @@
 import { IsoDateTime, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   type SecondBrainSuggestion,
+  SecondBrainSuggestionSource,
   SecondBrainOperationError,
   SecondBrainSuggestionNotFoundError,
 } from "@t3tools/contracts/secondBrain";
@@ -23,6 +24,8 @@ export const StoredSuggestion = Schema.Struct({
   /** The notes folder it was made for. Another folder's suggestions wait until that one is back. */
   root: Schema.String,
   kind: Schema.Literals(["create", "change"]),
+  archives: Schema.optionalKey(Schema.Boolean),
+  source: Schema.optionalKey(SecondBrainSuggestionSource),
   path: Schema.String,
   /** The revision the agent read; null for a new note. */
   baseRevision: Schema.NullOr(Schema.String),
@@ -40,15 +43,22 @@ const StoredSuggestionJson = Schema.fromJsonString(StoredSuggestion);
 const decode = Schema.decodeUnknownEffect(StoredSuggestionJson);
 const encode = Schema.encodeEffect(StoredSuggestionJson);
 
-const summaryOf = (stored: StoredSuggestion): Summary => ({
+/** What clients see of a suggestion before they open it. */
+export const suggestionOf = (stored: StoredSuggestion): SecondBrainSuggestion => ({
   id: stored.id,
-  root: stored.root,
   kind: stored.kind,
+  ...(stored.archives === undefined ? {} : { archives: stored.archives }),
+  ...(stored.source === undefined ? {} : { source: stored.source }),
   path: stored.path,
   reason: stored.reason,
   threadId: stored.threadId,
   threadTitle: stored.threadTitle,
   createdAt: stored.createdAt,
+});
+
+const summaryOf = (stored: StoredSuggestion): Summary => ({
+  ...suggestionOf(stored),
+  root: stored.root,
 });
 
 const failed = (operation: string) => (cause: unknown) =>

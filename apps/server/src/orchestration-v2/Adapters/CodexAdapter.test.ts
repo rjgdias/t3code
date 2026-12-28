@@ -349,39 +349,53 @@ describe("CodexAdapter runtime policy", () => {
     }),
   );
 
-  it.effect("sends a teammate's job beside the folder list, also without T3 Code's tools", () =>
-    Effect.gen(function* () {
-      const standingInstructions = "<teammate>\nReview code.\n</teammate>";
-      const workspace = {
-        folders: [{ name: "api", path: "/work/api", isGitRepository: true }],
-        extraRoots: ["/work/api"],
-      };
-      const contextOf = (
-        policy: Partial<
-          Parameters<typeof CodexAdapter.buildCodexTurnStartParams>[0]["runtimePolicy"]
-        >,
-      ) =>
-        CodexAdapter.buildCodexTurnStartParams({
-          nativeThreadId: "native-teammate",
-          codexInput: [{ type: "text", text: "test" }],
-          runtimePolicy: {
-            runtimeMode: "full-access",
-            interactionMode: "default",
-            cwd: "/work/app",
-            ...policy,
-          },
-          modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" },
-          hasT3Mcp: false,
-        }).pipe(Effect.map((params) => params.additionalContext));
+  it.effect(
+    "sends a teammate's job and memory as entries of their own beside the folder list",
+    () =>
+      Effect.gen(function* () {
+        // Codex cuts each entry at 4,000 bytes, so together they would lose the end of the memory.
+        const standingInstructions = [
+          { id: "teammate" as const, text: "<teammate>\nReview code.\n</teammate>" },
+          { id: "teammate_memory" as const, text: "<teammate_memory>\nTabs.\n</teammate_memory>" },
+        ];
+        const workspace = {
+          folders: [{ name: "api", path: "/work/api", isGitRepository: true }],
+          extraRoots: ["/work/api"],
+        };
+        const contextOf = (
+          policy: Partial<
+            Parameters<typeof CodexAdapter.buildCodexTurnStartParams>[0]["runtimePolicy"]
+          >,
+        ) =>
+          CodexAdapter.buildCodexTurnStartParams({
+            nativeThreadId: "native-teammate",
+            codexInput: [{ type: "text", text: "test" }],
+            runtimePolicy: {
+              runtimeMode: "full-access",
+              interactionMode: "default",
+              cwd: "/work/app",
+              ...policy,
+            },
+            modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" },
+            hasT3Mcp: false,
+          }).pipe(Effect.map((params) => params.additionalContext));
 
-      const job = {
-        t3_code_teammate: { kind: "application" as const, value: standingInstructions },
-      };
-      assert.deepEqual(yield* contextOf({ standingInstructions }), job);
-      const withFolders = yield* contextOf({ standingInstructions, workspace });
-      assert.deepEqual(Object.keys(withFolders ?? {}), ["t3_code_workspace", "t3_code_teammate"]);
-      assert.isUndefined(yield* contextOf({}));
-    }),
+        const entries = {
+          t3_code_teammate: { kind: "application" as const, value: standingInstructions[0]!.text },
+          t3_code_teammate_memory: {
+            kind: "application" as const,
+            value: standingInstructions[1]!.text,
+          },
+        };
+        assert.deepEqual(yield* contextOf({ standingInstructions }), entries);
+        const withFolders = yield* contextOf({ standingInstructions, workspace });
+        assert.deepEqual(Object.keys(withFolders ?? {}), [
+          "t3_code_workspace",
+          "t3_code_teammate",
+          "t3_code_teammate_memory",
+        ]);
+        assert.isUndefined(yield* contextOf({}));
+      }),
   );
 
   it.effect("sends MCP app model context as untrusted Codex context", () =>

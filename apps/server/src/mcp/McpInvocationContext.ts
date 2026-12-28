@@ -178,6 +178,8 @@ export interface McpInvocationScope {
   readonly threadGroups?: boolean;
   /** True while this environment has teammates; `/mcp` reads it per request. Unset is none. */
   readonly teammates?: boolean;
+  /** True for a thread of a teammate or its team; `/mcp` reads it per request. Unset is not. */
+  readonly teammateThread?: boolean;
   /**
    * The origin this `/mcp` request reached, e.g. a T3 Connect tunnel. Hosted clients cannot
    * see the URL they were configured with, so links they must fetch carry it. Unset in-process.
@@ -286,6 +288,15 @@ export const hiddenWithoutTeammates = (): boolean => {
   const fiber = Fiber.getCurrent();
   const scope = fiber && Context.getOrUndefined(fiber.context, McpInvocationContext);
   return scope?.teammates === true && scope.client?.linked !== true;
+};
+
+/** `hiddenFromOutsideClients`, and hidden from threads of no teammate. The handler refuses them too. */
+export const teammateThreadsOnly = (): boolean => {
+  const fiber = Fiber.getCurrent();
+  const scope = fiber && Context.getOrUndefined(fiber.context, McpInvocationContext);
+  return (
+    scope?.thread !== undefined && scope.teammateThread === true && scope.client?.linked !== true
+  );
 };
 
 /** `McpSchema.EnabledWhen` for agent feedback tools, for every client including `t3 feedback`. */

@@ -177,6 +177,8 @@ const RPC_AGGREGATES = {
   [WS_METHODS.teammateEventsPreview]: "teammates",
   [WS_METHODS.teammateEventsTest]: "teammates",
   [WS_METHODS.teammateEventsHistory]: "teammates",
+  [WS_METHODS.teammatesMemory]: "teammates",
+  [WS_METHODS.teammatesSetMemoryArchived]: "teammates",
   [WS_METHODS.scheduledTasksUpsert]: "scheduledTasks",
   [WS_METHODS.scheduledTasksSetEnabled]: "scheduledTasks",
   [WS_METHODS.scheduledTasksDelete]: "scheduledTasks",

@@ -3,14 +3,20 @@ import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
 import {
   hidesNewerNote,
   noteFileName,
+  noteFolder,
   type SuggestionEdit,
 } from "@t3tools/client-runtime/second-brain";
+import { isInMemoryFolder, suggestionOrigin } from "@t3tools/client-runtime/teammate-memory";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { SecondBrainSuggestion } from "@t3tools/contracts/secondBrain";
+import {
+  type SecondBrainSuggestion,
+  TEAMMATE_MEMORY_ARCHIVE,
+  TEAMMATE_MEMORY_ROOT,
+} from "@t3tools/contracts/secondBrain";
 import { Link, useBlocker } from "@tanstack/react-router";
 import { T, useGT, useMessages } from "gt-react";
 import { InboxIcon, TriangleAlertIcon } from "lucide-react";
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 
 import { requestConfirmDialog } from "../../confirmDialog";
 import { cn } from "../../lib/utils";
@@ -28,10 +34,12 @@ import { NoteEditor } from "./NoteEditor";
 import { NOTE_ROW } from "./NoteList";
 import { useCommandFailureText, useQueryFailureText } from "./useSecondBrainFailure";
 
-function KindBadge({ kind }: Pick<SecondBrainSuggestion, "kind">) {
+export function KindBadge({ kind, archives }: Pick<SecondBrainSuggestion, "kind" | "archives">) {
   return (
     <Badge variant="outline" size="sm">
-      {kind === "create" ? (
+      {archives === true ? (
+        <T context="a suggestion that archives a note">Forget</T>
+      ) : kind === "create" ? (
         <T context="a suggestion that adds a note">New</T>
       ) : (
         <T context="a suggestion that changes a note">Change</T>
@@ -83,7 +91,7 @@ export function SuggestionList({
                       <span dir="auto" className="min-w-0 flex-1 truncate">
                         {noteFileName(suggestion.path)}
                       </span>
-                      <KindBadge kind={suggestion.kind} />
+                      <KindBadge {...suggestion} />
                     </span>
                     <span dir="auto" className="block truncate text-xs text-muted-foreground">
                       {`${formatRelativeTimeLabel(suggestion.createdAt, m)} · ${suggestion.reason}`}
@@ -99,21 +107,78 @@ export function SuggestionList({
   );
 }
 
+/** Where a change to a teammate's memory comes from, as far as anyone can tell. */
+function SuggestionOrigin({
+  suggestion,
+  outsideTeam,
+}: {
+  readonly suggestion: SecondBrainSuggestion;
+  readonly outsideTeam: boolean;
+}) {
+  const gt = useGT();
+  if (suggestion.source === undefined && !isInMemoryFolder(TEAMMATE_MEMORY_ROOT, suggestion.path)) {
+    return null;
+  }
+  const origin = suggestionOrigin(suggestion);
+  const stated =
+    origin === "user"
+      ? gt`According to the agent, you told it this.`
+      : origin === "work"
+        ? gt`According to the agent, it found this while working.`
+        : null;
+  return (
+    <>
+      {stated === null ? null : <p className="text-xs text-muted-foreground">{stated}</p>}
+      {stated !== null && !outsideTeam ? null : (
+        <Alert variant="warning" size="compact" role="note">
+          <TriangleAlertIcon />
+          <AlertDescription>
+            <span className="text-foreground">
+              {origin === "external"
+                ? gt`The agent read this somewhere else, so approve it only if you trust the source.`
+                : origin === "unknown"
+                  ? gt`The agent did not say where this comes from. Check it before you approve.`
+                  : null}
+              {outsideTeam ? (
+                <span className="block">
+                  <T>It was suggested in a thread outside this teammate's team.</T>
+                </span>
+              ) : null}
+              {suggestion.source?.detail ? (
+                <span dir="auto" className="block break-all">
+                  {gt`Source: ${{ source: suggestion.source.detail }}`}
+                </span>
+              ) : null}
+            </span>
+          </AlertDescription>
+        </Alert>
+      )}
+    </>
+  );
+}
+
 /** One suggestion against the note as it is now. Mount it with the suggestion's id as `key`. */
 export function SuggestionReview({
   environmentId,
   id,
   connected,
+  outsideTeam = false,
+  embedded = false,
   onApproved,
   onClosed,
 }: {
   readonly environmentId: EnvironmentId;
   readonly id: string;
   readonly connected: boolean;
+  /** Whether a thread that is not the teammate's or its team's made it. */
+  readonly outsideTeam?: boolean;
+  /** Inside a page that has its own `h1` and already names the note. */
+  readonly embedded?: boolean;
   readonly onApproved: (path: string) => void;
   readonly onClosed: () => void;
 }) {
   const gt = useGT();
+  const originId = useId();
   const m = useMessages();
   const commandFailure = useCommandFailureText();
   const queryFailure = useQueryFailureText();
@@ -158,9 +223,12 @@ export function SuggestionReview({
       </div>
     );
   }
-  const { suggestion, current, proposed, changedSince } = detail;
+  const { suggestion, current, proposed, changedSince, withheld = false } = detail;
   const revision = current?.revision ?? null;
-  const text = edited?.text ?? proposed;
+  const archives = suggestion.archives === true;
+  const nothingToArchive = archives && current === null;
+  const text = archives ? "" : (edited?.text ?? proposed);
+  const Heading = embedded ? "h3" : "h1";
   const unseen = hidesNewerNote(edited, editing, revision);
   const disabled = busy || answered || !connected || !canWrite;
   const showComparison = () => {
@@ -173,7 +241,7 @@ export function SuggestionReview({
     setProblem(null);
     const result = await approve({
       environmentId,
-      input: { id, revision, ...(edited === null ? {} : { contents: edited.text }) },
+      input: { id, revision, ...(edited === null || archives ? {} : { contents: edited.text }) },
     });
     if (result._tag === "Failure") {
       setBusy(false);
@@ -187,7 +255,9 @@ export function SuggestionReview({
   };
   const rejectNow = async () => {
     const confirmed = await (requestConfirmDialog(
-      gt`Reject this suggestion? Its text is discarded and the note stays as it is.`,
+      archives
+        ? gt`Reject this suggestion? The note stays as it is.`
+        : gt`Reject this suggestion? Its text is discarded and the note stays as it is.`,
       { variant: "destructive" },
     ) ?? Promise.resolve(false));
     if (!confirmed) return;
@@ -204,15 +274,23 @@ export function SuggestionReview({
     onClosed();
   };
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className="shrink-0 space-y-3 border-b px-6 py-4 @min-[60rem]:px-10">
+    <div className={cn("flex min-h-0 flex-1 flex-col", embedded && "overflow-y-auto")}>
+      <div
+        className={cn(
+          "shrink-0 space-y-3 border-b",
+          embedded ? "p-4" : "px-6 py-4 @min-[60rem]:px-10",
+        )}
+      >
         <div className="flex flex-wrap items-start gap-3">
           <div className="min-w-0 flex-1 basis-64">
             <div className="flex items-center gap-2">
-              <h1 dir="auto" className="min-w-0 truncate text-lg font-semibold">
+              <Heading
+                dir="auto"
+                className={cn("min-w-0 truncate font-semibold", embedded ? "text-sm" : "text-lg")}
+              >
                 {noteFileName(suggestion.path)}
-              </h1>
-              <KindBadge kind={suggestion.kind} />
+              </Heading>
+              <KindBadge {...suggestion} />
             </div>
             <p dir="auto" className="truncate text-xs text-muted-foreground">
               {suggestion.path}
@@ -228,7 +306,7 @@ export function SuggestionReview({
               >
                 <T context="verb, reject an agent's suggestion">Reject</T>
               </Button>
-              {editing ? (
+              {archives ? null : editing ? (
                 <Button size="sm" variant="outline" disabled={busy} onClick={showComparison}>
                   <T context="verb, compare two versions of a note">Compare</T>
                 </Button>
@@ -245,7 +323,12 @@ export function SuggestionReview({
                   <T context="verb, edit an agent's suggestion">Edit</T>
                 </Button>
               )}
-              <Button size="sm" disabled={disabled || unseen} onClick={() => void approveNow()}>
+              <Button
+                size="sm"
+                aria-describedby={originId}
+                disabled={disabled || unseen || nothingToArchive}
+                onClick={() => void approveNow()}
+              >
                 {dirty ? (
                   <T>Approve and save</T>
                 ) : (
@@ -266,12 +349,20 @@ export function SuggestionReview({
           <Link
             to="/$environmentId/$threadId"
             params={buildThreadRouteParams({ environmentId, threadId: suggestion.threadId })}
-            className="min-w-0 truncate text-foreground underline underline-offset-4"
+            className="min-w-0 truncate text-foreground rounded-sm underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           >
             {suggestion.threadTitle || gt`Open the thread`}
           </Link>
           <span>{formatRelativeTimeLabel(suggestion.createdAt, m)}</span>
         </p>
+        <div id={originId} className="empty:hidden">
+          <SuggestionOrigin suggestion={suggestion} outsideTeam={outsideTeam} />
+        </div>
+        {archives ? (
+          <p className="text-sm">
+            {gt`Approving moves the note to ${{ folder: `${noteFolder(suggestion.path)}/${TEAMMATE_MEMORY_ARCHIVE}` }}. Its text is kept and you can restore it.`}
+          </p>
+        ) : null}
         {problem === null ? null : (
           <Alert variant="error" size="compact" role="alert">
             <TriangleAlertIcon />
@@ -280,33 +371,50 @@ export function SuggestionReview({
             </AlertDescription>
           </Alert>
         )}
+        {withheld ? (
+          <Alert variant="warning" size="compact" role="note">
+            <TriangleAlertIcon />
+            <AlertDescription>
+              <span className="text-foreground">
+                <T>
+                  This note looks like it holds a password or key, so that text is not shown here.
+                  Open the note itself to see it.
+                </T>
+              </span>
+            </AlertDescription>
+          </Alert>
+        ) : null}
         {changedSince || unseen ? (
           <Alert variant="warning" size="compact" role="status">
             <TriangleAlertIcon />
             <AlertDescription>
               <span className="text-foreground">
-                {current === null && suggestion.kind === "change"
-                  ? gt`This note was deleted since the suggestion. Approving creates it again.`
-                  : unseen
-                    ? gt`This note changed while you were editing. Compare with the current version before you approve.`
-                    : gt`This note changed since the suggestion. Review the current version before you approve the changes.`}
+                {nothingToArchive
+                  ? gt`This note was deleted since the suggestion. Reject the suggestion to clear it.`
+                  : current === null && suggestion.kind === "change"
+                    ? gt`This note was deleted since the suggestion. Approving creates it again.`
+                    : unseen
+                      ? gt`This note changed while you were editing. Compare with the current version before you approve.`
+                      : gt`This note changed since the suggestion. Review the current version before you approve the changes.`}
               </span>
             </AlertDescription>
           </Alert>
         ) : null}
       </div>
-      {editing ? (
-        <NoteEditor
-          path={suggestion.path}
-          initialText={text}
-          onChange={(next) =>
-            setEdited((now) => ({ text: next, revision: now === null ? revision : now.revision }))
-          }
-          onSave={() => setEditing(false)}
-        />
-      ) : (
-        <NoteDiff path={suggestion.path} before={current?.contents ?? ""} after={text} />
-      )}
+      <div className={cn("flex min-h-0 flex-1 flex-col", embedded && "min-h-56")}>
+        {editing ? (
+          <NoteEditor
+            path={suggestion.path}
+            initialText={text}
+            onChange={(next) =>
+              setEdited((now) => ({ text: next, revision: now === null ? revision : now.revision }))
+            }
+            onSave={() => setEditing(false)}
+          />
+        ) : withheld && text === "" ? null : (
+          <NoteDiff path={suggestion.path} before={current?.contents ?? ""} after={text} />
+        )}
+      </div>
     </div>
   );
 }

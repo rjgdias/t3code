@@ -1,5 +1,6 @@
 import type { TeammateEntry } from "@t3tools/client-runtime/state/teammates";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import { Link } from "@tanstack/react-router";
 import { T, useGT, useMessages, Var } from "gt-react";
 import { MoreHorizontalIcon, PlusIcon } from "lucide-react";
 
@@ -14,7 +15,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "../ui/empty";
 import { Menu, MenuTrigger } from "../ui/menu";
 import { openTeammateDialog } from "./teammateDialogStore";
 import { TEAMMATE_STATE_LABELS, TeammateFace } from "./TeammateFace";
-import { TeammateMenuPopup } from "./TeammateMenu";
+import { teammatePageParams, TeammateMenuPopup } from "./TeammateMenu";
 
 function TeammateSettingsRow({ entry }: { readonly entry: TeammateEntry }) {
   const gt = useGT();
@@ -25,7 +26,14 @@ function TeammateSettingsRow({ entry }: { readonly entry: TeammateEntry }) {
       title={
         <span className="flex items-center gap-2">
           <TeammateFace face={teammate.face} color={teammate.color} />
-          <span dir={textDirection(teammate.name)}>{teammate.name}</span>
+          <Link
+            to="/teammates/$environmentId/$teammateId"
+            params={teammatePageParams(entry)}
+            dir={textDirection(teammate.name)}
+            className="rounded-sm underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          >
+            {teammate.name}
+          </Link>
         </span>
       }
       description={

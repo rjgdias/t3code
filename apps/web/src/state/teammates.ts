@@ -1,6 +1,8 @@
 import { useAtomValue } from "@effect/atom-react";
 import { useEffect } from "react";
 import { enabledEnvironmentIds } from "@t3tools/client-runtime/state/connections";
+import { arrayElementsEqual } from "@t3tools/client-runtime/state/entities";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import {
   awaitsTeammates,
   createTeammateAtoms,
@@ -148,6 +150,29 @@ export function useTeammate(key: string | null): TeammateEntry | null {
     teammatesAtom,
     (entries) => entries.find((entry) => entry.key === key) ?? null,
   );
+}
+
+// The entry leaves these out, and only the teammate's page asks for them.
+const closedTeamThreadsAtom = Atom.family((key: string) =>
+  Atom.make((get): ReadonlyArray<EnvironmentThreadShell> => {
+    const entry = get(teammatesAtom).find((candidate) => candidate.key === key);
+    if (entry === undefined) return [];
+    const open = new Set(entry.openThreads.map(({ id }) => id));
+    return entry.teammate.teamThreadIds.flatMap((threadId) => {
+      if (open.has(threadId)) return [];
+      const ref = { environmentId: entry.environmentId, threadId };
+      const thread = get(environmentThreadShells.quietThreadShellAtom(ref));
+      return thread === null ? [] : [thread];
+    });
+  }).pipe(
+    Atom.withEquality(arrayElementsEqual<EnvironmentThreadShell>),
+    Atom.withLabel("web-teammate-closed-threads"),
+  ),
+);
+
+/** The team's threads that are archived, settled or snoozed, newest first. */
+export function useClosedTeamThreads(key: string): ReadonlyArray<EnvironmentThreadShell> {
+  return useAtomValue(closedTeamThreadsAtom(key));
 }
 
 export function readTeammates(): ReadonlyArray<TeammateEntry> {

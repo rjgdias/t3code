@@ -23,6 +23,7 @@ export function TeammateDialogHost() {
             key={request.key}
             teammateKey={request.key}
             start={request.start}
+            closesWhenDone={request.closesWhenDone === true}
             onClose={close}
           />
         ) : (

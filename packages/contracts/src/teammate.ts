@@ -9,6 +9,7 @@ import {
 } from "./baseSchemas.ts";
 import { ModelSelection } from "./modelSelection.ts";
 import { RuntimeMode } from "./providerPolicy.ts";
+import { SecondBrainFolderState } from "./secondBrain.ts";
 
 export const TeammateId = TrimmedNonEmptyString.pipe(Schema.brand("TeammateId"));
 export type TeammateId = typeof TeammateId.Type;
@@ -21,6 +22,10 @@ export const TEAMMATE_JOB_MAX_BYTES = 2_600;
 
 const textEncoder = new TextEncoder();
 export const teammateJobBytes = (job: string): number => textEncoder.encode(job).length;
+/** What a teammate's approved notes may take of its instructions, in UTF-8 bytes, for the same reason. */
+export const TEAMMATE_MEMORY_MAX_BYTES = 2_600;
+/** Notes one teammate's memory is read from. More are left out and reported. */
+export const TEAMMATE_MEMORY_NOTE_LIMIT = 200;
 
 const TeammateName = TrimmedNonEmptyString.check(Schema.isMaxLength(TEAMMATE_NAME_MAX_LENGTH));
 const TeammateJob = TrimmedNonEmptyString.check(
@@ -43,6 +48,11 @@ export const Teammate = Schema.Struct({
   projectId: ProjectId,
   modelSelection: ModelSelection,
   mainThreadId: ThreadId,
+  /**
+   * Where its notes are inside the notes folder. Set once: a rename keeps it, so open editors, links
+   * and waiting suggestions stay valid. The store fills it in for teammates from before it existed.
+   */
+  memoryFolder: Schema.optionalKey(TrimmedNonEmptyString),
   /** Newest first. */
   teamThreadIds: Schema.Array(ThreadId),
   createdAt: IsoDateTime,
@@ -113,6 +123,47 @@ export type TeammateOpenConversationInput = typeof TeammateOpenConversationInput
 
 export const TeammateOpenConversationResult = Schema.Struct({ threadId: ThreadId });
 export type TeammateOpenConversationResult = typeof TeammateOpenConversationResult.Type;
+
+export const TeammateMemoryNote = Schema.Struct({
+  path: Schema.String,
+  title: Schema.String,
+  excerpt: Schema.String,
+  revision: Schema.String,
+  updatedAt: IsoDateTime,
+  /** Why the teammate is not given this note. Its text is then left out here too. */
+  excluded: Schema.optionalKey(Schema.Literals(["secret", "unreadable"])),
+});
+export type TeammateMemoryNote = typeof TeammateMemoryNote.Type;
+
+export const TeammateMemoryInput = Schema.Struct({ id: TeammateId });
+export type TeammateMemoryInput = typeof TeammateMemoryInput.Type;
+
+export const TeammateMemory = Schema.Struct({
+  folder: Schema.String,
+  folderState: SecondBrainFolderState,
+  /** No notes folder was chosen, so the notes go to the one T3 Code keeps. */
+  isDefaultFolder: Schema.Boolean,
+  /** `index`: the notes are over the limit, so the teammate gets a list of them instead. */
+  mode: Schema.Literals(["full", "index"]),
+  /** What all notes take together. */
+  totalBytes: Schema.Int,
+  /** What the teammate is really sent, never more than the limit. */
+  sentBytes: Schema.Int,
+  limitBytes: Schema.Int,
+  active: Schema.Array(TeammateMemoryNote),
+  archived: Schema.Array(TeammateMemoryNote),
+  /** The folder holds more notes than were read. */
+  partial: Schema.Boolean,
+});
+export type TeammateMemory = typeof TeammateMemory.Type;
+
+export const TeammateSetMemoryArchivedInput = Schema.Struct({
+  id: TeammateId,
+  path: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(1024)),
+  revision: Schema.String.check(Schema.isMaxLength(128)),
+  archived: Schema.Boolean,
+});
+export type TeammateSetMemoryArchivedInput = typeof TeammateSetMemoryArchivedInput.Type;
 
 export class TeammateError extends Schema.TaggedError<TeammateError>()("TeammateError", {
   reason: Schema.Literals([

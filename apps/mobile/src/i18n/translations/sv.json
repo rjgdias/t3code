@@ -8061,6 +8061,7 @@
   "8971e6bb65d28386": "Anteckningar kan vara upp till 1 MB.",
   "5d6e557d1912e8aa": "Filen är inte UTF-8-text och kan därför inte öppnas som en anteckning.",
   "b007bbd9c8d37cdf": "Förslaget har redan besvarats.",
+  "408e0545c27be491": "Det här verkar innehålla ett lösenord, en nyckel eller en token, som en kollegas minne inte får spara. Inget sparades.",
   "e2b197dc628aa587": "Anteckningsmappen svarade inte som väntat. Ett annat program kan använda filen. Försök igen.",
   "e8ff40bafb2c5f3f": "T3 Connect fick timeout. Försök igen.",
   "a5caf3bdb8b7f889": "Kunde inte nå T3 Connect. Kontrollera nätverket.",

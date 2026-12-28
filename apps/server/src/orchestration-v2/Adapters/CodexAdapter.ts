@@ -1083,11 +1083,16 @@ export const buildCodexTurnStartParams = Effect.fn("CodexAdapter.buildCodexTurnS
       workspaceInstructions === ""
         ? undefined
         : { t3_code_workspace: { kind: "application" as const, value: workspaceInstructions } };
-    const standingInstructions = input.runtimePolicy.standingInstructions;
+    const { standingInstructions } = input.runtimePolicy;
     const standingContext =
       standingInstructions === undefined
         ? undefined
-        : { t3_code_teammate: { kind: "application" as const, value: standingInstructions } };
+        : Object.fromEntries(
+            standingInstructions.map(({ id, text }) => [
+              `t3_code_${id}`,
+              { kind: "application" as const, value: text },
+            ]),
+          );
     const additionalContext =
       t3Context === undefined &&
       workspaceContext === undefined &&

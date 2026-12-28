@@ -45,6 +45,12 @@ export function secondBrainErrorMessage(error: unknown, resolve: M = mSource): s
           : resolve(msg("This file is not UTF-8 text, so it cannot be opened as a note."));
       case "SecondBrainSuggestionNotFoundError":
         return resolve(msg("This suggestion was already answered."));
+      case "SecondBrainSecretRefusedError":
+        return resolve(
+          msg(
+            "This looks like it holds a password, key or token, which a teammate's memory must not keep. Nothing was saved.",
+          ),
+        );
       case "SecondBrainSuggestionLimitError":
       case "SecondBrainOperationError":
         return resolve(

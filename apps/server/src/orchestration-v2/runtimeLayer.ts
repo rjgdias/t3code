@@ -21,6 +21,7 @@ import * as ProjectService from "../project/ProjectService.ts";
 import * as ProjectSetupScriptRunner from "../project/ProjectSetupScriptRunner.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as ThreadWorkspaceService from "../project/ThreadWorkspaceService.ts";
+import * as TeammateMemory from "../teammates/TeammateMemory.ts";
 import * as TeammateService from "../teammates/TeammateService.ts";
 import * as TeammateEventService from "../teammates/TeammateEventService.ts";
 import * as TeammateEventStore from "../teammates/TeammateEventStore.ts";
@@ -89,10 +90,14 @@ const layerWorkspaceFoldersProvided = WorkspaceFolders.layer.pipe(
   Layer.provide(Layer.mergeAll(ProjectStore.layer, TaskFolderStore.layer, GitVcsDriver.layer)),
 );
 
+const layerTeammateMemoryProvided = TeammateMemory.layer.pipe(Layer.provide(TeammateStore.layer));
+
 const layerRuntimePolicyProvided = RuntimePolicy.layerFromProjectStore.pipe(
   Layer.provide(layerWorkspaceFoldersProvided),
   Layer.provide(AgentSourceControlEnvironment.layer),
-  Layer.provide(Layer.merge(ProjectStore.layer, TeammateStore.layer)),
+  Layer.provide(
+    Layer.mergeAll(ProjectStore.layer, TeammateStore.layer, layerTeammateMemoryProvided),
+  ),
 );
 
 const layerEventStoreProvided = EventStore.layerFromOrchestrationEventStore.pipe(
@@ -361,7 +366,7 @@ const layerTeammatesProvided = TeammateService.layer.pipe(
     ),
   ),
   // Layers memoize by reference, so runtime policy and the MCP tools read this same store.
-  Layer.provideMerge(TeammateStore.layer),
+  Layer.provideMerge(Layer.merge(TeammateStore.layer, layerTeammateMemoryProvided)),
 );
 const layerTeammateEventsProvided = TeammateEventService.layer.pipe(
   Layer.provide(

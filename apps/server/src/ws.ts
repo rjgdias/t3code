@@ -185,6 +185,7 @@ import * as EnvironmentTheme from "./environmentTheme.ts";
 import * as HomeWidgets from "./homeWidgets.ts";
 import * as SecondBrain from "./secondBrain/SecondBrain.ts";
 import * as TeammateEventService from "./teammates/TeammateEventService.ts";
+import * as TeammateMemory from "./teammates/TeammateMemory.ts";
 import * as TeammateService from "./teammates/TeammateService.ts";
 import * as TeammateStore from "./teammates/TeammateStore.ts";
 import * as ThreadActivity from "./threadActivity/ThreadActivity.ts";
@@ -3501,6 +3502,7 @@ const layerWsRpc = (
         const secondBrain = yield* SecondBrain.SecondBrain;
         const teammates = yield* TeammateService.TeammateService;
         const teammateStore = yield* TeammateStore.TeammateStore;
+        const teammateMemory = yield* TeammateMemory.TeammateMemory;
         const threadActivity = yield* ThreadActivity.ThreadActivity;
         const threadImages = yield* ThreadImages.ThreadImages;
         const teammateEvents = yield* TeammateEventService.TeammateEventService;
@@ -4135,6 +4137,8 @@ const layerWsRpc = (
           [WS_METHODS.teammateEventsPreview]: (input) => teammateEvents.preview(input),
           [WS_METHODS.teammateEventsTest]: (input) => teammateEvents.test(input),
           [WS_METHODS.teammateEventsHistory]: (input) => teammateEvents.history(input),
+          [WS_METHODS.teammatesMemory]: (input) => teammateMemory.overview(input.id),
+          [WS_METHODS.teammatesSetMemoryArchived]: (input) => teammateMemory.setArchived(input),
           [WS_METHODS.homeWidgetsDelete]: (input) =>
             Effect.annotateCurrentSpan({ "home_widget.id": input.id }).pipe(
               Effect.andThen(homeWidgets.delete(input.id)),

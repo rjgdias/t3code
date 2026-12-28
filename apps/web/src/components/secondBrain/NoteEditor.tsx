@@ -1,7 +1,8 @@
 import type { FileContents } from "@pierre/diffs";
 import { Editor, type EditorFactory, type EditorOptions } from "@pierre/diffs/edit";
 import { EditProvider, File, Virtualizer } from "@pierre/diffs/react";
-import { useRef, useState, type KeyboardEvent } from "react";
+import { T } from "gt-react";
+import { useId, useRef, useState, type KeyboardEvent } from "react";
 
 import { useTheme } from "../../hooks/useTheme";
 import { useDiffThemeName } from "../../lib/diffRendering";
@@ -48,8 +49,25 @@ function EditSurface({ path, initialText, onChange, onSave }: NoteEditorProps) {
     event.preventDefault();
     if (!event.repeat) onSave(latestText.current);
   };
+  // The editor indents with Tab, so Escape hands the next Tab back to the browser.
+  const releasesTab = useRef(false);
+  const onKeyDownCapture = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.nativeEvent.isComposing || event.key === "Shift") return;
+    if (event.key === "Tab" && releasesTab.current) event.stopPropagation();
+    releasesTab.current = event.key === "Escape";
+  };
+  const hintId = useId();
   return (
-    <div className="flex min-h-0 flex-1 flex-col" onKeyDown={onKeyDown}>
+    <div
+      role="group"
+      aria-describedby={hintId}
+      className="flex min-h-0 flex-1 flex-col"
+      onKeyDownCapture={onKeyDownCapture}
+      onKeyDown={onKeyDown}
+    >
+      <p id={hintId} className="px-4 py-1.5 text-muted-foreground text-xs">
+        <T>To leave the editor with the keyboard, press Esc and then Tab.</T>
+      </p>
       <EditProvider createEditor={createEditor}>
         <Virtualizer
           className="min-h-0 flex-1 overflow-auto"

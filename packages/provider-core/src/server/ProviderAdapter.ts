@@ -82,8 +82,18 @@ export const ProviderAdapterRuntimePolicy = Schema.Struct({
    */
   maxRuntimeMode: Schema.optional(RuntimeMode),
   workspace: Schema.optional(ProviderAdapterRuntimeWorkspace),
-  /** A tagged block the thread's agent follows on every turn, such as a teammate's job. */
-  standingInstructions: Schema.optional(Schema.String),
+  /**
+   * Tagged blocks the thread's agent follows on every turn: a teammate's job and its memory. Each
+   * stays under the 4,000 bytes at which Codex cuts a context entry, so they cannot be one text.
+   */
+  standingInstructions: Schema.optional(
+    Schema.Array(
+      Schema.Struct({
+        id: Schema.Literals(["teammate", "teammate_memory"]),
+        text: Schema.String,
+      }),
+    ),
+  ),
   /**
    * Variables the workspace adds to the agent's processes, such as `GH_TOKEN` for the GitHub
    * login Settings chose for its repository. Secret until the adapter hands them to a process.

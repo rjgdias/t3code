@@ -128,6 +128,13 @@ export function validateScheduledTasksSearch(raw: Record<string, unknown>): {
   };
 }
 
+export const RUN_STATUS_LABELS: Record<ScheduledTask["lastRunStatus"], string | Msg> = {
+  never: msg("Never run"),
+  running: msg({ context: "scheduled task run status" })`Running`,
+  succeeded: msg("Succeeded"),
+  failed: msg({ context: "scheduled task run status" })`Failed`,
+};
+
 export type ScheduleMode = "fixed" | "once" | "interval" | "webhook";
 export type WorkspaceMode = "root" | "worktree" | "existing_worktree";
 

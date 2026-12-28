@@ -8461,6 +8461,7 @@
   "8971e6bb65d28386": "Notizen können bis zu 1 MB groß sein.",
   "5d6e557d1912e8aa": "Diese Datei ist kein UTF-8-Text und kann daher nicht als Notiz geöffnet werden.",
   "b007bbd9c8d37cdf": "Dieser Vorschlag wurde bereits beantwortet.",
+  "408e0545c27be491": "Das enthält anscheinend ein Passwort, einen Schlüssel oder ein Token. Das Gedächtnis eines Teammitglieds darf so etwas nicht speichern. Nichts wurde gespeichert.",
   "e2b197dc628aa587": "Der Notizordner hat nicht wie erwartet reagiert. Möglicherweise verwendet ein anderes Programm die Datei. Versuche es erneut.",
   "e8ff40bafb2c5f3f": "Zeitüberschreitung bei T3 Connect. Versuche es erneut.",
   "a5caf3bdb8b7f889": "T3 Connect ist nicht erreichbar. Prüfe dein Netzwerk.",

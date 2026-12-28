@@ -52,6 +52,12 @@ People with a [guest link](./guest-links.md) cannot open your notes.
 
 **Ask for link suggestions**, in the graph or in a note's menu, writes a request for an agent in a new draft. Nothing runs until you send it, and you can change the text and the model first. The links it proposes wait under **Suggestions** like any other change.
 
+## Teammate memory
+
+What a [teammate](./teammates.md#memory) remembers is kept as notes in `Colegas`, with a folder for each teammate. They are ordinary notes: read, edit and link them here or in Obsidian, and the teammate gets the new text with your next message. Memories you archive move to `Arquivadas` inside the teammate's folder.
+
+T3 Code refuses a memory that looks like it holds a password, key or token. If you write one into a memory note yourself, the note stays but the teammate is not given it. A suggestion about that note hides the text; open the note itself to see it. This is a guess and can miss some, so do not keep secrets in your notes.
+
 ## Get a note back
 
 Deleted notes move to **Trash**, where you can restore them. They stay in a hidden `.trash` folder inside the notes folder until you remove them there yourself.

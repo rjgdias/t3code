@@ -1,11 +1,14 @@
 import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import * as Effect from "effect/Effect";
 
+import * as TeammateMemory from "../../../teammates/TeammateMemory.ts";
 import * as TeammateStore from "../../../teammates/TeammateStore.ts";
 import { assertNotLinked } from "../../linkOrigin.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import { loadCaller, unavailable } from "../../threadAccess.ts";
+import { callingThread, toNoteFailure } from "../secondBrain/noteAccess.ts";
 import { TeammateToolkit } from "./tools.ts";
 
 const JOB_PREVIEW_LENGTH = 300;
@@ -49,6 +52,30 @@ export const layer = McpToolAccess.toLayer(TeammateToolkit, {
         ),
       );
       return { teammates: rows };
+    }),
+  ),
+  t3_memory_suggest: McpToolAccess.actsAsCaller(({ source, sourceDetail, ...input }) =>
+    Effect.gen(function* () {
+      const thread = yield* callingThread;
+      const memory = yield* TeammateMemory.TeammateMemory;
+      const { id } = yield* memory
+        .suggest({
+          ...input,
+          source: { kind: source, ...(sourceDetail === undefined ? {} : { detail: sourceDetail }) },
+          threadId: thread.id,
+          threadTitle: thread.title,
+        })
+        .pipe(
+          Effect.mapError((error) =>
+            error._tag === "TeammateMemoryRefusedError"
+              ? new OrchestratorMcpFailure({ code: "invalid_request", message: error.message })
+              : toNoteFailure(error),
+          ),
+        );
+      return {
+        suggestionId: id,
+        status: "Waiting for the user on this teammate's page. It is not remembered yet.",
+      };
     }),
   ),
 });

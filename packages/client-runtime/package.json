@@ -113,6 +113,7 @@
     "./scheduled-task-webhook": "./src/scheduledTaskWebhook.ts",
     "./scheduled-task-send-mode": "./src/scheduledTaskSendMode.ts",
     "./scheduled-task-templates": "./src/scheduledTaskTemplates.ts",
+    "./teammate-memory": "./src/teammateMemory.ts",
     "./teammate-templates": "./src/teammateTemplates.ts",
     "./teammate-event-templates": "./src/teammateEventTemplates.ts",
     "./teammate-event-draft": "./src/teammateEventDraft.ts",

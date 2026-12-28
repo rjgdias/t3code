@@ -21,6 +21,10 @@ export const SECOND_BRAIN_LINK_UPDATE_LIMIT = 1_000;
 /** Notes one `relink` request may change. */
 export const SECOND_BRAIN_RELINK_BATCH_SIZE = 50;
 const PATH_MAX_LENGTH = 1024;
+/** Holds a folder of notes per teammate. A plain folder, so it reads the same in Obsidian. */
+export const TEAMMATE_MEMORY_ROOT = "Colegas";
+/** Inside a teammate's folder: notes it is no longer given. */
+export const TEAMMATE_MEMORY_ARCHIVE = "Arquivadas";
 
 /** A note's path inside the notes folder, with `/` separators. The server validates it. */
 const NotePath = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(PATH_MAX_LENGTH));
@@ -258,9 +262,20 @@ export const SecondBrainRestoreInput = Schema.Struct({
 });
 export type SecondBrainRestoreInput = typeof SecondBrainRestoreInput.Type;
 
+/** Where a suggestion's text comes from, as the agent says. T3 Code cannot check it. */
+export const SecondBrainSuggestionSource = Schema.Struct({
+  /** `user`: the user said it. `work`: found while working. `external`: read somewhere else. */
+  kind: Schema.Literals(["user", "work", "external"]),
+  detail: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(500))),
+});
+export type SecondBrainSuggestionSource = typeof SecondBrainSuggestionSource.Type;
+
 export const SecondBrainSuggestion = Schema.Struct({
   id: Schema.String,
   kind: Schema.Literals(["create", "change"]),
+  /** Approving moves the note to the archive beside it, and its text stays as it is. */
+  archives: Schema.optionalKey(Schema.Boolean),
+  source: Schema.optionalKey(SecondBrainSuggestionSource),
   path: Schema.String,
   reason: Schema.String,
   threadId: ThreadId,
@@ -285,6 +300,8 @@ export const SecondBrainSuggestionDetail = Schema.Struct({
   current: Schema.NullOr(Schema.Struct({ contents: Schema.String, revision: Schema.String })),
   /** The note is no longer what the agent based the suggestion on. */
   changedSince: Schema.Boolean,
+  /** A text here looked like it holds a password or key, and is sent as an empty one instead. */
+  withheld: Schema.optionalKey(Schema.Boolean),
 });
 export type SecondBrainSuggestionDetail = typeof SecondBrainSuggestionDetail.Type;
 
@@ -378,6 +395,16 @@ export class SecondBrainSuggestionLimitError extends Schema.TaggedError<SecondBr
   }
 }
 
+/** Never says what was found: the message can end up in a log or in front of an agent. */
+export class SecondBrainSecretRefusedError extends Schema.TaggedError<SecondBrainSecretRefusedError>()(
+  "SecondBrainSecretRefusedError",
+  {},
+) {
+  override get message(): string {
+    return "The text looks like it holds a password, key or token, which a teammate's memory must not keep. Nothing was saved.";
+  }
+}
+
 export class SecondBrainOperationError extends Schema.TaggedError<SecondBrainOperationError>()(
   "SecondBrainOperationError",
   {
@@ -400,6 +427,7 @@ export const SecondBrainError = Schema.Union([
   SecondBrainNoteUnsupportedError,
   SecondBrainSuggestionNotFoundError,
   SecondBrainSuggestionLimitError,
+  SecondBrainSecretRefusedError,
   SecondBrainOperationError,
 ]);
 export type SecondBrainError = typeof SecondBrainError.Type;

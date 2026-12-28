@@ -15,6 +15,11 @@ If the user wants no PR links, or this thread open after merges: unlink_pull_req
 If available, link_issue each issue you take on or file, even via CLI; skip ones you only read.
 </pull_request_linking>`;
 
+/** The thread's standing blocks as one text, for a provider that takes them in its prompt. */
+export const standingInstructionsText = (
+  policy: Pick<ProviderAdapterRuntimePolicy, "standingInstructions"> | undefined,
+): string | undefined => policy?.standingInstructions?.map(({ text }) => text).join("\n\n");
+
 /** Omit model and effort when the harness can change them without resending this text. */
 export function buildRuntimeInstructions(runtime: {
   readonly harness: string;
@@ -46,7 +51,7 @@ export function buildRuntimeInstructions(runtime: {
     runtime.pullRequestLinking === false
       ? runtimeInfo
       : `${runtimeInfo}\n\n${PULL_REQUEST_LINKING_INSTRUCTIONS}`;
-  const standing = runtime.runtimePolicy?.standingInstructions ?? "";
+  const standing = standingInstructionsText(runtime.runtimePolicy) ?? "";
   return [linked + feedback, workspace, standing].filter((part) => part !== "").join("\n\n");
 }
 

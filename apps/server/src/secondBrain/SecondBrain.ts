@@ -8,6 +8,7 @@ import {
   SECOND_BRAIN_LIST_PAGE_SIZE,
   SECOND_BRAIN_NOTE_MAX_BYTES,
   SECOND_BRAIN_PENDING_SUGGESTION_LIMIT,
+  TEAMMATE_MEMORY_ARCHIVE,
   type SecondBrainActivity,
   type SecondBrainApproveInput,
   type SecondBrainCreateInput,
@@ -33,11 +34,13 @@ import {
   type SecondBrainRestoreInput,
   type SecondBrainSaveInput,
   type SecondBrainSearchResult,
+  SecondBrainSecretRefusedError,
   type SecondBrainSetFolderInput,
   type SecondBrainStatus,
   type SecondBrainSuggestion,
   type SecondBrainSuggestionDetail,
   SecondBrainSuggestionLimitError,
+  type SecondBrainSuggestionSource,
   type SecondBrainSuggestionsResult,
   type SecondBrainTagsResult,
   type SecondBrainTrashItem,
@@ -49,6 +52,7 @@ import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import { fileContentRevision } from "@t3tools/shared/fileContentRevision";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { isNetworkPath } from "@t3tools/shared/path";
+import { looksLikeSecret } from "@t3tools/shared/secretText";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -69,7 +73,15 @@ import { isFilesystemRoot } from "../worktreesDirectory.ts";
 import { attempt, locate, lstatOrNull, makeReader, realPath } from "./NoteFiles.ts";
 import { makeNoteIndex } from "./NoteIndex.ts";
 import { buildNoteGraph } from "./NoteGraph.ts";
-import { isFolderPath, isPortablePath, nameKey, noteSegments } from "./notePaths.ts";
+import {
+  isFolderPath,
+  isNoteName,
+  isNoteSegment,
+  isPortablePath,
+  isTeammateMemoryPath,
+  nameKey,
+  noteSegments,
+} from "./notePaths.ts";
 import { isLinkable } from "./noteRelink.ts";
 import * as NoteSuggestions from "./NoteSuggestions.ts";
 import { keepTextStyle, noteTitle, withoutBom } from "./noteText.ts";
@@ -84,9 +96,31 @@ export interface SecondBrainSuggestInput {
   readonly reason: string;
   /** The revision the agent read. Without one the suggestion is a new note. */
   readonly revision?: string | undefined;
+  /** Proposes to move the note to the archive beside it. Needs a `revision`; `contents` is its text. */
+  readonly archives?: boolean | undefined;
+  readonly source?: SecondBrainSuggestionSource | undefined;
   readonly threadId: ThreadId;
   readonly threadTitle: string;
 }
+
+/** One note of a folder read as a whole. The same object comes back while the file is the same. */
+export interface FolderNote {
+  readonly path: string;
+  /** Null when the file could not be read as text. */
+  readonly contents: string | null;
+  readonly revision: string;
+  readonly modifiedAt: number;
+}
+
+export interface FolderNotes extends Pick<SecondBrainStatus, "state" | "isDefault"> {
+  /** By path. */
+  readonly notes: ReadonlyArray<FolderNote>;
+  /** The folder holds more than `notes`. */
+  readonly partial: boolean;
+}
+
+/** Longer notes are read again each time instead of being kept in memory. */
+const KEPT_NOTE_LENGTH = 64 * 1024;
 
 /**
  * The user's Markdown notes. Agents reach `search`, `read` and `suggest` only: `approve` and every
@@ -111,6 +145,11 @@ export class SecondBrain extends Context.Service<
       known: string | null,
     ) => Effect.Effect<SecondBrainGraphResult, SecondBrainError>;
     readonly read: (path: string) => Effect.Effect<SecondBrainNote, SecondBrainError>;
+    /** The notes right inside one folder, from disk and without the index of the whole vault. */
+    readonly readFolder: (
+      folder: string,
+      limit: number,
+    ) => Effect.Effect<FolderNotes, SecondBrainError>;
     readonly create: (
       input: SecondBrainCreateInput,
     ) => Effect.Effect<SecondBrainWriteResult, SecondBrainError>;
@@ -119,6 +158,10 @@ export class SecondBrain extends Context.Service<
     ) => Effect.Effect<SecondBrainWriteResult, SecondBrainError>;
     readonly rename: (
       input: SecondBrainRenameInput,
+    ) => Effect.Effect<SecondBrainWriteResult, SecondBrainError>;
+    /** Moves a note into another folder. A name taken there gets a number, so nothing is replaced. */
+    readonly moveInto: (
+      input: SecondBrainDeleteInput & { readonly folder: string },
     ) => Effect.Effect<SecondBrainWriteResult, SecondBrainError>;
     /** The notes whose links have to change for a rename, whether or not it happened yet. */
     readonly linkUpdates: (
@@ -336,6 +379,12 @@ const make = Effect.gen(function* () {
     return text;
   });
 
+  /** Checks what a write leaves in a teammate's memory. Other notes may hold anything. */
+  const refuseSecret = (notePath: string, ...texts: ReadonlyArray<string>) =>
+    isTeammateMemoryPath(notePath) && [notePath, ...texts].some(looksLikeSecret)
+      ? Effect.fail(new SecondBrainSecretRefusedError())
+      : Effect.void;
+
   /** Writes `text`, running `check` again once it is on disk and only the rename is left. */
   const write = Effect.fn("SecondBrain.write")(function* (
     root: string,
@@ -378,6 +427,31 @@ const make = Effect.gen(function* () {
       () => NodeFSP.mkdir(NodePath.dirname(absolute), { recursive: true }),
       notePath,
     );
+
+  /** Moves the note without a write of its text, so its history and revision stay the same. */
+  const moveNote = Effect.fn("SecondBrain.moveNote")(function* (
+    root: string,
+    segments: ReadonlyArray<string>,
+    revision: string,
+    folder: string,
+  ) {
+    const current = yield* expectRevision(root, segments, revision);
+    const name = segments.at(-1)!;
+    const stem = name.slice(0, -3);
+    for (let count = 1; ; count += 1) {
+      const target = yield* segmentsOf(
+        `${folder}/${count === 1 ? name : `${stem} ${count}.md`}`,
+        false,
+      );
+      const location = yield* locate(root, target);
+      if (location.stat !== null) continue;
+      yield* makeParent(location.absolute, location.path);
+      yield* expectFree(root, target);
+      yield* move(current.absolute, location.absolute, current.path);
+      index.invalidate();
+      return { path: (yield* locate(root, target)).path, revision: current.revision };
+    }
+  });
 
   /** Runs a write alone and to its end, then tells the clients, even when it stopped halfway. */
   const exclusively = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
@@ -489,9 +563,84 @@ const make = Effect.gen(function* () {
     };
   });
 
+  // By file, for as long as it stays the same: a teammate's notes are read before each of its turns.
+  const folderNotes = new Map<
+    string,
+    { readonly stamp: string; readonly root: string; readonly note: FolderNote }
+  >();
+  const readFolder = Effect.fn("SecondBrain.readFolder")(function* (folder: string, limit: number) {
+    if (folder === "" || !isFolderPath(folder)) {
+      return yield* new SecondBrainPathInvalidError({ path: folder });
+    }
+    const { root, state, isDefault } = yield* currentFolder;
+    const empty: FolderNotes = { state, isDefault, notes: [], partial: false };
+    if (state !== "ready") return empty;
+    const location = yield* locate(root, folder.split("/"));
+    if (location.stat === null) return empty;
+    if (!location.stat.isDirectory()) {
+      return yield* new SecondBrainPathInvalidError({ path: folder });
+    }
+    const files = yield* attempt("list the notes", async () => {
+      const names = (await NodeFSP.readdir(location.absolute, { withFileTypes: true }))
+        .filter((entry) => entry.isFile() && isNoteSegment(entry.name) && isNoteName(entry.name))
+        .map((entry) => entry.name)
+        .sort((left, right) => (left < right ? -1 : 1));
+      const found: Array<{ readonly name: string; readonly stamp: string; mtimeMs: number }> = [];
+      for (const name of names.slice(0, limit)) {
+        const stat = await lstatOrNull(NodePath.join(location.absolute, name));
+        if (!stat?.isFile()) continue;
+        found.push({
+          name,
+          stamp: `${stat.size}:${stat.mtimeMs}:${stat.ctimeMs}`,
+          mtimeMs: stat.mtimeMs,
+        });
+      }
+      return { found, partial: names.length > limit };
+    });
+    const notes = yield* Effect.forEach(
+      files.found,
+      ({ name, stamp, mtimeMs }) => {
+        const absolute = NodePath.join(location.absolute, name);
+        const kept = folderNotes.get(absolute);
+        if (kept?.stamp === stamp) return Effect.succeed(kept.note);
+        const notePath = `${location.path}/${name}`;
+        return readText(absolute, notePath).pipe(
+          Effect.map((text): FolderNote => ({
+            path: notePath,
+            contents: withoutBom(text),
+            revision: fileContentRevision(text),
+            modifiedAt: mtimeMs,
+          })),
+          Effect.tap((note) =>
+            Effect.sync(() => {
+              if (note.contents!.length > KEPT_NOTE_LENGTH) folderNotes.delete(absolute);
+              else folderNotes.set(absolute, { stamp, root: location.absolute, note });
+            }),
+          ),
+          Effect.catchTags({
+            SecondBrainNoteUnsupportedError: () =>
+              Effect.succeed<FolderNote>({
+                path: notePath,
+                contents: null,
+                revision: "",
+                modifiedAt: mtimeMs,
+              }),
+          }),
+        );
+      },
+      { concurrency: 2 },
+    );
+    const present = new Set(files.found.map(({ name }) => NodePath.join(location.absolute, name)));
+    for (const [absolute, kept] of folderNotes) {
+      if (kept.root === location.absolute && !present.has(absolute)) folderNotes.delete(absolute);
+    }
+    return { ...empty, notes, partial: files.partial };
+  });
+
   const create = Effect.fn("SecondBrain.create")(function* (input: SecondBrainCreateInput) {
     const segments = yield* segmentsOf(input.path, true);
     const text = yield* checkContents(input.path, input.contents);
+    yield* refuseSecret(input.path, text);
     return yield* exclusively(
       Effect.gen(function* () {
         const { root } = yield* writableFolder;
@@ -509,6 +658,7 @@ const make = Effect.gen(function* () {
         const current = yield* expectRevision(root, segments, input.revision);
         const text = yield* checkContents(input.path, keepTextStyle(current.text, input.contents));
         if (text === current.text) return { path: current.path, revision: current.revision };
+        yield* refuseSecret(input.path, text);
         return yield* write(root, segments, text, expectRevision(root, segments, input.revision));
       }),
     );
@@ -521,6 +671,8 @@ const make = Effect.gen(function* () {
       Effect.gen(function* () {
         const { root } = yield* writableFolder;
         const current = yield* expectRevision(root, from, input.revision);
+        // Within the memory, moving a note that already holds one is how it gets out of the way.
+        if (!isTeammateMemoryPath(input.path)) yield* refuseSecret(input.newPath, current.text);
         const target = yield* locate(root, to);
         const sameFile =
           target.stat !== null &&
@@ -540,6 +692,18 @@ const make = Effect.gen(function* () {
       }),
     );
   });
+
+  const moveInto: SecondBrain["Service"]["moveInto"] = Effect.fn("SecondBrain.moveInto")(
+    function* (input) {
+      const segments = yield* segmentsOf(input.path, false);
+      return yield* exclusively(
+        Effect.gen(function* () {
+          const { root } = yield* writableFolder;
+          return yield* moveNote(root, segments, input.revision, input.folder);
+        }),
+      );
+    },
+  );
 
   const linkUpdates = Effect.fn("SecondBrain.linkUpdates")(function* ({
     from,
@@ -714,7 +878,13 @@ const make = Effect.gen(function* () {
 
   const suggest = Effect.fn("SecondBrain.suggest")(function* (input: SecondBrainSuggestInput) {
     const segments = yield* segmentsOf(input.path, input.revision === undefined);
-    const contents = yield* checkContents(input.path, input.contents);
+    // Archiving needs no text, and a copy of the note could keep the secret it is archived for.
+    const contents =
+      input.archives === true ? "" : yield* checkContents(input.path, input.contents);
+    yield* refuseSecret(input.path, input.reason, input.source?.detail ?? "", contents);
+    if (input.archives === true && input.revision === undefined) {
+      return yield* new SecondBrainNoteNotFoundError({ path: input.path });
+    }
     return yield* exclusively(
       Effect.gen(function* () {
         const { root, key, state } = yield* readableFolder;
@@ -734,6 +904,8 @@ const make = Effect.gen(function* () {
         const suggestion: SecondBrainSuggestion = {
           id: yield* random.uuidV4(),
           kind: input.revision === undefined ? "create" : "change",
+          ...(input.archives === true ? { archives: true } : {}),
+          ...(input.source === undefined ? {} : { source: input.source }),
           path: notePath,
           reason: input.reason,
           threadId: input.threadId,
@@ -757,25 +929,25 @@ const make = Effect.gen(function* () {
     const stored = yield* suggestions.get(key, id);
     const segments = yield* segmentsOf(stored.path, false);
     const current = state === "ready" ? yield* readCurrent(root, segments) : null;
+    const proposed = stored.archives === true ? "" : stored.contents;
+    const inMemory = isTeammateMemoryPath(stored.path);
+    const hidesProposed = inMemory && looksLikeSecret(proposed);
+    const hidesCurrent = inMemory && current !== null && looksLikeSecret(current.text);
     return {
-      suggestion: {
-        id: stored.id,
-        kind: stored.kind,
-        path: stored.path,
-        reason: stored.reason,
-        threadId: stored.threadId,
-        threadTitle: stored.threadTitle,
-        createdAt: stored.createdAt,
-      },
+      suggestion: NoteSuggestions.suggestionOf(stored),
       // In the note's own line endings, or every line would show as changed.
-      proposed: withoutBom(
-        current === null ? stored.contents : keepTextStyle(current.text, stored.contents),
-      ),
+      proposed: hidesProposed
+        ? ""
+        : withoutBom(current === null ? proposed : keepTextStyle(current.text, proposed)),
       current:
         current === null
           ? null
-          : { contents: withoutBom(current.text), revision: current.revision },
+          : {
+              contents: hidesCurrent ? "" : withoutBom(current.text),
+              revision: current.revision,
+            },
       changedSince: (current?.revision ?? null) !== stored.baseRevision,
+      ...(hidesProposed || hidesCurrent ? { withheld: true } : {}),
     };
   });
 
@@ -787,6 +959,22 @@ const make = Effect.gen(function* () {
         const { root } = yield* writableFolder;
         const segments = yield* segmentsOf(stored.path, false);
         const current = yield* readCurrent(root, segments);
+        if (stored.archives === true) {
+          if (input.revision === null || current === null) {
+            return yield* new SecondBrainNoteChangedError({
+              path: stored.path,
+              currentRevision: current?.revision ?? null,
+            });
+          }
+          const archived = yield* moveNote(
+            root,
+            segments,
+            input.revision,
+            [...segments.slice(0, -1), TEAMMATE_MEMORY_ARCHIVE].join("/"),
+          );
+          yield* suggestions.remove(stored.id);
+          return archived;
+        }
         const wanted = input.contents ?? stored.contents;
         const text = yield* checkContents(
           stored.path,
@@ -803,6 +991,7 @@ const make = Effect.gen(function* () {
             currentRevision: current?.revision ?? null,
           });
         }
+        yield* refuseSecret(stored.path, text);
         const written = yield* write(
           root,
           segments,
@@ -852,9 +1041,11 @@ const make = Effect.gen(function* () {
     tags,
     graph,
     read,
+    readFolder,
     create,
     save,
     rename,
+    moveInto,
     linkUpdates,
     relink,
     remove,

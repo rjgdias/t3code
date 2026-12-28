@@ -281,7 +281,7 @@ const clientLaunchHarness = (input: {
     Layer.succeed(TeammateStore.TeammateStore, {
       list: Effect.succeed([]),
       changes: Stream.empty,
-      findByMainThread: () => Effect.undefined,
+      findByThread: () => Effect.undefined,
       modify: () => Effect.die("unused"),
       joinTeamOf: (parentId, launchedId) =>
         Effect.sync(() => void input.teamLaunches?.push([parentId, launchedId])),

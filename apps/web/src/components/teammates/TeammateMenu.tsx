@@ -1,9 +1,11 @@
 import { nextWaitingThread, type TeammateEntry } from "@t3tools/client-runtime/state/teammates";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import { useNavigate } from "@tanstack/react-router";
 import { T } from "gt-react";
 import {
   CalendarClockIcon,
   CircleAlertIcon,
+  ContactRoundIcon,
   EyeIcon,
   EyeOffIcon,
   MessageSquareIcon,
@@ -18,6 +20,14 @@ import { openTeammateDialog } from "./teammateDialogStore";
 import { useTeammateActions } from "./useTeammateActions";
 import { useTeammateRoutines } from "./useTeammateRoutines";
 
+export const teammatePageParams = ({
+  environmentId,
+  teammate,
+}: Pick<TeammateEntry, "environmentId" | "teammate">) => ({
+  environmentId,
+  teammateId: teammate.id,
+});
+
 export function useCanChangeTeammate(entry: Pick<TeammateEntry, "environmentId">) {
   const canOperate = useEnvironmentScope(entry.environmentId, AuthOrchestrationOperateScope);
   return useEnvironmentConnected(entry.environmentId) && canOperate;
@@ -25,6 +35,7 @@ export function useCanChangeTeammate(entry: Pick<TeammateEntry, "environmentId">
 
 // Its own component, so the routines are read only while a menu is open.
 export function TeammateMenuItems({ entry }: { readonly entry: TeammateEntry }) {
+  const navigate = useNavigate();
   const actions = useTeammateActions();
   const canChange = useCanChangeTeammate(entry);
   const { routines } = useTeammateRoutines(entry);
@@ -33,6 +44,17 @@ export function TeammateMenuItems({ entry }: { readonly entry: TeammateEntry }) 
       <MenuItem onClick={() => void actions.openConversation(entry)}>
         <MessageSquareIcon />
         <T>Open conversation</T>
+      </MenuItem>
+      <MenuItem
+        onClick={() =>
+          void navigate({
+            to: "/teammates/$environmentId/$teammateId",
+            params: teammatePageParams(entry),
+          })
+        }
+      >
+        <ContactRoundIcon />
+        <T>Open page</T>
       </MenuItem>
       {nextWaitingThread([entry], () => false) === null ? null : (
         <MenuItem onClick={() => void actions.openNextWaiting([entry])}>

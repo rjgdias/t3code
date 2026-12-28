@@ -108,6 +108,17 @@ export function createSecondBrainEnvironmentAtoms<R, E>(
       label: "environment-data:second-brain:suggestion",
       tag: WS_METHODS.secondBrainSuggestion,
     }),
+    /** A teammate's notes, which every write to the notes folder can change. */
+    teammateMemory: createEnvironmentRpcQueryAtomFamily(runtime, {
+      ...live,
+      label: "environment-data:second-brain:teammate-memory",
+      tag: WS_METHODS.teammatesMemory,
+    }),
+    setMemoryArchived: createEnvironmentRpcCommand(runtime, {
+      ...writes,
+      label: "environment-data:second-brain:set-memory-archived",
+      tag: WS_METHODS.teammatesSetMemoryArchived,
+    }),
     setFolder: createEnvironmentRpcCommand(runtime, {
       ...writes,
       label: "environment-data:second-brain:set-folder",

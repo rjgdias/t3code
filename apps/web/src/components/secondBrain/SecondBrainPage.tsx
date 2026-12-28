@@ -1,4 +1,4 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import {
   formatPendingCount,
   noteFileName,
@@ -51,8 +51,10 @@ import { NoteList } from "./NoteList";
 import { NoteNameDialog } from "./NoteNameDialog";
 import { NoteRenameDialog } from "./NoteRenameDialog";
 import { NoteTrash } from "./NoteTrash";
+import { READABLE_MUTED } from "./readableMuted";
 import { SuggestionList, SuggestionReview } from "./SuggestionReview";
 import { useAskForLinks } from "./useAskForLinks";
+import { useRevisitNotes } from "./useRevisitNotes";
 import { useCommandFailureText, useQueryFailureText } from "./useSecondBrainFailure";
 
 export interface SecondBrainSearch {
@@ -72,11 +74,6 @@ const loadingGraph = (
 );
 const NoteGraphView = lazyPanel(() => import("./NoteGraphView"), loadingGraph);
 const NoteGraphFilters = lazyPanel(() => import("./NoteGraphFilters"));
-
-// A theme can show its background image through this page, where the muted colors are too faint
-// for excerpts, dates and paths. Mixed from the text color, they stay legible in every theme.
-const READABLE_MUTED =
-  "[--contrast-muted-foreground:color-mix(in_oklab,var(--contrast-foreground)_78%,var(--background))] [--contrast-placeholder:var(--contrast-muted-foreground)]";
 
 const PANEL_FOCUS =
   "outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
@@ -117,19 +114,13 @@ function Workspace({
   const canWrite = useAtomValue(secondBrainEnvironment.create.permissionAtom(environmentId));
   const canSetFolder = useAtomValue(secondBrainEnvironment.setFolder.permissionAtom(environmentId));
   const create = useAtomCommand(secondBrainEnvironment.create, { reportFailure: false });
-  const revisit = useAtomSet(secondBrainEnvironment.revisitAtom(environmentId));
   const [naming, setNaming] = useState(false);
   // These outlive the open note, which a rename or a click in the graph replaces.
   const [renaming, setRenaming] = useState<string | null>(null);
   const [nearby, setNearby] = useState<NearbyGraph>({ open: false, depth: 1, show: "graph" });
   const [graphSettings, setGraphSettings] = useState(INITIAL_NOTE_GRAPH_SETTINGS);
   const askForLinks = useAskForLinks(environmentId);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- another program can have changed the files while the window was in the background
-  useEffect(() => {
-    const onFocus = () => revisit((count) => count + 1);
-    window.addEventListener("focus", onFocus);
-    return () => window.removeEventListener("focus", onFocus);
-  }, [revisit]);
+  useRevisitNotes(environmentId);
 
   const view = search.view === "graph" && !hasGraph ? "notes" : (search.view ?? "notes");
   const tag = hasGraph ? search.tag : undefined;
@@ -543,9 +534,9 @@ export function SecondBrainPage() {
   return (
     <SidebarInset
       {...workspaceAreaProps("second-brain", 1)}
-      className={cn("h-dvh min-h-0 overflow-hidden overscroll-y-none", READABLE_MUTED)}
+      className="h-dvh min-h-0 overflow-hidden overscroll-y-none"
     >
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-background">
+      <div className={cn("flex min-h-0 min-w-0 flex-1 flex-col bg-background", READABLE_MUTED)}>
         <WorkspacePageHeader electron={isElectron} className="border-b">
           <WorkspaceBreadcrumb ariaLabel={gt`Second Brain breadcrumb`} className="flex-1">
             <WorkspaceBreadcrumbItem current>

@@ -2,13 +2,14 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/model
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import { useNavigate } from "@tanstack/react-router";
 import { useGT, useMessages } from "gt-react";
-import { EyeIcon, UserRoundPlusIcon, UsersRoundIcon } from "lucide-react";
+import { ContactRoundIcon, EyeIcon, UserRoundPlusIcon, UsersRoundIcon } from "lucide-react";
 
 import { useEnvironments } from "../state/environments";
 import { useEnvironmentsWithScope } from "../state/session";
 import { useTeammateEnvironments, useTeammates } from "../state/teammates";
 import { type CommandPaletteActionItem, ITEM_ICON_CLASS } from "./CommandPalette.logic";
 import { TEAMMATE_STATE_LABELS, TeammateFace } from "./teammates/TeammateFace";
+import { teammatePageParams } from "./teammates/TeammateMenu";
 import { openTeammateDialog, projectOfThread } from "./teammates/teammateDialogStore";
 import { useTeammateActions } from "./teammates/useTeammateActions";
 
@@ -65,6 +66,20 @@ export function useCommandPaletteTeammateItems(
           description: machine ? `${state} · ${machine}` : state,
           icon: <TeammateFace face={teammate.face} color={teammate.color} className="size-4" />,
           run: () => actions.openConversation(entry),
+        },
+        {
+          kind: "action",
+          value: `action:open-teammate-page:${entry.key}`,
+          searchTerms: ["open teammate page", "memory", "routines", teammate.name],
+          title: gt`Open ${{ name: teammate.name }}'s page`,
+          description: machine,
+          icon: <ContactRoundIcon className={ITEM_ICON_CLASS} />,
+          run: async () => {
+            await navigate({
+              to: "/teammates/$environmentId/$teammateId",
+              params: teammatePageParams(entry),
+            });
+          },
         },
         ...(teammate.hidden && operable.has(entry.environmentId)
           ? [

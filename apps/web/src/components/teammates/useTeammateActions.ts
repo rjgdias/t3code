@@ -146,7 +146,13 @@ export function useTeammateActions() {
         : activeRoutines === null
           ? gt`The threads are kept. Any routines will be paused.`
           : gt`${plural({ count: activeRoutines }, { one: part`The threads are kept. ${{ count: activeRoutines }} routine will be paused.`, other: part`The threads are kept. ${{ count: activeRoutines }} routines will be paused.` })}`;
-    if (!(await confirm(`${gt`Delete ${{ name }}?`}\n${consequences}`, "destructive"))) return;
+    const { memoryFolder } = entry.teammate;
+    const notes =
+      memoryFolder === undefined
+        ? ""
+        : `\n${gt`Its notes stay in ${{ folder: memoryFolder }} in the Second Brain.`}`;
+    if (!(await confirm(`${gt`Delete ${{ name }}?`}\n${consequences}${notes}`, "destructive")))
+      return;
     const result = await deleteTeammate({
       environmentId: entry.environmentId,
       input: { id: entry.teammate.id },

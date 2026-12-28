@@ -49,6 +49,14 @@ const callerScope = (
   ...caller,
 });
 
+const callingThread = {
+  thread: {
+    threadId: ThreadId.make("main-caller"),
+    providerSessionId: "session",
+    providerInstanceId: ProviderInstanceId.make("codex"),
+  },
+};
+
 const linkedClient = {
   sessionId: "laptop",
   label: "Laptop",
@@ -82,7 +90,7 @@ const list = (
             Layer.succeed(TeammateStore.TeammateStore, {
               list: Effect.succeed(teammates),
               changes: Stream.empty,
-              findByMainThread: () => Effect.undefined,
+              findByThread: () => Effect.undefined,
               modify: () => Effect.die("unused"),
               joinTeamOf: () => Effect.void,
             }),
@@ -107,26 +115,16 @@ it.effect("lists each teammate with its state, marks the caller and cuts a long 
       teammate("deleted"),
       teammate("missing"),
     ];
-    const result = yield* list(
-      callerScope({
-        thread: {
-          threadId: ThreadId.make("main-caller"),
-          providerSessionId: "session",
-          providerInstanceId: ProviderInstanceId.make("codex"),
-        },
+    const result = yield* list(callerScope(callingThread), teammates, [
+      shell("caller"),
+      liveThreadShell(ThreadId.make("main-busy")),
+      // A question waits inside a run, so waiting has to win over working.
+      shell("asking", {
+        ...liveThreadShell(ThreadId.make("main-asking")),
+        pendingRuntimeRequest: {} as OrchestrationV2ThreadShell["pendingRuntimeRequest"],
       }),
-      teammates,
-      [
-        shell("caller"),
-        liveThreadShell(ThreadId.make("main-busy")),
-        // A question waits inside a run, so waiting has to win over working.
-        shell("asking", {
-          ...liveThreadShell(ThreadId.make("main-asking")),
-          pendingRuntimeRequest: {} as OrchestrationV2ThreadShell["pendingRuntimeRequest"],
-        }),
-        shell("deleted", { deletedAt: DateTime.makeUnsafe("2026-01-02T00:00:00.000Z") }),
-      ],
-    );
+      shell("deleted", { deletedAt: DateTime.makeUnsafe("2026-01-02T00:00:00.000Z") }),
+    ]);
     expect(result).toMatchObject({
       teammates: [
         { name: "caller", state: "idle", isYou: true, projectId: "project:mcp-test" },
@@ -162,5 +160,16 @@ it.effect("offers the tool only while there are teammates, and never to a link",
     expect(yield* offered({ teammates: false })).toBe(false);
     expect(yield* offered({})).toBe(false);
     expect(yield* offered({ teammates: true, client: linkedClient })).toBe(false);
+
+    const memoryOffered = (scope: Partial<McpInvocationContext.McpInvocationScope>) =>
+      Effect.sync(McpInvocationContext.teammateThreadsOnly).pipe(
+        Effect.provideService(McpInvocationContext.McpInvocationContext, callerScope(scope)),
+      );
+    const { thread } = callingThread;
+    expect(yield* memoryOffered({ thread, teammateThread: true })).toBe(true);
+    expect(yield* memoryOffered({ thread, teammates: true })).toBe(false);
+    expect(yield* memoryOffered({ thread, teammateThread: true, client: linkedClient })).toBe(
+      false,
+    );
   }),
 );

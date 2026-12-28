@@ -1,3 +1,4 @@
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import { CommandId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
@@ -13,6 +14,9 @@ import * as ThreadManagementService from "../orchestration-v2/ThreadManagementSe
 import * as ProjectService from "../project/ProjectService.ts";
 import * as ThreadWorkspaceService from "../project/ThreadWorkspaceService.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
+import * as SecondBrain from "../secondBrain/SecondBrain.ts";
+import * as ServerSettings from "../serverSettings.ts";
+import * as TeammateMemory from "./TeammateMemory.ts";
 import * as TeammateService from "./TeammateService.ts";
 import * as TeammateStore from "./TeammateStore.ts";
 
@@ -35,8 +39,13 @@ const input = (change: Partial<TeammateSaveInput> = {}): TeammateSaveInput => ({
   ...change,
 });
 
+const layerNotes = SecondBrain.layer.pipe(
+  Layer.provide(Layer.merge(ServerSettings.layerTest(), NodeCrypto.layerSecureRandom)),
+);
+
 const layerTest = TeammateService.layer.pipe(
-  Layer.provideMerge(Layer.merge(TeammateStore.layer, ThreadWorkspaceService.layer)),
+  Layer.provideMerge(TeammateMemory.layer),
+  Layer.provideMerge(Layer.mergeAll(TeammateStore.layer, ThreadWorkspaceService.layer, layerNotes)),
   Layer.provideMerge(makeScheduledTaskServiceLayer()),
   Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "t3-teammates-" })),
   Layer.provideMerge(NodeServices.layer),
@@ -174,6 +183,27 @@ it.effect("deletes a teammate by pausing its routines and keeping its threads", 
       [NOA],
     );
     assert.isNull((yield* thread(lia.mainThreadId))!.archivedAt);
+  }).pipe(Effect.scoped, Effect.provide(layerTest)),
+);
+
+it.effect("keeps the notes of a renamed or deleted teammate, and gives them to no other", () =>
+  Effect.gen(function* () {
+    const { teammates, store } = yield* setup;
+    const brain = yield* SecondBrain.SecondBrain;
+    const first = (yield* teammates.save(input())).teammate;
+    assert.strictEqual(first.memoryFolder, "Colegas/Lia");
+    yield* brain.create({ path: "Colegas/Lia/Prazos.md", contents: "Sexta" });
+
+    yield* teammates.save(input({ expectedUpdatedAt: first.updatedAt, name: "Bia" }));
+    assert.strictEqual((yield* store.list)[0]!.memoryFolder, "Colegas/Lia");
+    const { teammate: other } = yield* teammates.save(input({ id: NOA }));
+    assert.strictEqual(other.memoryFolder, "Colegas/Lia 2");
+
+    yield* teammates.delete({ id: LIA });
+    yield* teammates.delete({ id: NOA });
+    assert.strictEqual((yield* brain.read("Colegas/Lia/Prazos.md")).contents, "Sexta");
+    const { teammate: again } = yield* teammates.save(input());
+    assert.strictEqual(again.memoryFolder, "Colegas/Lia 2");
   }).pipe(Effect.scoped, Effect.provide(layerTest)),
 );
 

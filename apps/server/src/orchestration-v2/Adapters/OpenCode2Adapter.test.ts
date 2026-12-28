@@ -1932,14 +1932,16 @@ it.layer(testLayer)("OpenCode2 adapter", (it) => {
     Effect.gen(function* () {
       const runtimePolicy = {
         ...policy(),
-        standingInstructions: "<teammate>\nReview code.\n</teammate>",
+        standingInstructions: [
+          { id: "teammate" as const, text: "<teammate>\nReview code.\n</teammate>" },
+        ],
       };
       const forThread = buildRuntimeInstructions({
         harness: "OpenCode",
         model: bigPickle.model,
         runtimePolicy,
       });
-      assert.include(forThread, runtimePolicy.standingInstructions);
+      assert.include(forThread, runtimePolicy.standingInstructions[0]!.text);
       const forSubagents = buildRuntimeInstructions({ harness: "OpenCode" });
       const { thread } = yield* openResumed(
         [

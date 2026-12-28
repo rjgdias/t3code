@@ -90,6 +90,7 @@
     "./telemetryId": "./src/telemetryId.ts",
     "./fileContentRevision": "./src/fileContentRevision.ts",
     "./telemetryScrub": "./src/telemetryScrub.ts",
+    "./secretText": "./src/secretText.ts",
     "./relayAuth": "./src/relayAuth.ts",
     "./relayUrl": "./src/relayUrl.ts",
     "./relayJwt": "./src/relayJwt.ts",

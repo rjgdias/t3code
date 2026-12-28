@@ -27,6 +27,7 @@ import * as ThreadManagementService from "../orchestration-v2/ThreadManagementSe
 import { userFacingDispatchErrorMessage } from "../orchestration-v2/UserFacingErrors.ts";
 import * as ThreadWorkspaceService from "../project/ThreadWorkspaceService.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
+import * as TeammateMemory from "./TeammateMemory.ts";
 import * as TeammateStore from "./TeammateStore.ts";
 
 /**
@@ -38,7 +39,7 @@ export class TeammateService extends Context.Service<
   {
     /** Creates the teammate with an empty main thread, or changes one. Starts no turn. */
     readonly save: (input: TeammateSaveInput) => Effect.Effect<TeammateSaveResult, TeammateError>;
-    /** Pauses its routines and forgets the teammate. Its threads stay. */
+    /** Pauses its routines and forgets the teammate. Its threads and notes stay. */
     readonly delete: (
       input: TeammateDeleteInput,
     ) => Effect.Effect<TeammateDeleteResult, TeammateError>;
@@ -84,6 +85,7 @@ const make = Effect.gen(function* () {
   const threads = yield* ThreadManagementService.ThreadManagementService;
   const workspaces = yield* ThreadWorkspaceService.ThreadWorkspaceService;
   const scheduledTasks = yield* ScheduledTaskService.ScheduledTaskService;
+  const memory = yield* TeammateMemory.TeammateMemory;
   const random = yield* SecureRandom.SecureRandom;
   // One change at a time, so two clients opening a deleted conversation do not make two threads.
   const lock = yield* Semaphore.make(1);
@@ -143,6 +145,7 @@ const make = Effect.gen(function* () {
         message: `There are already ${MAX_TEAMMATES} teammates here. Delete one first.`,
       });
     }
+    const memoryFolder = yield* memory.folderForNew(input);
     const mainThreadId = yield* createMainThread(input, input.runtimeMode);
     const now = yield* nowIso;
     const teammate: Teammate = {
@@ -155,6 +158,7 @@ const make = Effect.gen(function* () {
       projectId: input.projectId,
       modelSelection: input.modelSelection,
       mainThreadId,
+      memoryFolder,
       teamThreadIds: [],
       createdAt: now,
       updatedAt: now,

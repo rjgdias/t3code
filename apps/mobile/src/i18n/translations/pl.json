@@ -8955,6 +8955,7 @@
   "8971e6bb65d28386": "Notatki mogą mieć do 1 MB.",
   "5d6e557d1912e8aa": "Ten plik nie jest tekstem UTF-8, więc nie można go otworzyć jako notatki.",
   "b007bbd9c8d37cdf": "Na tę propozycję już odpowiedziano.",
+  "408e0545c27be491": "Wygląda na to, że tekst zawiera hasło, klucz lub token, których pamięć współpracownika nie może przechowywać. Nic nie zapisano.",
   "e2b197dc628aa587": "Folder notatek nie odpowiedział zgodnie z oczekiwaniami. Inny program może używać pliku. Spróbuj ponownie.",
   "e8ff40bafb2c5f3f": "Upłynął limit czasu T3 Connect. Spróbuj ponownie.",
   "a5caf3bdb8b7f889": "Nie udało się uzyskać połączenia z T3 Connect. Sprawdź sieć.",

@@ -214,13 +214,16 @@ describe("T3 device instructions", () => {
       assert.equal(stripT3PromptInstructions(own), own);
     }
 
-    // A teammate's job trails the runtime block, with and without a folder list before it.
+    // A teammate's job and memory trail the runtime block, with and without a folder list before it.
     const block = (withFolders: boolean) =>
       buildRuntimeInstructions({
         harness: "Cursor",
         runtimePolicy: {
           cwd: "/work/app",
-          standingInstructions: "<teammate>\nReview code.\n</teammate>",
+          standingInstructions: [
+            { id: "teammate", text: "<teammate>\nReview code.\n</teammate>" },
+            { id: "teammate_memory", text: "<teammate_memory>\nTabs.\n</teammate_memory>" },
+          ],
           ...(withFolders
             ? {
                 workspace: {

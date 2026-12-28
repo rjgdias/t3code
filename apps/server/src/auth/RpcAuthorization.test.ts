@@ -91,6 +91,13 @@ describe("RPC authorization scopes", () => {
     ]) {
       expect(requiredScopeForRpcMethod(method)).toBe(AuthOrchestrationOperateScope);
     }
+    // Their memory is notes, so it takes what other notes take.
+    expect(requiredScopeForRpcMethod(WS_METHODS.teammatesMemory)).toBe(
+      requiredScopeForRpcMethod(WS_METHODS.secondBrainRead),
+    );
+    expect(requiredScopeForRpcMethod(WS_METHODS.teammatesSetMemoryArchived)).toBe(
+      requiredScopeForRpcMethod(WS_METHODS.secondBrainSave),
+    );
   });
 
   it("lets only a session that operates threads approve sending a feedback report", () => {

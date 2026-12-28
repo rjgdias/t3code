@@ -1171,16 +1171,12 @@ describe("PiAdapter", () => {
     Effect.gen(function* () {
       const { fake, thread } = yield* openPi();
       const jobs = ['<teammate>\nSay "hi".\n</teammate>', "<teammate>\nFix bugs.\n</teammate>"];
-      for (const standingInstructions of [
-        undefined,
-        jobs[0],
-        jobs[0],
-        jobs[1],
-        undefined,
-        undefined,
-      ]) {
+      for (const job of [undefined, jobs[0], jobs[0], jobs[1], undefined, undefined]) {
         const turn = yield* thread.startTurn("Go", {
-          runtimePolicy: { ...BASE_POLICY, standingInstructions },
+          runtimePolicy: {
+            ...BASE_POLICY,
+            standingInstructions: job === undefined ? undefined : [{ id: "teammate", text: job }],
+          },
         });
         while ((yield* fake.takeRequest("prompt"))["message"] !== "Go") {}
         yield* fake.emitTurnEnd();

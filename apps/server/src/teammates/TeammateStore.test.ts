@@ -25,6 +25,7 @@ const teammate = (id: string): Teammate => ({
   projectId: ProjectId.make("project"),
   modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.5" },
   mainThreadId: ThreadId.make(`main-${id}`),
+  memoryFolder: `Colegas/${id}`,
   teamThreadIds: [],
   createdAt: "2026-01-01T00:00:00.000Z",
   updatedAt: "2026-01-01T00:00:00.000Z",
@@ -88,6 +89,42 @@ it.effect("keeps entries and fields it cannot read when it saves", () => {
       }),
   );
 });
+
+it.effect(
+  "gives teammates saved before memory existed a folder each, and keeps it on a rename",
+  () => {
+    const { memoryFolder: _none, ...before } = teammate("lia");
+    const saved = [
+      { ...before, id: "one", name: "Lia" },
+      { ...before, id: "two", name: "LIA" },
+      { ...before, id: "three", name: "CON" },
+      { ...before, id: "four", name: "../a:b? 🦊." },
+      { ...teammate("five"), name: "Noa", memoryFolder: "Colegas/lia 2" },
+    ];
+    const foldersOf = (teammates: ReadonlyArray<Teammate>) =>
+      teammates.map(({ memoryFolder }) => memoryFolder);
+    const expected = [
+      "Colegas/Lia",
+      "Colegas/LIA 3",
+      "Colegas/Colega CON",
+      "Colegas/a b 🦊",
+      "Colegas/lia 2",
+    ];
+    return withFile(encodeJson({ teammates: saved }), ({ store, readSaved }) =>
+      Effect.gen(function* () {
+        assert.deepStrictEqual(foldersOf(yield* store.list), expected);
+        yield* store.modify((teammates) =>
+          Effect.succeed([
+            undefined,
+            teammates.map((entry) => (entry.id === "one" ? { ...entry, name: "Bia" } : entry)),
+          ] as const),
+        );
+        const after = (yield* readSaved) as { readonly teammates: ReadonlyArray<Teammate> };
+        assert.deepStrictEqual(foldersOf(after.teammates), expected);
+      }),
+    );
+  },
+);
 
 it.effect("copies a damaged file aside before it writes over it", () =>
   withFile('{"teammates": [', ({ store, copies }) =>

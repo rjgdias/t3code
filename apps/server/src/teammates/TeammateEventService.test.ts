@@ -1,3 +1,4 @@
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import { CommandId, ProjectId, type ScheduledTaskId } from "@t3tools/contracts/baseSchemas";
@@ -29,14 +30,20 @@ import * as ProjectService from "../project/ProjectService.ts";
 import * as RepositoryIdentityResolver from "../project/RepositoryIdentityResolver.ts";
 import * as ThreadWorkspaceService from "../project/ThreadWorkspaceService.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
+import * as SecondBrain from "../secondBrain/SecondBrain.ts";
+import * as ServerSettings from "../serverSettings.ts";
 import { fromInstances, SourceControlDrivers } from "../sourceControl/builtInDrivers.ts";
 import * as TeammateEventService from "./TeammateEventService.ts";
 import * as TeammateEventStore from "./TeammateEventStore.ts";
+import * as TeammateMemory from "./TeammateMemory.ts";
 import * as TeammateService from "./TeammateService.ts";
 import * as TeammateStore from "./TeammateStore.ts";
 
 const START = Date.parse("2026-12-01T12:00:00.000Z");
 const MINUTE = 60_000;
+const layerNotes = SecondBrain.layer.pipe(
+  Layer.provide(Layer.merge(ServerSettings.layerTest(), NodeCrypto.layerSecureRandom)),
+);
 const LIA = TeammateId.make("lia");
 const projectId = ProjectId.make("project");
 
@@ -182,7 +189,10 @@ const boot = Effect.fnUntraced(function* (world: World) {
       ),
     ),
     Layer.provideMerge(TeammateService.layer),
-    Layer.provideMerge(Layer.merge(TeammateStore.layer, ThreadWorkspaceService.layer)),
+    Layer.provideMerge(TeammateMemory.layer),
+    Layer.provideMerge(
+      Layer.mergeAll(TeammateStore.layer, ThreadWorkspaceService.layer, layerNotes),
+    ),
     Layer.provideMerge(
       makeScheduledTaskServiceLayer({
         sql: world.sql,

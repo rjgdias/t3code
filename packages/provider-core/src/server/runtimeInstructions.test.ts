@@ -8,7 +8,11 @@ import {
 
 describe("buildRuntimeInstructions", () => {
   it("ends with a thread's standing instructions, after its folder list", () => {
-    const standingInstructions = "<teammate>\nReview code.\n</teammate>";
+    const standingInstructions = [
+      { id: "teammate" as const, text: "<teammate>\nReview code.\n</teammate>" },
+      { id: "teammate_memory" as const, text: "<teammate_memory>\nTabs.\n</teammate_memory>" },
+    ];
+    const standing = standingInstructions.map((block) => block.text).join("\n\n");
     const policy = {
       runtimeMode: "full-access",
       interactionMode: "default",
@@ -16,17 +20,14 @@ describe("buildRuntimeInstructions", () => {
     } as const;
     const text = (runtimePolicy: ProviderAdapterRuntimePolicy) =>
       buildRuntimeInstructions({ harness: "Cursor", runtimePolicy });
-    assert.equal(
-      text({ ...policy, standingInstructions }),
-      `${text(policy)}\n\n${standingInstructions}`,
-    );
+    assert.equal(text({ ...policy, standingInstructions }), `${text(policy)}\n\n${standing}`);
     const workspace = {
       folders: [{ name: "api", path: "/work/api", isGitRepository: true }],
       extraRoots: [],
     };
     assert.equal(
       text({ ...policy, workspace, standingInstructions }),
-      `${text({ ...policy, workspace })}\n\n${standingInstructions}`,
+      `${text({ ...policy, workspace })}\n\n${standing}`,
     );
   });
 

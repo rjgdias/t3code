@@ -958,9 +958,9 @@ describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () =
       }),
     );
     assert.notEqual(rotatedKey, initialKey);
-    const keyFor = (folderPath?: string, standingInstructions?: string) =>
+    const keyFor = (folderPath?: string, job?: string) =>
       ClaudeAdapter.claudeEffectiveQueryPolicyKey(queryPolicy, overrides, {
-        standingInstructions,
+        standingInstructions: job === undefined ? undefined : [{ id: "teammate", text: job }],
         workspace:
           folderPath === undefined
             ? undefined
@@ -976,6 +976,15 @@ describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () =
     // A teammate's edited job reaches Claude only through a new query.
     assert.notEqual(keyFor(undefined, "Review code."), initialKey);
     assert.notEqual(keyFor(undefined, "Review code."), keyFor(undefined, "Fix bugs."));
+    // A recorded prompt would win over the new job when that query resumes the session.
+    const { systemPrompt } = ClaudeAdapter.makeClaudeQueryOptions({
+      modelSelection: CLAUDE_TEST_MODEL_SELECTION,
+      nativeThreadId: "native-thread-teammate",
+      resume: true,
+      cwd: "/workspace",
+      standingInstructions: [{ id: "teammate", text: "Fix bugs." }],
+    });
+    assert.propertyVal(systemPrompt, "snapshot", false);
   });
 
   it("adds user servers and skill switches next to t3-code, and reopens when they change", () => {

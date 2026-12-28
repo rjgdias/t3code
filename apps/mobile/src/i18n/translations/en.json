@@ -7809,6 +7809,7 @@
   "8971e6bb65d28386": "Notes can have up to 1 MB.",
   "5d6e557d1912e8aa": "This file is not UTF-8 text, so it cannot be opened as a note.",
   "b007bbd9c8d37cdf": "This suggestion was already answered.",
+  "408e0545c27be491": "This looks like it holds a password, key or token, which a teammate's memory must not keep. Nothing was saved.",
   "e2b197dc628aa587": "The notes folder did not respond as expected. Another program can be using the file. Try again.",
   "e8ff40bafb2c5f3f": "T3 Connect timed out. Try again.",
   "a5caf3bdb8b7f889": "Could not reach T3 Connect. Check your network.",

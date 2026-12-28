@@ -20,9 +20,11 @@ import * as Stream from "effect/Stream";
 import * as ServerConfig from "../config.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
+import * as SecondBrain from "../secondBrain/SecondBrain.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as VcsProcess from "../vcs/VcsProcess.ts";
+import * as TeammateMemory from "../teammates/TeammateMemory.ts";
 import * as TeammateStore from "../teammates/TeammateStore.ts";
 import * as TaskFolderStore from "../workspace/TaskFolderStore.ts";
 import * as WorkspaceFolders from "../workspace/WorkspaceFolders.ts";
@@ -101,9 +103,9 @@ const layerTeammatesTest = Layer.succeed(
   TeammateStore.TeammateStore.of({
     list: Effect.succeed([]),
     changes: Stream.empty,
-    findByMainThread: (threadId) =>
+    findByThread: (threadId) =>
       Effect.succeed(
-        threadId === "thread:teammate"
+        threadId === "thread:teammate" || threadId === "thread:team"
           ? {
               id: TeammateId.make("lia"),
               name: "Lia",
@@ -113,8 +115,8 @@ const layerTeammatesTest = Layer.succeed(
               hidden: false,
               projectId,
               modelSelection,
-              mainThreadId: threadId,
-              teamThreadIds: [],
+              mainThreadId: ThreadId.make("thread:teammate"),
+              teamThreadIds: [ThreadId.make("thread:team")],
               createdAt: "2026-01-01T00:00:00.000Z",
               updatedAt: "2026-01-01T00:00:00.000Z",
             }
@@ -123,6 +125,19 @@ const layerTeammatesTest = Layer.succeed(
     modify: () => Effect.die("unused"),
     joinTeamOf: () => Effect.void,
   }),
+);
+
+const layerTeammateMemoryTest = TeammateMemory.layer.pipe(
+  Layer.provide(SecondBrain.layer),
+  Layer.provide(
+    Layer.mergeAll(
+      layerTeammatesTest,
+      ServerConfig.layerTest(process.cwd(), { prefix: "runtime-policy-memory-" }),
+      ServerSettings.layerTest(),
+      NodeCrypto.layerSecureRandom,
+    ).pipe(Layer.provideMerge(NodeServices.layer)),
+  ),
+  Layer.orDie,
 );
 
 const layerWorkspaceFoldersTest = (onLookup?: () => void) =>
@@ -194,7 +209,7 @@ const layerWithPolicy = (
     Layer.provide(ServerSettings.layerTest(options?.settings ?? {}, policy)),
     Layer.provide(options?.agentEnvironment ?? AgentSourceControlEnvironment.layerNone),
     Layer.provide(options?.workspaceFolders ?? layerWorkspaceFoldersTest()),
-    Layer.provide(layerTeammatesTest),
+    Layer.provide(Layer.merge(layerTeammatesTest, layerTeammateMemoryTest)),
     Layer.provide(
       Layer.succeed(ProviderInstanceRegistry.ProviderInstanceRegistry, {
         getInstance: (instanceId) => Effect.succeed(providerInstanceFor(instanceId)),
@@ -309,22 +324,32 @@ it.effect("leaves a provider instance's own GitHub token in charge of its agents
 );
 
 it.layer(layerTest)("RuntimePolicyV2", (it) => {
-  it.effect(
-    "gives a teammate's job to its main thread only, without letting it leave its block",
-    () =>
-      Effect.gen(function* () {
-        const policy = yield* RuntimePolicy.RuntimePolicyV2;
-        const thread = makeThread({ now: yield* DateTime.now, worktreePath: null });
-        const plain = yield* policy.resolve({ thread, modelSelection });
-        assert.isUndefined(plain.standingInstructions);
-        const { standingInstructions, ...rest } = yield* policy.resolve({
-          thread: { ...thread, id: ThreadId.make("thread:teammate") },
-          modelSelection,
-        });
-        assert.include(standingInstructions, "Review changes");
-        assert.lengthOf(standingInstructions!.match(/<\/(?:job|teammate)>/g)!, 2);
-        assert.deepStrictEqual(rest, plain);
-      }),
+  it.effect("gives a teammate's memory to all its threads, and its job to the main one only", () =>
+    Effect.gen(function* () {
+      const policy = yield* RuntimePolicy.RuntimePolicyV2;
+      const thread = makeThread({ now: yield* DateTime.now, worktreePath: null });
+      const plain = yield* policy.resolve({ thread, modelSelection });
+      assert.isUndefined(plain.standingInstructions);
+      const { standingInstructions, ...rest } = yield* policy.resolve({
+        thread: { ...thread, id: ThreadId.make("thread:teammate") },
+        modelSelection,
+      });
+      const [job, memory] = standingInstructions!;
+      assert.strictEqual(memory!.id, "teammate_memory");
+      assert.include(memory!.text, "approved no lasting notes");
+      assert.include(job!.text, "Review changes");
+      assert.lengthOf(job!.text.match(/<\/(?:job|teammate)>/g)!, 2);
+      assert.deepStrictEqual(rest, plain);
+
+      const team = yield* policy.resolve({
+        thread: { ...thread, id: ThreadId.make("thread:team") },
+        modelSelection,
+      });
+      const [about, shared] = team.standingInstructions!;
+      assert.include(about!.text, 'part of the team of "Lia"');
+      assert.notInclude(about!.text, "Review changes");
+      assert.deepStrictEqual(shared, memory);
+    }),
   );
 
   it.effect("runs a mode the provider does not offer in Supervised", () =>
