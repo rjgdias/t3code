@@ -750,5 +750,13 @@ describe("wordsHast", () => {
       '<p dir="ltr"><a href="#" data-wiki-link="Casa/Horta">a horta</a> e <a href="#" data-wiki-link="Nota#Seção">Nota#Seção</a> e ![[foto.png]] e <code data-inline-code="" dir="ltr">[[code]]</code></p>',
     );
     expect(wordsHtml(markdown)).not.toContain("data-wiki-link");
+
+    const tags = [
+      ...wordsHtml(
+        "# Um #titulo **x #y**\n\n#casa/praia e x#nada **#forte** [[N #n]]#m [a #b](c) `#c` #1984\n#fim\n\n- #item\n\n```\n#bloco\n```",
+        { extensions: { wikiLinks: true, noteTags: true } },
+      ).matchAll(/data-note-tag="([^"]*)"/g),
+    ].map((match) => match[1]);
+    expect(tags).toEqual(["casa/praia", "fim", "item"]);
   });
 });

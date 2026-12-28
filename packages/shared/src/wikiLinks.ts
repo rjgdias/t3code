@@ -3,6 +3,8 @@ export interface WikiLinkMatch {
   readonly length: number;
   /** What the link names, as written: a note, a path or a note and its `#section`. */
   readonly target: string;
+  /** Where `target` starts in the text. */
+  readonly targetIndex: number;
   readonly label: string;
 }
 
@@ -22,6 +24,8 @@ export function wikiLinkMatches(text: string): WikiLinkMatch[] {
       index: match.index,
       length: match[0].length,
       target,
+      targetIndex:
+        match.index + match[1]!.length + 2 + (match[2]!.length - match[2]!.trimStart().length),
       label: match[3]?.trim() || target,
     });
   }

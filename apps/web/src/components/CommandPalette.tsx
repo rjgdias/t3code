@@ -84,6 +84,7 @@ import {
   PinIcon,
   PinOffIcon,
   PlugIcon,
+  WaypointsIcon,
   SquarePenIcon,
   TextSearchIcon,
   UserPlusIcon,
@@ -562,8 +563,14 @@ function OpenCommandPaletteDialog(props: {
       )
     : undefined;
   const workflowsReachable = useWorkflowEnvironmentIds().length > 0;
-  const secondBrainReachable = useSecondBrainEnvironmentIds().length > 0;
+  const secondBrainEnvironmentIds = useSecondBrainEnvironmentIds();
+  const secondBrainReachable = secondBrainEnvironmentIds.length > 0;
   const serverConfigs = useServerConfigs();
+  const noteGraphEnvironmentIds = secondBrainEnvironmentIds.filter(
+    (id) => serverConfigs.get(id)?.environment.capabilities.secondBrainGraph === true,
+  );
+  const noteGraphEnvironmentId =
+    noteGraphEnvironmentIds.find((id) => id === primaryEnvironmentId) ?? noteGraphEnvironmentIds[0];
   const activeThreadServerConfig = serverConfigs.get(
     activeThread?.environmentId ?? ("" as EnvironmentId),
   );
@@ -2069,6 +2076,22 @@ function OpenCommandPaletteDialog(props: {
       icon: <BrainIcon className={ITEM_ICON_CLASS} />,
       run: async () => {
         await navigate({ to: "/second-brain" });
+      },
+    });
+  }
+
+  if (noteGraphEnvironmentId !== undefined) {
+    actionItems.push({
+      kind: "action",
+      value: "action:note-graph",
+      searchTerms: ["note graph", "second brain", "links", "map", "obsidian", "network"],
+      title: gt`Open note graph`,
+      icon: <WaypointsIcon className={ITEM_ICON_CLASS} />,
+      run: async () => {
+        await navigate({
+          to: "/second-brain",
+          search: { env: noteGraphEnvironmentId, view: "graph" },
+        });
       },
     });
   }

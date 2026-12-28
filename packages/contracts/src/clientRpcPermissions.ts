@@ -104,6 +104,7 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.secondBrainCreate]: AuthFilesystemWriteScope,
   [WS_METHODS.secondBrainSave]: AuthFilesystemWriteScope,
   [WS_METHODS.secondBrainRename]: AuthFilesystemWriteScope,
+  [WS_METHODS.secondBrainRelink]: AuthFilesystemWriteScope,
   [WS_METHODS.secondBrainDelete]: AuthFilesystemWriteScope,
   [WS_METHODS.secondBrainRestore]: AuthFilesystemWriteScope,
   [WS_METHODS.secondBrainApprove]: AuthFilesystemWriteScope,

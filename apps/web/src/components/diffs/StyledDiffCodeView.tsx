@@ -7,7 +7,8 @@ import {
   type UncontrolledCodeViewProps,
 } from "@pierre/diffs/react";
 /* oxlint-enable eslint/no-restricted-imports */
-import { useGT } from "gt-react";
+import { i18n } from "@pierre/diffs";
+import { part, plural, useGT, useLocale } from "gt-react";
 import { type Ref, useEffect, useState } from "react";
 
 import diffThemeCss from "~/lib/diffTheme.css?inline";
@@ -52,6 +53,25 @@ export function useLongLineNotes(lineKinds: Readonly<Record<string, string>> = {
   };
 }
 
+// One count for each plural form any language has. Some only use "other" for fractions.
+const PLURAL_SAMPLES = [0, 1, 2, 3, 5, 11, 100, 1_000_000, 1.5];
+
+/** The viewer draws "12 unmodified lines" itself, from a template it holds for the whole app. */
+function useTranslatedDiffSeparators() {
+  const gt = useGT();
+  const locale = useLocale();
+  const rules = new Intl.PluralRules(locale);
+  const forms = new Map(
+    PLURAL_SAMPLES.map((count) => [
+      rules.select(count),
+      gt`${plural({ count }, { one: part`${{ lines: "#" }} unmodified line`, other: part`${{ lines: "#" }} unmodified lines` })}`,
+    ]),
+  );
+  const unmodifiedLines = `{count, plural, ${[...forms].map(([form, text]) => `${form} {${text}}`).join(" ")}}`;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the viewer keeps its texts in a store of its own
+  useEffect(() => i18n.set({ locale, messages: { unmodifiedLines } }), [locale, unmodifiedLines]);
+}
+
 export type StyledDiffCodeViewOptions<LAnnotation> = Omit<
   NonNullable<CodeViewProps<LAnnotation, undefined>["options"]>,
   "unsafeCSS" | "itemMetrics" | "layout"
@@ -74,6 +94,7 @@ export function StyledDiffCodeView<LAnnotation = undefined>({
   ...props
 }: StyledDiffCodeViewProps<LAnnotation>) {
   const gt = useGT();
+  useTranslatedDiffSeparators();
   const removed = gt({ context: "diff line, read by screen readers" })`Removed`;
   const added = gt({ context: "diff line, read by screen readers" })`Added`;
   const noteLongLines = useLongLineNotes({ "change-deletion": removed, "change-addition": added });

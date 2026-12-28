@@ -137,7 +137,8 @@ import {
   usePreferredEditor,
 } from "../editorPreferences";
 import { openInEditorMenuLabel } from "../editorLabels";
-import { useDiffThemeName } from "../lib/diffRendering";
+import { DIFF_THEME_NAMES, useDiffThemeName } from "../lib/diffRendering";
+import { READABLE_DARK_THEME_NAME } from "../lib/readableSyntaxTheme";
 import { RenderErrorBoundary } from "./RenderErrorBoundary";
 import { useRenderedAppearance } from "../hooks/useTheme";
 import { useClientSettings } from "../hooks/useSettings";
@@ -320,6 +321,10 @@ interface ChatMarkdownProps {
   renderContextReference?: ((reference: ChatMarkdownContextReference) => ReactNode) | undefined;
   /** Draws a `[[target]]` link, which only the `wikiLinks` extension finds. */
   renderWikiLink?: ((target: string, label: string) => ReactNode) | undefined;
+  /** Draws a `#tag`, given without its `#`, which only the `noteTags` extension finds. */
+  renderNoteTag?: ((tag: string) => ReactNode) | undefined;
+  /** Keeps code colors at 4.5:1 in dark themes, also without a background image. */
+  readableCode?: boolean | undefined;
   /** Issue and PR paths belong to the author. Only the forge's media uses the checkout credentials. */
   sourceControlContent?: boolean | undefined;
   /** The change request's repository, when it can differ from the checkout at `cwd`. */
@@ -780,6 +785,8 @@ function useChatMarkdownState(
     onImageExpand,
     renderContextReference,
     renderWikiLink,
+    renderNoteTag,
+    readableCode = false,
     headingLevelOffset = 0,
     sourceControlContent = false,
     sourceControlMediaRepository,
@@ -789,7 +796,11 @@ function useChatMarkdownState(
   const gt = useGT();
   const messages = useMessages();
   const resolvedTheme = useRenderedAppearance();
-  const diffThemeName = useDiffThemeName(resolvedTheme);
+  const appDiffThemeName = useDiffThemeName(resolvedTheme);
+  const diffThemeName =
+    readableCode && appDiffThemeName === DIFF_THEME_NAMES.dark
+      ? READABLE_DARK_THEME_NAME
+      : appDiffThemeName;
   const markdownRef = useRef<HTMLElement>(null);
   const mediaRequestId = useRef(0);
   const mediaScopeKey = [
@@ -1387,6 +1398,7 @@ function useChatMarkdownState(
     sourceControlMediaRepository,
     renderContextReference,
     renderWikiLink,
+    renderNoteTag,
     headingLevelOffset,
     homeDirectory,
     imageBaseDir,
@@ -1657,6 +1669,7 @@ const CHAT_MARKDOWN_COMPONENTS = {
       fileLinkChip,
       renderContextReference,
       renderWikiLink,
+      renderNoteTag,
       windowsDrivePaths,
     } = use(ChatMarkdownRendererContext);
     const text = use(ChatMarkdownTextContext);
@@ -1664,6 +1677,10 @@ const CHAT_MARKDOWN_COMPONENTS = {
     if (typeof wikiLink === "string") {
       const label = hastPlainTextDeep(node) || wikiLink;
       return renderWikiLink ? renderWikiLink(wikiLink, label) : <span>{label}</span>;
+    }
+    const noteTag = (props as Record<string, unknown>)["data-note-tag"];
+    if (typeof noteTag === "string") {
+      return renderNoteTag ? renderNoteTag(noteTag) : <span>#{noteTag}</span>;
     }
     const citation = href ? parseAssistantCitationHref(href) : null;
     const before = node?.position?.start.offset;

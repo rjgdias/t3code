@@ -1,9 +1,12 @@
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { WS_METHODS } from "@t3tools/contracts/rpc";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 
 import type { EnvironmentRegistry } from "../connection/registry.ts";
+import { request } from "../rpc/client.ts";
 import {
   createAtomCommandScheduler,
   createEnvironmentRpcCommand,
@@ -67,6 +70,29 @@ export function createSecondBrainEnvironmentAtoms<R, E>(
       label: "environment-data:second-brain:note",
       tag: WS_METHODS.secondBrainRead,
     }),
+    tags: createEnvironmentRpcQueryAtomFamily(runtime, {
+      ...live,
+      label: "environment-data:second-brain:tags",
+      tag: WS_METHODS.secondBrainTags,
+    }),
+    /** Read with `{ known: null }`. Every reader shares it, and it is sent again only when it changed. */
+    graph: createEnvironmentRpcQueryAtomFamily(runtime, {
+      ...live,
+      label: "environment-data:second-brain:graph",
+      tag: WS_METHODS.secondBrainGraph,
+      execute: (_input, _emit, previous) => {
+        const before = Option.getOrNull(previous);
+        return request(WS_METHODS.secondBrainGraph, { known: before?.revision ?? null }).pipe(
+          Effect.map((result) => (result.graph === null && before !== null ? before : result)),
+        );
+      },
+    }),
+    linkUpdates: createEnvironmentRpcQueryAtomFamily(runtime, {
+      ...live,
+      idleTtlMs: 30_000,
+      label: "environment-data:second-brain:link-updates",
+      tag: WS_METHODS.secondBrainLinkUpdates,
+    }),
     trash: createEnvironmentRpcQueryAtomFamily(runtime, {
       ...live,
       label: "environment-data:second-brain:trash",
@@ -101,6 +127,17 @@ export function createSecondBrainEnvironmentAtoms<R, E>(
       ...writes,
       label: "environment-data:second-brain:rename",
       tag: WS_METHODS.secondBrainRename,
+    }),
+    /** `linkUpdates` asked once, in line with the writes. */
+    checkLinkUpdates: createEnvironmentRpcCommand(runtime, {
+      ...writes,
+      label: "environment-data:second-brain:check-link-updates",
+      tag: WS_METHODS.secondBrainLinkUpdates,
+    }),
+    relink: createEnvironmentRpcCommand(runtime, {
+      ...writes,
+      label: "environment-data:second-brain:relink",
+      tag: WS_METHODS.secondBrainRelink,
     }),
     remove: createEnvironmentRpcCommand(runtime, {
       ...writes,

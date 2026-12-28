@@ -242,6 +242,7 @@ export const CHAT_MARKDOWN_SANITIZE_SCHEMA = {
       "dataPullRequestAutolink",
       "dataBareDrivePath",
       "dataWikiLink",
+      "dataNoteTag",
     ],
     img: [
       ...(defaultSchema.attributes?.img ?? []),

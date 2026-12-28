@@ -2,6 +2,7 @@ import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import {
   formatPendingCount,
   noteFileName,
+  notePathFromLink,
   notePathFromName,
 } from "@t3tools/client-runtime/second-brain";
 import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
@@ -14,10 +15,14 @@ import {
   FolderCogIcon,
   FolderXIcon,
   PlusIcon,
+  Trash2Icon,
+  WaypointsIcon,
 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { isElectron } from "~/env";
+import { requestConfirmDialog } from "../../confirmDialog";
+import { lazyPanel } from "../../lib/lazyPanel";
 import { cn } from "../../lib/utils";
 import { workspaceAreaProps } from "../../lib/workspaceFocus";
 import {
@@ -32,26 +37,41 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { PageEmptyState } from "../PageEmptyState";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
+import { ScrollArea } from "../ui/scroll-area";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { SidebarInset } from "../ui/sidebar";
+import { toastManager } from "../ui/toast";
 import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import { WorkspaceBreadcrumb, WorkspaceBreadcrumbItem } from "../WorkspaceBreadcrumb";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
-import { NoteDocument } from "./NoteDocument";
+import { NoteDocument, type NearbyGraph, type NoteConnections } from "./NoteDocument";
 import { NoteFolderDialog } from "./NoteFolderDialog";
+import { INITIAL_NOTE_GRAPH_SETTINGS, type GraphPoint } from "./noteGraphState";
 import { NoteList } from "./NoteList";
 import { NoteNameDialog } from "./NoteNameDialog";
+import { NoteRenameDialog } from "./NoteRenameDialog";
 import { NoteTrash } from "./NoteTrash";
 import { SuggestionList, SuggestionReview } from "./SuggestionReview";
+import { useAskForLinks } from "./useAskForLinks";
 import { useCommandFailureText, useQueryFailureText } from "./useSecondBrainFailure";
 
 export interface SecondBrainSearch {
   readonly env?: string | undefined;
   readonly note?: string | undefined;
   readonly suggestion?: string | undefined;
-  readonly view?: "suggestions" | "trash";
+  readonly view?: "graph" | "suggestions" | "trash";
   readonly edit?: boolean;
+  /** Lists only the notes with this tag. */
+  readonly tag?: string | undefined;
 }
+
+const loadingGraph = (
+  <p role="status" className="m-auto p-6 text-sm text-muted-foreground">
+    <T>Preparing the graph…</T>
+  </p>
+);
+const NoteGraphView = lazyPanel(() => import("./NoteGraphView"), loadingGraph);
+const NoteGraphFilters = lazyPanel(() => import("./NoteGraphFilters"));
 
 // A theme can show its background image through this page, where the muted colors are too faint
 // for excerpts, dates and paths. Mixed from the text color, they stay legible in every theme.
@@ -70,14 +90,17 @@ const Centered = ({ children }: { readonly children: ReactNode }) => (
 function Workspace({
   environmentId,
   connected,
+  hasGraph,
   search,
   go,
   onChooseFolder,
 }: {
   readonly environmentId: EnvironmentId;
   readonly connected: boolean;
+  /** Whether the server knows tags and links, which older ones do not. */
+  readonly hasGraph: boolean;
   readonly search: SecondBrainSearch;
-  readonly go: (next: SecondBrainSearch, replace?: boolean) => void;
+  readonly go: (next: SecondBrainSearch, replace?: boolean) => Promise<void>;
   readonly onChooseFolder: () => void;
 }) {
   const gt = useGT();
@@ -96,6 +119,11 @@ function Workspace({
   const create = useAtomCommand(secondBrainEnvironment.create, { reportFailure: false });
   const revisit = useAtomSet(secondBrainEnvironment.revisitAtom(environmentId));
   const [naming, setNaming] = useState(false);
+  // These outlive the open note, which a rename or a click in the graph replaces.
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [nearby, setNearby] = useState<NearbyGraph>({ open: false, depth: 1, show: "graph" });
+  const [graphSettings, setGraphSettings] = useState(INITIAL_NOTE_GRAPH_SETTINGS);
+  const askForLinks = useAskForLinks(environmentId);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- another program can have changed the files while the window was in the background
   useEffect(() => {
     const onFocus = () => revisit((count) => count + 1);
@@ -103,7 +131,8 @@ function Workspace({
     return () => window.removeEventListener("focus", onFocus);
   }, [revisit]);
 
-  const view = search.view ?? "notes";
+  const view = search.view === "graph" && !hasGraph ? "notes" : (search.view ?? "notes");
+  const tag = hasGraph ? search.tag : undefined;
   const selected =
     view === "suggestions" ? search.suggestion : view === "notes" ? search.note : undefined;
   const listPanel = useRef<HTMLElement>(null);
@@ -134,8 +163,9 @@ function Workspace({
     (row ?? listPanel.current)?.focus();
   }, [selected]);
   const env = { env: environmentId };
+  const notes = { ...env, ...(tag === undefined ? {} : { tag }) };
   const openNote = (path: string, options?: { edit?: boolean; replace?: boolean }) =>
-    go({ ...env, note: path, ...(options?.edit ? { edit: true } : {}) }, options?.replace);
+    go({ ...notes, note: path, ...(options?.edit ? { edit: true } : {}) }, options?.replace);
 
   if (status.data === null) {
     return (
@@ -189,9 +219,47 @@ function Workspace({
     const result = await create({ environmentId, input: { path, contents: "" } });
     if (result._tag === "Failure") return commandFailure(result);
     setNaming(false);
-    openNote(result.value.path, { edit: true });
+    void openNote(result.value.path, { edit: true });
     return null;
   };
+  const openPoint = async ({ path, name, from }: GraphPoint) => {
+    if (path !== null) return openNote(path);
+    const newPath = notePathFromLink(name, from);
+    if (newPath === null || !canWrite || !connected) {
+      const reason = !connected
+        ? gt`This environment is not connected.`
+        : canWrite
+          ? gt`A note cannot have this name.`
+          : gt`This connection cannot create notes.`;
+      toastManager.add({
+        type: "warning",
+        title: gt`${{ name }} does not exist yet`,
+        description: reason,
+      });
+      return;
+    }
+    const confirmed = await (requestConfirmDialog(
+      gt`${{ name }} does not exist yet. Create this note?`,
+    ) ?? Promise.resolve(false));
+    if (!confirmed) return;
+    const result = await create({ environmentId, input: { path: newPath, contents: "" } });
+    if (result._tag === "Success") return openNote(result.value.path, { edit: true });
+    toastManager.add({ type: "error", title: commandFailure(result) });
+  };
+  const connections: NoteConnections | null = hasGraph
+    ? {
+        nearby,
+        onNearbyChange: setNearby,
+        onTag: (next) => {
+          // Where only one of the two fits, the list with the tag's notes is what was asked for.
+          const listVisible = (listPanel.current?.getClientRects().length ?? 0) > 0;
+          void go({ ...env, tag: next, ...(listVisible ? { note: search.note } : {}) });
+        },
+        onOpenPoint: (point) => void openPoint(point),
+        onOpenGraph: () => void go({ ...env, view: "graph" }),
+        onAskAgent: () => void askForLinks(search.note ?? null),
+      }
+    : null;
   const newNoteDialog = naming ? (
     <NoteNameDialog
       title={gt`New note`}
@@ -224,7 +292,7 @@ function Workspace({
           <div className="flex flex-wrap justify-center gap-2">
             {newNote}
             {chooseFolder}
-            <Button variant="ghost" onClick={() => go({ ...env, view: "trash" })}>
+            <Button variant="ghost" onClick={() => void go({ ...env, view: "trash" })}>
               <T>Open trash</T>
             </Button>
           </div>
@@ -236,138 +304,207 @@ function Workspace({
 
   return (
     <div className="@container flex min-h-0 min-w-0 flex-1">
-      <aside
-        ref={listPanel}
-        tabIndex={-1}
-        data-workspace-focus-default={selected === undefined ? "" : undefined}
-        aria-label={gt`Second Brain`}
+      <div
         className={cn(
-          PANEL_FOCUS,
-          "min-h-0 w-full shrink-0 flex-col border-e @min-[45rem]:flex @min-[45rem]:w-60 @min-[60rem]:w-70",
-          selected === undefined ? "flex" : "hidden",
+          "flex min-h-0 min-w-0 flex-1",
+          view === "graph" && "flex-col @min-[45rem]:flex-row",
         )}
       >
-        <div className="flex shrink-0 items-center gap-2 px-3 py-2.5">
-          <ToggleGroup
-            aria-label={gt`What to show`}
-            className="min-w-0 flex-1 *:flex-auto"
-            value={[view]}
-            onValueChange={([next]) => {
-              if (next === undefined || next === view) return;
-              go(next === "suggestions" || next === "trash" ? { ...env, view: next } : env);
-            }}
-          >
-            <Toggle value="notes">
-              <T>Notes</T>
-            </Toggle>
-            <Toggle value="suggestions">
-              <T>Suggestions</T>
-              {pending > 0 ? <Badge size="sm">{formatPendingCount(pending)}</Badge> : null}
-            </Toggle>
-            <Toggle value="trash">
-              <T context="where deleted notes are kept">Trash</T>
-            </Toggle>
-          </ToggleGroup>
-        </div>
-        {view === "suggestions" ? (
-          <SuggestionList
-            environmentId={environmentId}
-            selected={search.suggestion}
-            onOpen={(id) => go({ ...env, view: "suggestions", suggestion: id })}
-          />
-        ) : view === "trash" ? (
-          <NoteTrash environmentId={environmentId} onRestored={(path) => openNote(path)} />
-        ) : (
-          <>
-            {canWrite ? (
-              <div className="shrink-0 px-3 pb-2">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="w-full"
-                  disabled={!connected}
-                  onClick={() => setNaming(true)}
-                >
-                  <PlusIcon />
-                  <T>New note</T>
-                </Button>
-              </div>
-            ) : null}
-            <NoteList environmentId={environmentId} selected={search.note} onOpen={openNote} />
-          </>
-        )}
-      </aside>
-      <section
-        ref={openPanel}
-        tabIndex={-1}
-        data-workspace-focus-default={selected === undefined ? undefined : ""}
-        aria-label={
-          selected === undefined
-            ? undefined
-            : view === "suggestions"
-              ? gt`Suggestions`
-              : noteFileName(selected)
-        }
-        className={cn(
-          PANEL_FOCUS,
-          "min-h-0 min-w-0 flex-1 flex-col @min-[45rem]:flex",
-          selected === undefined ? "hidden" : "flex",
-        )}
-      >
-        {selected === undefined ? null : (
-          <div className="shrink-0 px-4 pt-2 @min-[45rem]:hidden">
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => go(view === "suggestions" ? { ...env, view } : env)}
+        <aside
+          ref={listPanel}
+          tabIndex={-1}
+          data-workspace-focus-default={selected === undefined ? "" : undefined}
+          aria-label={gt`Second Brain`}
+          className={cn(
+            PANEL_FOCUS,
+            "min-h-0 w-full shrink-0 flex-col border-e @min-[45rem]:flex @min-[45rem]:w-60 @min-[60rem]:w-70",
+            selected === undefined ? "flex" : "hidden",
+            view === "graph" && "min-h-auto border-b @min-[45rem]:min-h-0 @min-[45rem]:border-b-0",
+          )}
+        >
+          <div className="flex shrink-0 items-center gap-2 px-3 py-2.5">
+            <ToggleGroup
+              aria-label={gt`What to show`}
+              className="min-w-0 flex-1 *:flex-auto"
+              value={[view]}
+              onValueChange={([next]) => {
+                if (next === undefined || next === view) return;
+                void go(
+                  next === "graph" || next === "suggestions" || next === "trash"
+                    ? { ...env, view: next }
+                    : env,
+                );
+              }}
             >
-              <ArrowLeftIcon className="rtl:-scale-x-100" />
-              {view === "suggestions" ? <T>Back to suggestions</T> : <T>Back to notes</T>}
-            </Button>
+              <Toggle value="notes">
+                <T>Notes</T>
+              </Toggle>
+              {hasGraph ? (
+                <Toggle value="graph" aria-label={gt`Note graph`} title={gt`Note graph`}>
+                  <WaypointsIcon />
+                </Toggle>
+              ) : null}
+              <Toggle value="suggestions">
+                <T>Suggestions</T>
+                {pending > 0 ? <Badge size="sm">{formatPendingCount(pending)}</Badge> : null}
+              </Toggle>
+              <Toggle
+                value="trash"
+                aria-label={gt({ context: "where deleted notes are kept" })`Trash`}
+                title={gt({ context: "where deleted notes are kept" })`Trash`}
+              >
+                <Trash2Icon />
+              </Toggle>
+            </ToggleGroup>
           </div>
-        )}
-        {view === "suggestions" && search.suggestion !== undefined ? (
-          <SuggestionReview
-            key={`${environmentId}:${search.suggestion}`}
-            environmentId={environmentId}
-            id={search.suggestion}
-            connected={connected}
-            onApproved={(path) => openNote(path, { replace: true })}
-            onClosed={() => go({ ...env, view: "suggestions" }, true)}
-          />
-        ) : view === "notes" && search.note !== undefined ? (
-          <NoteDocument
-            key={`${environmentId}:${search.note}`}
-            environmentId={environmentId}
-            path={search.note}
-            editing={search.edit === true}
-            connected={connected}
-            openNote={openNote}
-            closeNote={() => go(env, true)}
-          />
-        ) : (
-          <Centered>
-            <PageEmptyState
-              icon={<FileTextIcon />}
-              title={
-                view === "suggestions"
-                  ? gt`Pick a suggestion to review`
-                  : view === "trash"
-                    ? gt`Deleted notes`
-                    : gt`Pick a note to read`
-              }
-              description={
-                view === "suggestions"
-                  ? gt`You see what changes before anything is written.`
-                  : view === "trash"
-                    ? gt`Restore a note to open it again.`
-                    : gt`Or create a new one.`
-              }
+          {view === "graph" ? (
+            <ScrollArea className="hidden min-h-0 flex-1 @min-[45rem]:block">
+              <div className="px-3 pt-1 pb-6">
+                <NoteGraphFilters
+                  environmentId={environmentId}
+                  settings={graphSettings}
+                  onChange={setGraphSettings}
+                />
+              </div>
+            </ScrollArea>
+          ) : view === "suggestions" ? (
+            <SuggestionList
+              environmentId={environmentId}
+              selected={search.suggestion}
+              onOpen={(id) => void go({ ...env, view: "suggestions", suggestion: id })}
             />
-          </Centered>
-        )}
-      </section>
+          ) : view === "trash" ? (
+            <NoteTrash environmentId={environmentId} onRestored={(path) => void openNote(path)} />
+          ) : (
+            <>
+              {canWrite ? (
+                <div className="shrink-0 px-3 pb-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="w-full"
+                    disabled={!connected}
+                    onClick={() => setNaming(true)}
+                  >
+                    <PlusIcon />
+                    <T>New note</T>
+                  </Button>
+                </div>
+              ) : null}
+              <NoteList
+                environmentId={environmentId}
+                selected={search.note}
+                onOpen={(path) => void openNote(path)}
+                tag={tag}
+                onTag={
+                  hasGraph
+                    ? (next) =>
+                        void go({
+                          ...env,
+                          note: search.note,
+                          ...(search.edit ? { edit: true } : {}),
+                          ...(next === undefined ? {} : { tag: next }),
+                        })
+                    : null
+                }
+              />
+            </>
+          )}
+        </aside>
+        <section
+          ref={openPanel}
+          tabIndex={-1}
+          data-workspace-focus-default={selected === undefined ? undefined : ""}
+          aria-label={
+            selected === undefined
+              ? view === "graph"
+                ? gt`Note graph`
+                : undefined
+              : view === "suggestions"
+                ? gt`Suggestions`
+                : noteFileName(selected)
+          }
+          className={cn(
+            PANEL_FOCUS,
+            "min-h-0 min-w-0 flex-1 flex-col @min-[45rem]:flex",
+            selected === undefined && view !== "graph" ? "hidden" : "flex",
+          )}
+        >
+          {selected === undefined ? null : (
+            <div className="shrink-0 px-4 pt-2 @min-[45rem]:hidden">
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => void go(view === "suggestions" ? { ...env, view } : notes)}
+              >
+                <ArrowLeftIcon className="rtl:-scale-x-100" />
+                {view === "suggestions" ? <T>Back to suggestions</T> : <T>Back to notes</T>}
+              </Button>
+            </div>
+          )}
+          {view === "graph" ? (
+            <NoteGraphView
+              environmentId={environmentId}
+              connected={connected}
+              settings={graphSettings}
+              onChange={setGraphSettings}
+              onOpen={(point) => void openPoint(point)}
+              onAskAgent={() => void askForLinks(null)}
+            />
+          ) : view === "suggestions" && search.suggestion !== undefined ? (
+            <SuggestionReview
+              key={`${environmentId}:${search.suggestion}`}
+              environmentId={environmentId}
+              id={search.suggestion}
+              connected={connected}
+              onApproved={(path) => void openNote(path, { replace: true })}
+              onClosed={() => void go({ ...env, view: "suggestions" }, true)}
+            />
+          ) : view === "notes" && search.note !== undefined ? (
+            <NoteDocument
+              key={`${environmentId}:${search.note}`}
+              environmentId={environmentId}
+              path={search.note}
+              editing={search.edit === true}
+              connected={connected}
+              connections={connections}
+              openNote={(path, options) => void openNote(path, options)}
+              closeNote={() => void go(notes, true)}
+              onRename={() => setRenaming(search.note ?? null)}
+            />
+          ) : (
+            <Centered>
+              <PageEmptyState
+                icon={<FileTextIcon />}
+                title={
+                  view === "suggestions"
+                    ? gt`Pick a suggestion to review`
+                    : view === "trash"
+                      ? gt`Deleted notes`
+                      : gt`Pick a note to read`
+                }
+                description={
+                  view === "suggestions"
+                    ? gt`You see what changes before anything is written.`
+                    : view === "trash"
+                      ? gt`Restore a note to open it again.`
+                      : gt`Or create a new one.`
+                }
+              />
+            </Centered>
+          )}
+        </section>
+      </div>
       {newNoteDialog}
+      {renaming === null ? null : (
+        <NoteRenameDialog
+          environmentId={environmentId}
+          path={renaming}
+          updatesLinks={hasGraph}
+          onRenamed={(path) => openNote(path, { replace: true })}
+          onClose={() => setRenaming(null)}
+        />
+      )}
     </div>
   );
 }
@@ -400,10 +537,9 @@ export function SecondBrainPage() {
   );
   const canSetFolder = useAtomValue(secondBrainEnvironment.setFolder.permissionAtom(environmentId));
   const go = (next: SecondBrainSearch, replace = false) =>
-    void navigate({ to: "/second-brain", search: next, replace });
-  const label = environments.find(
-    (environment) => environment.environmentId === environmentId,
-  )?.label;
+    navigate({ to: "/second-brain", search: next, replace });
+  const environment = environments.find((candidate) => candidate.environmentId === environmentId);
+  const label = environment?.label;
   return (
     <SidebarInset
       {...workspaceAreaProps("second-brain", 1)}
@@ -422,7 +558,7 @@ export function SecondBrainPage() {
             <Select
               value={environmentId}
               onValueChange={(value) => {
-                if (value !== null && value !== environmentId) go({ env: value });
+                if (value !== null && value !== environmentId) void go({ env: value });
               }}
             >
               <SelectTrigger
@@ -470,6 +606,7 @@ export function SecondBrainPage() {
             key={environmentId}
             environmentId={environmentId}
             connected={connected}
+            hasGraph={environment?.serverConfig?.environment.capabilities.secondBrainGraph === true}
             search={search}
             go={go}
             onChooseFolder={() => setChoosingFolder(true)}

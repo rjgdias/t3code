@@ -1,7 +1,10 @@
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { SECOND_BRAIN_LIST_PAGE_SIZE } from "@t3tools/contracts/secondBrain";
+import { noteTagKey } from "@t3tools/shared/noteTags";
+import { foldSearchText } from "@t3tools/shared/path";
 import { T, part, plural, useGT } from "gt-react";
-import { ChevronRightIcon, FileTextIcon, SearchIcon } from "lucide-react";
+import { noteFolder } from "@t3tools/client-runtime/second-brain";
+import { ChevronRightIcon, FileTextIcon, SearchIcon, XIcon } from "lucide-react";
 import { useState } from "react";
 
 import { cn } from "../../lib/utils";
@@ -20,6 +23,8 @@ interface NoteListProps {
   readonly environmentId: EnvironmentId;
   readonly selected: string | undefined;
   readonly onOpen: (path: string) => void;
+  /** Shows only the notes with this tag. */
+  readonly tag?: string | undefined;
 }
 
 function FolderPage({
@@ -38,7 +43,7 @@ function FolderPage({
   const page = useEnvironmentQuery(
     secondBrainEnvironment.list({
       environmentId: props.environmentId,
-      input: { folder, offset },
+      input: { folder, offset, ...(props.tag === undefined ? {} : { tag: props.tag }) },
     }),
   );
   const indent = { paddingInlineStart: `${0.5 + depth * 0.875}rem` };
@@ -75,6 +80,11 @@ function FolderPage({
               <span dir="auto" className="min-w-0 truncate">
                 {entry.title}
               </span>
+              {props.tag === undefined ? null : (
+                <span dir="auto" className="min-w-0 truncate text-xs text-muted-foreground">
+                  {noteFolder(entry.path)}
+                </span>
+              )}
             </button>
           </li>
         ),
@@ -134,7 +144,10 @@ function SearchResults({ query, ...props }: NoteListProps & { readonly query: st
   const gt = useGT();
   const failureText = useQueryFailureText();
   const search = useEnvironmentQuery(
-    secondBrainEnvironment.search({ environmentId: props.environmentId, input: { query } }),
+    secondBrainEnvironment.search({
+      environmentId: props.environmentId,
+      input: { query, ...(props.tag === undefined ? {} : { tag: props.tag }) },
+    }),
   );
   const result = search.data;
   return (
@@ -182,7 +195,110 @@ function SearchResults({ query, ...props }: NoteListProps & { readonly query: st
   );
 }
 
-export function NoteList(props: NoteListProps) {
+const TOP_TAGS = 5;
+
+function NoteTags({
+  environmentId,
+  tag,
+  onTag,
+}: Pick<NoteListProps, "environmentId" | "tag"> & {
+  readonly onTag: (tag: string | undefined) => void;
+}) {
+  const gt = useGT();
+  const [open, setOpen] = useState(true);
+  const [all, setAll] = useState(false);
+  const [query, setQuery] = useState("");
+  const { data } = useEnvironmentQuery(secondBrainEnvironment.tags({ environmentId, input: {} }));
+  const tags = data?.tags ?? [];
+  if (tag !== undefined) {
+    const count = tags.find(({ name }) => noteTagKey(name) === noteTagKey(tag))?.count;
+    return (
+      <div className="shrink-0 px-3 pb-2">
+        <Button
+          size="sm"
+          variant="secondary"
+          className="max-w-full"
+          aria-label={gt`Stop filtering by the tag ${{ tag }}`}
+          onClick={() => onTag(undefined)}
+        >
+          <span dir="auto" className="min-w-0 truncate">
+            #{tag}
+          </span>
+          {count === undefined ? null : (
+            <span className="text-xs text-muted-foreground tabular-nums">{count}</span>
+          )}
+          <XIcon />
+        </Button>
+      </div>
+    );
+  }
+  if (tags.length === 0) return null;
+  const wanted = foldSearchText(query.trim().replace(/^#/, ""));
+  const matches = all
+    ? tags.filter(({ name }) => foldSearchText(name).includes(wanted))
+    : tags.slice(0, TOP_TAGS);
+  return (
+    <section aria-label={gt`Tags`} className="flex max-h-2/5 shrink-0 flex-col px-3 pb-2">
+      <button
+        type="button"
+        className={cn(NOTE_ROW, "h-8 text-xs font-medium text-muted-foreground")}
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        <ChevronRightIcon
+          aria-hidden
+          className={cn("size-3.5 shrink-0 rtl:-scale-x-100", open && "rotate-90 rtl:rotate-90")}
+        />
+        <T>Tags</T>
+      </button>
+      {open ? (
+        <>
+          {all ? (
+            <InputGroup>
+              <InputGroupInput
+                type="search"
+                maxLength={100}
+                aria-label={gt`Search tags`}
+                placeholder={gt`Search tags`}
+                value={query}
+                onChange={(event) => setQuery(event.currentTarget.value)}
+              />
+            </InputGroup>
+          ) : null}
+          <ScrollArea className="min-h-0 flex-1">
+            <ul>
+              {matches.map(({ name, count }) => (
+                <li key={name}>
+                  <button type="button" className={cn(NOTE_ROW, "h-8")} onClick={() => onTag(name)}>
+                    <span dir="auto" className="min-w-0 flex-1 truncate">
+                      #{name}
+                    </span>
+                    <span className="text-xs text-muted-foreground tabular-nums">{count}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </ScrollArea>
+          {tags.length > TOP_TAGS ? (
+            <div>
+              <Button size="sm" variant="ghost" onClick={() => setAll(!all)}>
+                {all ? <T>Show fewer</T> : gt`Show all (${{ count: tags.length }})`}
+              </Button>
+            </div>
+          ) : null}
+        </>
+      ) : null}
+    </section>
+  );
+}
+
+export function NoteList({
+  onTag,
+  ...props
+}: NoteListProps & {
+  /** Missing for a server that does not index tags. */
+  readonly onTag: ((tag: string | undefined) => void) | null;
+}) {
   const gt = useGT();
   const [query, setQuery] = useState("");
   const settled = useDebouncedValue(query.trim(), 120);
@@ -204,11 +320,14 @@ export function NoteList(props: NoteListProps) {
           />
         </InputGroup>
       </div>
+      {onTag === null ? null : (
+        <NoteTags environmentId={props.environmentId} tag={props.tag} onTag={onTag} />
+      )}
       <ScrollArea className="min-h-0 flex-1">
         <nav aria-label={gt`Notes`} className="px-2 pb-4">
           {wanted === "" ? (
             <ul>
-              <FolderPage {...props} folder="" offset={0} depth={0} />
+              <FolderPage key={props.tag} {...props} folder="" offset={0} depth={0} />
             </ul>
           ) : (
             <SearchResults {...props} query={wanted} />

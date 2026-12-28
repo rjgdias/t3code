@@ -122,6 +122,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("ServerEnvironmen
           projectWorktreeCleanup: true,
           worktreesDirectory: true,
           secondBrain: true,
+          secondBrainGraph: true,
           threadAutoSettlementScope: true,
         });
       }

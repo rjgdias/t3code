@@ -13,12 +13,20 @@ export const SECOND_BRAIN_LIST_PAGE_SIZE = 200;
 export const SECOND_BRAIN_SEARCH_LIMIT = 50;
 export const SECOND_BRAIN_BACKLINK_LIMIT = 100;
 export const SECOND_BRAIN_PENDING_SUGGESTION_LIMIT = 200;
+export const SECOND_BRAIN_TAG_LIMIT = 2_000;
+/** Past these, the graph keeps the notes with the most links. */
+export const SECOND_BRAIN_GRAPH_NOTE_LIMIT = 10_000;
+export const SECOND_BRAIN_GRAPH_LINK_LIMIT = 40_000;
+export const SECOND_BRAIN_LINK_UPDATE_LIMIT = 1_000;
+/** Notes one `relink` request may change. */
+export const SECOND_BRAIN_RELINK_BATCH_SIZE = 50;
 const PATH_MAX_LENGTH = 1024;
 
 /** A note's path inside the notes folder, with `/` separators. The server validates it. */
 const NotePath = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(PATH_MAX_LENGTH));
 const NoteContents = Schema.String.check(Schema.isMaxLength(SECOND_BRAIN_NOTE_MAX_BYTES));
 const Revision = Schema.String.check(Schema.isMaxLength(128));
+const TagName = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200));
 const ItemId = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(64));
 
 export const SecondBrainFolderState = Schema.Literals([
@@ -54,6 +62,8 @@ export const SecondBrainListInput = Schema.Struct({
   /** Empty for the notes folder itself. */
   folder: Schema.String.check(Schema.isMaxLength(PATH_MAX_LENGTH)),
   offset: NonNegativeInt,
+  /** Lists the notes with this tag, or one nested in it, from every folder instead. */
+  tag: Schema.optionalKey(TagName),
 });
 export type SecondBrainListInput = typeof SecondBrainListInput.Type;
 
@@ -75,6 +85,13 @@ export const SecondBrainSearchInput = Schema.Struct({
 });
 export type SecondBrainSearchInput = typeof SecondBrainSearchInput.Type;
 
+/** The user's own search, which agents do not get the extra fields of. */
+export const SecondBrainFindInput = Schema.Struct({
+  ...SecondBrainSearchInput.fields,
+  tag: Schema.optionalKey(TagName),
+});
+export type SecondBrainFindInput = typeof SecondBrainFindInput.Type;
+
 export const SecondBrainSearchMatch = Schema.Struct({
   path: Schema.String,
   title: Schema.String,
@@ -90,6 +107,90 @@ export const SecondBrainSearchResult = Schema.Struct({
   partial: Schema.Boolean,
 });
 export type SecondBrainSearchResult = typeof SecondBrainSearchResult.Type;
+
+export const SecondBrainTagsResult = Schema.Struct({
+  /** Most used first. A note with `trip/lisbon` counts for `trip` too, when that tag exists. */
+  tags: Schema.Array(Schema.Struct({ name: Schema.String, count: NonNegativeInt })),
+  partial: Schema.Boolean,
+});
+export type SecondBrainTagsResult = typeof SecondBrainTagsResult.Type;
+
+/** Columns instead of objects: a graph of 5,000 notes stays a few hundred kilobytes. */
+export const SecondBrainGraph = Schema.Struct({
+  paths: Schema.Array(Schema.String),
+  /** By note; null when the title is the file's name. */
+  titles: Schema.Array(Schema.NullOr(Schema.String)),
+  /** Linked notes that do not exist, as the links name them. */
+  missing: Schema.Array(Schema.String),
+  /** Pairs of source and target. From `paths.length` on, an index is one of `missing`. */
+  links: Schema.Array(NonNegativeInt),
+  tags: Schema.Array(Schema.String),
+  /** Pairs of a note and one of its `tags`. */
+  noteTags: Schema.Array(NonNegativeInt),
+  /** Some notes were not read yet, so there can be more links. */
+  partial: Schema.Boolean,
+  /** The folder holds more than the graph shows. */
+  truncated: Schema.Boolean,
+});
+export type SecondBrainGraph = typeof SecondBrainGraph.Type;
+
+export const SecondBrainGraphInput = Schema.Struct({
+  /** The revision the client already has. */
+  known: Schema.NullOr(Revision),
+});
+export type SecondBrainGraphInput = typeof SecondBrainGraphInput.Type;
+
+export const SecondBrainGraphResult = Schema.Struct({
+  revision: Schema.String,
+  /** Null when `known` is still current. */
+  graph: Schema.NullOr(SecondBrainGraph),
+});
+export type SecondBrainGraphResult = typeof SecondBrainGraphResult.Type;
+
+/** Asks before or after the rename itself, so an update that stopped halfway can go on. */
+export const SecondBrainLinkUpdatesInput = Schema.Struct({ from: NotePath, to: NotePath });
+export type SecondBrainLinkUpdatesInput = typeof SecondBrainLinkUpdatesInput.Type;
+
+export const SecondBrainLinkUpdate = Schema.Struct({
+  path: Schema.String,
+  title: Schema.String,
+  revision: Schema.String,
+  /** How many of its links would change. */
+  links: NonNegativeInt,
+  /** Its frontmatter cannot hold the new name, so the note stays as it is. */
+  blocked: Schema.Boolean,
+});
+export type SecondBrainLinkUpdate = typeof SecondBrainLinkUpdate.Type;
+
+export const SecondBrainLinkUpdatesResult = Schema.Struct({
+  notes: Schema.Array(SecondBrainLinkUpdate),
+  /** Notes with links to update, which can be more than `notes` holds. */
+  total: NonNegativeInt,
+  partial: Schema.Boolean,
+  /** False when no `[[link]]` can hold the new name, as with `C#`. */
+  linkable: Schema.Boolean,
+});
+export type SecondBrainLinkUpdatesResult = typeof SecondBrainLinkUpdatesResult.Type;
+
+export const SecondBrainRelinkInput = Schema.Struct({
+  from: NotePath,
+  to: NotePath,
+  notes: Schema.Array(Schema.Struct({ path: NotePath, revision: Revision })).check(
+    Schema.isMaxLength(SECOND_BRAIN_RELINK_BATCH_SIZE),
+  ),
+});
+export type SecondBrainRelinkInput = typeof SecondBrainRelinkInput.Type;
+
+export const SecondBrainRelinkResult = Schema.Struct({
+  updated: NonNegativeInt,
+  failed: Schema.Array(
+    Schema.Struct({
+      path: Schema.String,
+      reason: Schema.Literals(["changed", "missing", "unsupported", "frontmatter", "failed"]),
+    }),
+  ),
+});
+export type SecondBrainRelinkResult = typeof SecondBrainRelinkResult.Type;
 
 export const SecondBrainReadInput = Schema.Struct({ path: NotePath });
 export type SecondBrainReadInput = typeof SecondBrainReadInput.Type;

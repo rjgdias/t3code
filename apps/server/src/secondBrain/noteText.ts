@@ -1,7 +1,11 @@
-import { maskMarkdownFrontmatter } from "@t3tools/shared/markdownFrontmatter";
-import { wikiLinkMatches } from "@t3tools/shared/wikiLinks";
+import {
+  leadingMarkdownFrontmatter,
+  maskMarkdownFrontmatter,
+} from "@t3tools/shared/markdownFrontmatter";
+import { distinctNoteTags, frontmatterTags, inlineTagMatches } from "@t3tools/shared/noteTags";
 import { diffArrays } from "diff";
 
+import { noteLinks } from "./noteLinks.ts";
 import { nameKey } from "./notePaths.ts";
 
 const BOM = "\uFEFF";
@@ -62,42 +66,36 @@ export function keepTextStyle(current: string, next: string): string {
 /** The frontmatter's `title`, else the first `# heading`, else the file name. */
 export function noteTitle(path: string, markdown: string): string {
   const text = withoutBom(markdown);
-  const body = maskMarkdownFrontmatter(text);
-  if (body !== text) {
-    const title = /^title:(.*)$/m
-      .exec(text.slice(0, frontmatterLength(text, body)))?.[1]
-      ?.slice(0, 300)
-      .trim()
-      .replace(/^(["'])(.*)\1$/, "$2")
-      .trim();
-    if (title) return title.slice(0, 200);
-  }
-  const heading = /^#[ \t](.*)$/m
-    .exec(withoutCode(body))?.[1]
+  const title = /^title:(.*)$/m
+    .exec(leadingMarkdownFrontmatter(text))?.[1]
     ?.slice(0, 300)
+    .trim()
+    .replace(/^(["'])(.*)\1$/, "$2")
+    .trim();
+  if (title) return title.slice(0, 200);
+  const heading = /^#[ \t](.*)$/m
+    .exec(withoutCode(maskMarkdownFrontmatter(text)))?.[1]
+    ?.replace(/\s+/g, " ")
+    .slice(0, 300)
     .trim()
     .replace(/(?:^|[ \t])#+$/, "")
     .trim();
   return heading ? heading.slice(0, 200) : fileTitle(path);
 }
 
-function frontmatterLength(text: string, masked: string): number {
-  let index = text.length;
-  while (index > 0 && text[index - 1] === masked[index - 1]) index -= 1;
-  return index;
-}
-
 export const fileTitle = (path: string): string =>
   path.slice(path.lastIndexOf("/") + 1).replace(/\.md$/i, "");
 
-/** Blanks fenced blocks and code spans, which hold no links or headings. */
-function withoutCode(markdown: string): string {
+const blank = (text: string) => " ".repeat(text.length);
+
+/** Blanks fenced blocks and code spans, which hold no links, tags or headings. Offsets stay. */
+export function withoutCode(markdown: string): string {
   if (!/`|~~~/.test(markdown)) return markdown;
   let fence: string | null = null;
   return markdown
     .split("\n")
     .map((line) => {
-      const marker = /^[ \t]{0,3}(?:>[ \t]?)*(`{3,}|~{3,})(.*)$/.exec(line);
+      const marker = /^[ \t]{0,3}(?:>[ \t]?)*(`{3,}|~{3,})([^]*)$/.exec(line);
       if (fence !== null) {
         if (
           marker?.[1]?.startsWith(fence[0]!) &&
@@ -106,11 +104,11 @@ function withoutCode(markdown: string): string {
         ) {
           fence = null;
         }
-        return "";
+        return blank(line);
       }
       if (marker && !(marker[1]!.startsWith("`") && marker[2]!.includes("`"))) {
         fence = marker[1]!;
-        return "";
+        return blank(line);
       }
       return withoutCodeSpans(line);
     })
@@ -132,8 +130,10 @@ function withoutCodeSpans(line: string): string {
   for (let index = 0; index < runs.length; index += 1) {
     const close = closing[index];
     if (close === undefined) continue;
-    result += `${line.slice(offset, runs[index]!.index)} `;
-    offset = runs[close]!.index + runs[close]![0].length;
+    const start = runs[index]!.index;
+    const end = runs[close]!.index + runs[close]![0].length;
+    result += line.slice(offset, start) + blank(line.slice(start, end));
+    offset = end;
     index = close;
   }
   return result + line.slice(offset);
@@ -141,8 +141,35 @@ function withoutCodeSpans(line: string): string {
 
 /** Every distinct `[[target]]` in a note, outside code. */
 export const noteLinkTargets = (markdown: string): ReadonlyArray<string> => [
-  ...new Set(wikiLinkMatches(withoutCode(markdown)).map((link) => link.target)),
+  ...new Set(noteLinks(markdown, withoutCode(markdown)).map((link) => link.target)),
 ];
+
+const HEADING = /^ {0,3}#{1,6}(?:[ \t].*)?$/gm;
+const UNDERLINED_HEADING = /^.*\r?\n {0,3}(?:=+|-+)[ \t]*$/gm;
+const LINK = /\[\[[^[\]\n]{1,1000}\]\]|\[[^[\]\n]{0,1000}\]\([^()\n]{0,2000}\)/g;
+
+/** Every distinct tag in a note: its frontmatter's, then each `#tag` outside code, headings and links. */
+export function noteTags(markdown: string): ReadonlyArray<string> {
+  const text = withoutBom(markdown);
+  const inline = text.includes("#")
+    ? inlineTagMatches(
+        withoutCode(maskMarkdownFrontmatter(text))
+          .replace(HEADING, "")
+          .replace(UNDERLINED_HEADING, "")
+          .replace(LINK, (link) => "x".repeat(link.length)),
+      ).map((match) => match.tag)
+    : [];
+  return distinctNoteTags([...frontmatterTags(text), ...inline]);
+}
+
+/** The note a `[[target]]` names, without its section and `.md`. */
+export const linkedNoteName = (target: string): string =>
+  target
+    .split("#")[0]!
+    .trim()
+    .replaceAll("\\", "/")
+    .replace(/^\.?\/+/, "")
+    .replace(/\.md$/i, "");
 
 const folderOf = (path: string) => path.slice(0, path.lastIndexOf("/") + 1);
 
@@ -165,12 +192,7 @@ export function makeLinkResolver(paths: Iterable<string>) {
     named.sort((left, right) => left.length - right.length || (left < right ? -1 : 1));
   }
   return (target: string, from: string): string | null => {
-    const note = target
-      .split("#")[0]!
-      .trim()
-      .replaceAll("\\", "/")
-      .replace(/^\.?\/+/, "")
-      .replace(/\.md$/i, "");
+    const note = linkedNoteName(target);
     if (note === "") return from;
     const key = nameKey(note);
     const exact = byPath.get(key);

@@ -22,6 +22,7 @@ import {
   GITHUB_ALERT_MARKER_PREFIX,
 } from "@t3tools/shared/markdownGithubAlerts";
 import { parseUrl } from "@t3tools/shared/url";
+import { inlineTagMatches } from "@t3tools/shared/noteTags";
 import { wikiLinkMatches } from "@t3tools/shared/wikiLinks";
 import { isWindowsDrivePath } from "@t3tools/shared/path";
 import { absoluteFilePathMatches, literalFileLinkLabel } from "@t3tools/shared/markdownLinks";
@@ -71,6 +72,8 @@ export interface MarkdownExtensions {
   readonly mediaPage?: { readonly provider: string; readonly url: string };
   /** `[[note]]` links the notes of the Second Brain; ChatMarkdown's `renderWikiLink` draws them. */
   readonly wikiLinks?: boolean;
+  /** With `wikiLinks`: `#tag` in prose is one, which `renderNoteTag` draws. */
+  readonly noteTags?: boolean;
   /** Expand GitHub `:alias:` emoji shortcodes in prose outside code. */
   readonly githubEmoji?: boolean;
   /**
@@ -985,14 +988,35 @@ const link = (href: string, label: string, properties: Element["properties"] = {
   children: [{ type: "text", value: label }],
 });
 
-function linkWikiLinks(value: string): ElementContent[] | null {
-  const matches = wikiLinkMatches(value);
+/** Tags need a space or the start of a line before them; `startsBlock` says `value` has one. */
+function linkNoteText(value: string, tags: boolean, startsBlock: boolean): ElementContent[] | null {
+  const links = wikiLinkMatches(value).map(({ index, length, target, label }) => ({
+    index,
+    length,
+    node: link("#", label, { dataWikiLink: target }),
+  }));
+  const matches = tags
+    ? [
+        ...links,
+        ...inlineTagMatches(value)
+          .filter(
+            ({ index }) =>
+              (index > 0 || startsBlock) &&
+              !links.some((other) => index > other.index && index < other.index + other.length),
+          )
+          .map(({ index, length, tag }) => ({
+            index,
+            length,
+            node: link("#", `#${tag}`, { dataNoteTag: tag }),
+          })),
+      ].sort((left, right) => left.index - right.index)
+    : links;
   if (matches.length === 0) return null;
   const parts: ElementContent[] = [];
   let offset = 0;
-  for (const { index, length, target, label } of matches) {
+  for (const { index, length, node } of matches) {
     if (index > offset) parts.push({ type: "text", value: value.slice(offset, index) });
-    parts.push(link("#", label, { dataWikiLink: target }));
+    parts.push(node);
     offset = index + length;
   }
   if (offset < value.length) parts.push({ type: "text", value: value.slice(offset) });
@@ -1000,8 +1024,9 @@ function linkWikiLinks(value: string): ElementContent[] | null {
 }
 
 /** Links in text: absolute file paths (remarkLinkAbsoluteFilePaths), then a change request's references. */
-function linkText(value: string, walk: Walk): ElementContent[] | null {
-  if (walk.options.extensions.wikiLinks) return linkWikiLinks(value);
+function linkText(value: string, walk: Walk, startsBlock: boolean): ElementContent[] | null {
+  const { wikiLinks, noteTags } = walk.options.extensions;
+  if (wikiLinks) return linkNoteText(value, noteTags === true, startsBlock);
   let parts: ElementContent[] = [];
   let offset = 0;
   const paths = walk.options.localFileLinks === false ? [] : absoluteFilePathMatches(value);
@@ -1043,6 +1068,14 @@ function linkText(value: string, walk: Walk): ElementContent[] | null {
   return parts.length === 1 && parts[0]!.type === "text" ? null : parts;
 }
 
+const startsLine = (node: Root | Element) =>
+  node.type === "root" || CLOSES_PARAGRAPH.has(node.tagName) || /^t[dh]$/.test(node.tagName);
+
+const withoutNoteTags = (walk: Walk): Walk => ({
+  ...walk,
+  options: { ...walk.options, extensions: { ...walk.options.extensions, noteTags: false } },
+});
+
 // Copy untouched runs only when the next expansion arrives, so intervening edits stay visible.
 function expandChildren(children: ElementContent[]) {
   const output: ElementContent[] = [];
@@ -1076,7 +1109,7 @@ function transform(node: Root | Element, walk: Walk, inLink: boolean, inCode: bo
         child.value = expandGithubEmojiAliases(child.value);
       }
       if (inLink) continue;
-      const parts = linkText(child.value, walk);
+      const parts = linkText(child.value, walk, index === 0 && startsLine(node));
       if (!parts) continue;
       if (parts.length === 1) children[index] = parts[0]!;
       else (expanded ??= expandChildren(children)).replace(index, parts);
@@ -1250,7 +1283,7 @@ function transform(node: Root | Element, walk: Walk, inLink: boolean, inCode: bo
     }
     transform(
       child,
-      walk,
+      walk.options.extensions.noteTags && HEADING.test(tagName) ? withoutNoteTags(walk) : walk,
       inLink || tagName === "a",
       inCode || tagName === "code" || tagName === "pre",
     );

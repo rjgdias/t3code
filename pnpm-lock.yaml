@@ -1508,6 +1508,9 @@ importers:
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
+      d3-force:
+        specifier: 3.0.1
+        version: 3.0.1
       diff:
         specifier: 9.0.0
         version: 9.0.0
@@ -1608,6 +1611,9 @@ importers:
       '@types/compression':
         specifier: ^1.8.1
         version: 1.8.1
+      '@types/d3-force':
+        specifier: 3.0.10
+        version: 3.0.10
       '@types/hast':
         specifier: ^3.0.4
         version: 3.0.5

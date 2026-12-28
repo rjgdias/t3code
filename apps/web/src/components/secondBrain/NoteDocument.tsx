@@ -6,21 +6,31 @@ import {
   isDraftChanged,
   noteFolder,
   notePathFromLink,
-  notePathFromName,
   startNoteDraft,
   type NoteDraft,
 } from "@t3tools/client-runtime/second-brain";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { type SecondBrainNote, SecondBrainNoteNotFoundError } from "@t3tools/contracts/secondBrain";
 import { maskMarkdownFrontmatter } from "@t3tools/shared/markdownFrontmatter";
+import { frontmatterTags } from "@t3tools/shared/noteTags";
 import { useBlocker } from "@tanstack/react-router";
 import * as Schema from "effect/Schema";
-import { T, part, plural, useGT } from "gt-react";
-import { EllipsisIcon, FileXIcon, PencilIcon, TriangleAlertIcon } from "lucide-react";
-import { useState } from "react";
+import { T, useGT } from "gt-react";
+import {
+  ChevronRightIcon,
+  EllipsisIcon,
+  FileXIcon,
+  PencilIcon,
+  TriangleAlertIcon,
+  WaypointsIcon,
+} from "lucide-react";
+import { useId, useState } from "react";
+import { flushSync } from "react-dom";
 
 import { requestConfirmDialog } from "../../confirmDialog";
 import { writeTextToClipboard } from "../../hooks/useCopyToClipboard";
+import { lazyPanel } from "../../lib/lazyPanel";
+import { cn } from "../../lib/utils";
 import type { MarkdownExtensions } from "../../markdown/wordsHast";
 import { useEnvironmentQuery } from "../../state/query";
 import { secondBrainEnvironment } from "../../state/secondBrain";
@@ -31,28 +41,147 @@ import { Alert, AlertAction, AlertDescription, AlertTitle } from "../ui/alert";
 import { Button } from "../ui/button";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { ScrollArea } from "../ui/scroll-area";
+import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import { NoteDiff } from "./NoteDiff";
 import { NoteEditor } from "./NoteEditor";
-import { NoteNameDialog } from "./NoteNameDialog";
+import type { GraphPoint } from "./noteGraphState";
 import { useCommandFailureText, useQueryFailureText } from "./useSecondBrainFailure";
 
+const NoteNeighbors = lazyPanel(
+  () => import("./NoteNeighbors"),
+  <p role="status" className="py-4 text-sm text-muted-foreground">
+    <T>Preparing the graph…</T>
+  </p>,
+);
+
 const NOTE_MARKDOWN: MarkdownExtensions = { wikiLinks: true };
+const TAGGED_NOTE_MARKDOWN: MarkdownExtensions = { wikiLinks: true, noteTags: true };
 const isNoteNotFound = Schema.is(SecondBrainNoteNotFoundError);
+
+export interface NearbyGraph {
+  readonly open: boolean;
+  readonly depth: 1 | 2;
+  readonly show: "graph" | "list";
+}
+
+/** What a server that indexes tags and links adds to a note; null for one that does not. */
+export interface NoteConnections {
+  readonly nearby: NearbyGraph;
+  readonly onNearbyChange: (nearby: NearbyGraph) => void;
+  readonly onTag: (tag: string) => void;
+  readonly onOpenPoint: (point: GraphPoint) => void;
+  readonly onOpenGraph: () => void;
+  readonly onAskAgent: () => void;
+}
 
 export interface NoteNavigation {
   readonly openNote: (path: string, options?: { edit?: boolean; replace?: boolean }) => void;
   readonly closeNote: () => void;
 }
 
+const NOTE_TAG =
+  "cursor-pointer text-start text-foreground underline-offset-4 outline-none hover:underline focus-visible:underline focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
+
+function NearbySection({
+  environmentId,
+  path,
+  connections,
+  headingId,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly path: string;
+  readonly connections: NoteConnections;
+  readonly headingId: string;
+}) {
+  const gt = useGT();
+  const { nearby, onNearbyChange } = connections;
+  return (
+    <section aria-labelledby={headingId} className="mt-10 border-t pt-4">
+      <div className="flex min-h-8 flex-wrap items-center gap-2">
+        <h2 className="min-w-0 flex-1 text-sm font-medium text-foreground">
+          <button
+            type="button"
+            id={headingId}
+            aria-expanded={nearby.open}
+            className="flex min-h-8 cursor-pointer items-center gap-1.5 rounded-md pe-2 text-start outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+            onClick={() => onNearbyChange({ ...nearby, open: !nearby.open })}
+          >
+            <ChevronRightIcon
+              aria-hidden
+              className={cn(
+                "size-4 shrink-0 text-muted-foreground rtl:-scale-x-100",
+                nearby.open && "rotate-90 rtl:rotate-90",
+              )}
+            />
+            <T>Nearby notes</T>
+          </button>
+        </h2>
+        {nearby.open ? (
+          <>
+            <ToggleGroup
+              aria-label={gt`How far to follow links`}
+              value={[String(nearby.depth)]}
+              onValueChange={([next]) => {
+                if (next === "1" || next === "2") {
+                  onNearbyChange({ ...nearby, depth: next === "1" ? 1 : 2 });
+                }
+              }}
+            >
+              <Toggle value="1">
+                <T>1 link</T>
+              </Toggle>
+              <Toggle value="2">
+                <T>2 links</T>
+              </Toggle>
+            </ToggleGroup>
+            <ToggleGroup
+              aria-label={gt`Show the notes as`}
+              value={[nearby.show]}
+              onValueChange={([next]) => {
+                if (next === "graph" || next === "list") onNearbyChange({ ...nearby, show: next });
+              }}
+            >
+              <Toggle value="graph">
+                <T>Graph</T>
+              </Toggle>
+              <Toggle value="list">
+                <T context="notes one under the other">List</T>
+              </Toggle>
+            </ToggleGroup>
+            <Button size="sm" variant="ghost" onClick={connections.onOpenGraph}>
+              <T>Open the whole graph</T>
+            </Button>
+          </>
+        ) : null}
+      </div>
+      {nearby.open ? (
+        <div className="pt-2">
+          <NoteNeighbors
+            environmentId={environmentId}
+            path={path}
+            depth={nearby.depth}
+            show={nearby.show}
+            onOpen={connections.onOpenPoint}
+          />
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
 function NoteBody({
   environmentId,
   note,
+  connections,
+  nearbyId,
   canWrite,
   onOpen,
   onCreateFromLink,
 }: {
   readonly environmentId: EnvironmentId;
   readonly note: SecondBrainNote;
+  readonly connections: NoteConnections | null;
+  readonly nearbyId: string;
   readonly canWrite: boolean;
   readonly onOpen: (path: string) => void;
   readonly onCreateFromLink: (target: string) => void;
@@ -62,12 +191,29 @@ function NoteBody({
   // Most notes start with their own title; the others show the file's name in its place.
   const titled = /^#[ \t]/.test(text.trimStart());
   const targets = new Map(note.links.map((link) => [link.target, link.path]));
+  const tags = connections === null ? [] : frontmatterTags(note.contents);
   return (
     <article className="mx-auto w-full max-w-190 px-6 pb-12 @min-[60rem]:px-10">
       {titled ? null : (
         <h1 dir="auto" className="pb-4 text-2xl font-semibold text-foreground">
           {note.title}
         </h1>
+      )}
+      {connections === null || tags.length === 0 ? null : (
+        <ul aria-label={gt`Tags`} className="flex flex-wrap gap-x-3 gap-y-1 pb-4 text-sm">
+          {tags.map((tag) => (
+            <li key={tag}>
+              <button
+                type="button"
+                className={NOTE_TAG}
+                aria-label={gt`Show the notes with the tag ${{ tag }}`}
+                onClick={() => connections.onTag(tag)}
+              >
+                #{tag}
+              </button>
+            </li>
+          ))}
+        </ul>
       )}
       {text.trim() === "" ? (
         <p className="text-sm text-muted-foreground">
@@ -78,7 +224,18 @@ function NoteBody({
           text={text}
           cwd={undefined}
           environmentId={environmentId}
-          extensions={NOTE_MARKDOWN}
+          extensions={connections === null ? NOTE_MARKDOWN : TAGGED_NOTE_MARKDOWN}
+          readableCode
+          renderNoteTag={(tag) => (
+            <button
+              type="button"
+              className={NOTE_TAG}
+              aria-label={gt`Show the notes with the tag ${{ tag }}`}
+              onClick={() => connections?.onTag(tag)}
+            >
+              #{tag}
+            </button>
+          )}
           className="text-base/[1.65]"
           renderWikiLink={(target, label) => {
             const path = targets.get(target) ?? null;
@@ -108,6 +265,14 @@ function NoteBody({
               </span>
             );
           }}
+        />
+      )}
+      {connections === null ? null : (
+        <NearbySection
+          environmentId={environmentId}
+          path={note.path}
+          connections={connections}
+          headingId={nearbyId}
         />
       )}
       <section aria-labelledby="note-backlinks" className="mt-10 border-t pt-4">
@@ -153,13 +318,17 @@ export function NoteDocument({
   path,
   editing,
   connected,
+  connections,
   openNote,
   closeNote,
+  onRename,
 }: NoteNavigation & {
   readonly environmentId: EnvironmentId;
   readonly path: string;
   readonly editing: boolean;
   readonly connected: boolean;
+  readonly connections: NoteConnections | null;
+  readonly onRename: () => void;
 }) {
   const gt = useGT();
   const commandFailure = useCommandFailureText();
@@ -168,7 +337,7 @@ export function NoteDocument({
   const canWrite = useAtomValue(secondBrainEnvironment.save.permissionAtom(environmentId));
   const create = useAtomCommand(secondBrainEnvironment.create, { reportFailure: false });
   const save = useAtomCommand(secondBrainEnvironment.save, { reportFailure: false });
-  const rename = useAtomCommand(secondBrainEnvironment.rename, { reportFailure: false });
+  const nearbyId = useId();
   const remove = useAtomCommand(secondBrainEnvironment.remove, { reportFailure: false });
 
   const gone = isNoteNotFound(note.failure);
@@ -181,7 +350,6 @@ export function NoteDocument({
   const [comparing, setComparing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const [renaming, setRenaming] = useState(false);
   if (diskVersion !== seenVersion) {
     setSeenVersion(diskVersion);
     if (draft !== null && diskVersion !== undefined) {
@@ -251,17 +419,6 @@ export function NoteDocument({
     if (result._tag === "Success") openNote(result.value.path, { edit: true });
     else setProblem(commandFailure(result));
   };
-  const renameTo = async (name: string) => {
-    if (disk === null) return null;
-    const result = await rename({
-      environmentId,
-      input: { path, newPath: notePathFromName("", name) ?? path, revision: disk.revision },
-    });
-    if (result._tag === "Failure") return commandFailure(result);
-    setRenaming(false);
-    openNote(result.value.path, { replace: true });
-    return null;
-  };
   const deleteNow = async () => {
     if (disk === null) return;
     const confirmed = await (requestConfirmDialog(
@@ -320,6 +477,22 @@ export function NoteDocument({
         <span role="status" className="shrink-0 text-xs text-muted-foreground">
           {status}
         </span>
+        {draft === null && connections !== null ? (
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            aria-label={gt`Show nearby notes`}
+            title={gt`Show nearby notes`}
+            onClick={() => {
+              flushSync(() => connections.onNearbyChange({ ...connections.nearby, open: true }));
+              const heading = document.getElementById(nearbyId);
+              heading?.focus({ preventScroll: true });
+              heading?.scrollIntoView({ block: "start" });
+            }}
+          >
+            <WaypointsIcon />
+          </Button>
+        ) : null}
         {draft !== null ? (
           <>
             <Button
@@ -363,9 +536,14 @@ export function NoteDocument({
                 <EllipsisIcon />
               </MenuTrigger>
               <MenuPopup align="end">
-                <MenuItem onClick={() => setRenaming(true)}>
+                <MenuItem onClick={onRename}>
                   <T>Rename or move…</T>
                 </MenuItem>
+                {connections === null ? null : (
+                  <MenuItem onClick={connections.onAskAgent}>
+                    <T>Ask for link suggestions…</T>
+                  </MenuItem>
+                )}
                 <MenuItem variant="destructive" onClick={() => void deleteNow()}>
                   <T>Move to trash</T>
                 </MenuItem>
@@ -444,6 +622,8 @@ export function NoteDocument({
             <NoteBody
               environmentId={environmentId}
               note={note.data}
+              connections={connections}
+              nearbyId={nearbyId}
               canWrite={canWrite && connected}
               onOpen={openNote}
               onCreateFromLink={(target) => void createFromLink(target)}
@@ -463,20 +643,6 @@ export function NoteDocument({
           onSave={(text) => void saveNow(text)}
         />
       )}
-      {renaming && disk !== null ? (
-        <NoteNameDialog
-          title={gt`Rename or move the note`}
-          description={
-            disk.backlinkCount === 0
-              ? gt`Use / to move it to a folder.`
-              : gt`Use / to move it to a folder. ${plural({ count: disk.backlinkCount }, { one: part`${{ count: disk.backlinkCount }} note links here; its link keeps the old name.`, other: part`${{ count: disk.backlinkCount }} notes link here; their links keep the old name.` })}`
-          }
-          initialName={path.replace(/\.md$/i, "")}
-          action={gt({ context: "verb, rename the note" })`Rename`}
-          onSubmit={renameTo}
-          onClose={() => setRenaming(false)}
-        />
-      ) : null}
     </div>
   );
 }

@@ -4,6 +4,7 @@ import * as NodePath from "node:path";
 
 import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
+  SECOND_BRAIN_LINK_UPDATE_LIMIT,
   SECOND_BRAIN_LIST_PAGE_SIZE,
   SECOND_BRAIN_NOTE_MAX_BYTES,
   SECOND_BRAIN_PENDING_SUGGESTION_LIMIT,
@@ -13,6 +14,10 @@ import {
   type SecondBrainDeleteInput,
   type SecondBrainError,
   SecondBrainFolderUnavailableError,
+  type SecondBrainGraphResult,
+  type SecondBrainLinkUpdate,
+  type SecondBrainLinkUpdatesInput,
+  type SecondBrainLinkUpdatesResult,
   type SecondBrainListInput,
   type SecondBrainListResult,
   type SecondBrainNote,
@@ -22,6 +27,8 @@ import {
   SecondBrainNoteUnsupportedError,
   SecondBrainOperationError,
   SecondBrainPathInvalidError,
+  type SecondBrainRelinkInput,
+  type SecondBrainRelinkResult,
   type SecondBrainRenameInput,
   type SecondBrainRestoreInput,
   type SecondBrainSaveInput,
@@ -32,6 +39,7 @@ import {
   type SecondBrainSuggestionDetail,
   SecondBrainSuggestionLimitError,
   type SecondBrainSuggestionsResult,
+  type SecondBrainTagsResult,
   type SecondBrainTrashItem,
   type SecondBrainTrashResult,
   type SecondBrainWriteResult,
@@ -60,7 +68,9 @@ import { isWithinRoot } from "../workspace/KnownWorkspaces.ts";
 import { isFilesystemRoot } from "../worktreesDirectory.ts";
 import { attempt, locate, lstatOrNull, makeReader, realPath } from "./NoteFiles.ts";
 import { makeNoteIndex } from "./NoteIndex.ts";
+import { buildNoteGraph } from "./NoteGraph.ts";
 import { isFolderPath, isPortablePath, nameKey, noteSegments } from "./notePaths.ts";
+import { isLinkable } from "./noteRelink.ts";
 import * as NoteSuggestions from "./NoteSuggestions.ts";
 import { keepTextStyle, noteTitle, withoutBom } from "./noteText.ts";
 
@@ -92,7 +102,14 @@ export class SecondBrain extends Context.Service<
     readonly list: (
       input: SecondBrainListInput,
     ) => Effect.Effect<SecondBrainListResult, SecondBrainError>;
-    readonly search: (query: string) => Effect.Effect<SecondBrainSearchResult, SecondBrainError>;
+    readonly search: (
+      query: string,
+      tag?: string,
+    ) => Effect.Effect<SecondBrainSearchResult, SecondBrainError>;
+    readonly tags: Effect.Effect<SecondBrainTagsResult, SecondBrainError>;
+    readonly graph: (
+      known: string | null,
+    ) => Effect.Effect<SecondBrainGraphResult, SecondBrainError>;
     readonly read: (path: string) => Effect.Effect<SecondBrainNote, SecondBrainError>;
     readonly create: (
       input: SecondBrainCreateInput,
@@ -103,6 +120,14 @@ export class SecondBrain extends Context.Service<
     readonly rename: (
       input: SecondBrainRenameInput,
     ) => Effect.Effect<SecondBrainWriteResult, SecondBrainError>;
+    /** The notes whose links have to change for a rename, whether or not it happened yet. */
+    readonly linkUpdates: (
+      input: SecondBrainLinkUpdatesInput,
+    ) => Effect.Effect<SecondBrainLinkUpdatesResult, SecondBrainError>;
+    /** Changes those links once the note has its new path. A note that fails keeps its text. */
+    readonly relink: (
+      input: SecondBrainRelinkInput,
+    ) => Effect.Effect<SecondBrainRelinkResult, SecondBrainError>;
     /** Moves the note to the folder's trash. */
     readonly remove: (
       input: SecondBrainDeleteInput,
@@ -134,6 +159,22 @@ interface NotesFolder extends SecondBrainStatus {
   /** Names the folder a suggestion belongs to. */
   readonly key: string;
 }
+
+const relinkProblem = (
+  error: SecondBrainError,
+): SecondBrainRelinkResult["failed"][number]["reason"] => {
+  switch (error._tag) {
+    case "SecondBrainNoteChangedError":
+      return "changed";
+    case "SecondBrainNoteNotFoundError":
+      return "missing";
+    case "SecondBrainNoteUnsupportedError":
+    case "SecondBrainPathInvalidError":
+      return "unsupported";
+    default:
+      return "failed";
+  }
+};
 
 const hasCode = (error: unknown, ...codes: ReadonlyArray<string>) =>
   codes.includes((error as NodeJS.ErrnoException | null)?.code ?? "");
@@ -393,10 +434,19 @@ const make = Effect.gen(function* () {
     return { directory: folder.directory, isDefault: folder.isDefault, state: folder.state };
   });
 
-  const list = Effect.fn("SecondBrain.list")(function* ({ folder, offset }: SecondBrainListInput) {
+  const list = Effect.fn("SecondBrain.list")(function* ({
+    folder,
+    offset,
+    tag,
+  }: SecondBrainListInput) {
     if (!isFolderPath(folder)) return yield* new SecondBrainPathInvalidError({ path: folder });
     const { root, state } = yield* readableFolder;
-    const entries = state === "ready" ? yield* index.list(root, folder) : [];
+    const entries =
+      state !== "ready"
+        ? []
+        : tag === undefined
+          ? yield* index.list(root, folder)
+          : yield* index.tagged(root, tag);
     return {
       folder,
       entries: entries.slice(offset, offset + SECOND_BRAIN_LIST_PAGE_SIZE),
@@ -404,10 +454,24 @@ const make = Effect.gen(function* () {
     };
   });
 
-  const search = Effect.fn("SecondBrain.search")(function* (query: string) {
+  const search = Effect.fn("SecondBrain.search")(function* (query: string, tag?: string) {
     const { root, state } = yield* readableFolder;
     if (state !== "ready") return { matches: [], truncated: false, partial: false };
-    return yield* index.search(root, query);
+    return yield* index.search(root, query, tag);
+  });
+
+  const tags = Effect.gen(function* () {
+    const { root, state } = yield* readableFolder;
+    return state === "ready" ? yield* index.tags(root) : { tags: [], partial: false };
+  }).pipe(Effect.withSpan("SecondBrain.tags"));
+
+  const graph = Effect.fn("SecondBrain.graph")(function* (known: string | null) {
+    const { root, state } = yield* readableFolder;
+    const current =
+      state === "ready"
+        ? yield* index.graph(root)
+        : { revision: "empty", graph: buildNoteGraph([], () => null, false) };
+    return current.revision === known ? { revision: known, graph: null } : current;
   });
 
   const read = Effect.fn("SecondBrain.read")(function* (notePath: string) {
@@ -473,6 +537,94 @@ const make = Effect.gen(function* () {
         yield* move(current.absolute, target.absolute, input.path);
         index.invalidate();
         return { path: (yield* locate(root, to)).path, revision: current.revision };
+      }),
+    );
+  });
+
+  const linkUpdates = Effect.fn("SecondBrain.linkUpdates")(function* ({
+    from,
+    to,
+  }: SecondBrainLinkUpdatesInput) {
+    yield* segmentsOf(from, false);
+    yield* segmentsOf(to, true);
+    const { root, state } = yield* readableFolder;
+    if (state !== "ready") return yield* new SecondBrainNoteNotFoundError({ path: from });
+    const links = yield* index.relinking(root, from, to);
+    if (!links.holds(from) && !links.holds(to)) {
+      return yield* new SecondBrainNoteNotFoundError({ path: from });
+    }
+    if (from !== to && links.holds(from) && links.holds(to)) {
+      return yield* new SecondBrainNoteExistsError({ path: to });
+    }
+    let partial = links.partial;
+    const notes: SecondBrainLinkUpdate[] = [];
+    if (!isLinkable(to)) return { notes, total: links.notes.length, partial, linkable: false };
+    // From disk, so the count and revision are those of the text the update will change.
+    yield* Effect.forEach(
+      links.notes.slice(0, SECOND_BRAIN_LINK_UPDATE_LIMIT),
+      ({ path: notePath, title }) =>
+        readCurrent(root, notePath.split("/")).pipe(
+          Effect.map((current) => {
+            if (current === null) return;
+            const { links: count, blocked } = links.rewrite(notePath, current.text);
+            if (count === 0) return;
+            notes.push({
+              path: notePath,
+              title,
+              revision: current.revision,
+              links: count,
+              blocked,
+            });
+          }),
+          Effect.catch(() => Effect.sync(() => void (partial = true))),
+        ),
+      { concurrency: 2, discard: true },
+    );
+    return {
+      notes,
+      total: Math.max(
+        notes.length,
+        links.notes.length > SECOND_BRAIN_LINK_UPDATE_LIMIT ? links.notes.length : 0,
+      ),
+      partial,
+      linkable: true,
+    };
+  });
+
+  const relink = Effect.fn("SecondBrain.relink")(function* ({
+    from,
+    to,
+    notes,
+  }: SecondBrainRelinkInput) {
+    yield* segmentsOf(from, false);
+    yield* segmentsOf(to, true);
+    if (!isLinkable(to)) return yield* new SecondBrainPathInvalidError({ path: to });
+    return yield* exclusively(
+      Effect.gen(function* () {
+        const { root } = yield* writableFolder;
+        const links = yield* index.relinking(root, from, to);
+        // Before the rename, the new links would open nothing.
+        if (!links.holds(to)) return yield* new SecondBrainNoteNotFoundError({ path: to });
+        if (from !== to && links.holds(from)) {
+          return yield* new SecondBrainNoteExistsError({ path: from });
+        }
+        let updated = 0;
+        const failed: Array<SecondBrainRelinkResult["failed"][number]> = [];
+        for (const { path: notePath, revision } of notes) {
+          const problem = yield* Effect.gen(function* () {
+            const segments = yield* segmentsOf(notePath, false);
+            const current = yield* expectRevision(root, segments, revision);
+            const next = links.rewrite(current.path, current.text);
+            if (next.links === 0) return null;
+            if (next.blocked) return "frontmatter" as const;
+            const text = yield* checkContents(notePath, next.text);
+            yield* write(root, segments, text, expectRevision(root, segments, revision));
+            return null;
+          }).pipe(Effect.catch((error) => Effect.succeed(relinkProblem(error))));
+          if (problem === null) updated += 1;
+          else failed.push({ path: notePath, reason: problem });
+        }
+        return { updated, failed };
       }),
     );
   });
@@ -697,10 +849,14 @@ const make = Effect.gen(function* () {
     setFolder,
     list,
     search,
+    tags,
+    graph,
     read,
     create,
     save,
     rename,
+    linkUpdates,
+    relink,
     remove,
     trash,
     restore,

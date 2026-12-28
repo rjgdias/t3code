@@ -521,20 +521,27 @@ import {
   SecondBrainDeleteInput,
   SecondBrainEmptyInput,
   SecondBrainError,
+  SecondBrainFindInput,
+  SecondBrainGraphInput,
+  SecondBrainGraphResult,
+  SecondBrainLinkUpdatesInput,
+  SecondBrainLinkUpdatesResult,
   SecondBrainListInput,
   SecondBrainListResult,
   SecondBrainNote,
   SecondBrainReadInput,
+  SecondBrainRelinkInput,
+  SecondBrainRelinkResult,
   SecondBrainRenameInput,
   SecondBrainRestoreInput,
   SecondBrainSaveInput,
-  SecondBrainSearchInput,
   SecondBrainSearchResult,
   SecondBrainSetFolderInput,
   SecondBrainStatus,
   SecondBrainSuggestionDetail,
   SecondBrainSuggestionInput,
   SecondBrainSuggestionsResult,
+  SecondBrainTagsResult,
   SecondBrainTrashItem,
   SecondBrainTrashResult,
   SecondBrainWriteResult,
@@ -792,6 +799,10 @@ export const WS_METHODS = {
   secondBrainList: "secondBrain.list",
   secondBrainSearch: "secondBrain.search",
   secondBrainRead: "secondBrain.read",
+  secondBrainTags: "secondBrain.tags",
+  secondBrainGraph: "secondBrain.graph",
+  secondBrainLinkUpdates: "secondBrain.linkUpdates",
+  secondBrainRelink: "secondBrain.relink",
   secondBrainCreate: "secondBrain.create",
   secondBrainSave: "secondBrain.save",
   secondBrainRename: "secondBrain.rename",
@@ -2876,7 +2887,7 @@ const WsSecondBrainListRpc = Rpc.make(WS_METHODS.secondBrainList, {
 });
 
 const WsSecondBrainSearchRpc = Rpc.make(WS_METHODS.secondBrainSearch, {
-  payload: SecondBrainSearchInput,
+  payload: SecondBrainFindInput,
   success: SecondBrainSearchResult,
   error: Schema.Union([SecondBrainError, EnvironmentAuthorizationError]),
 });
@@ -2884,6 +2895,30 @@ const WsSecondBrainSearchRpc = Rpc.make(WS_METHODS.secondBrainSearch, {
 const WsSecondBrainReadRpc = Rpc.make(WS_METHODS.secondBrainRead, {
   payload: SecondBrainReadInput,
   success: SecondBrainNote,
+  error: Schema.Union([SecondBrainError, EnvironmentAuthorizationError]),
+});
+
+const WsSecondBrainTagsRpc = Rpc.make(WS_METHODS.secondBrainTags, {
+  payload: SecondBrainEmptyInput,
+  success: SecondBrainTagsResult,
+  error: Schema.Union([SecondBrainError, EnvironmentAuthorizationError]),
+});
+
+const WsSecondBrainGraphRpc = Rpc.make(WS_METHODS.secondBrainGraph, {
+  payload: SecondBrainGraphInput,
+  success: SecondBrainGraphResult,
+  error: Schema.Union([SecondBrainError, EnvironmentAuthorizationError]),
+});
+
+const WsSecondBrainLinkUpdatesRpc = Rpc.make(WS_METHODS.secondBrainLinkUpdates, {
+  payload: SecondBrainLinkUpdatesInput,
+  success: SecondBrainLinkUpdatesResult,
+  error: Schema.Union([SecondBrainError, EnvironmentAuthorizationError]),
+});
+
+const WsSecondBrainRelinkRpc = Rpc.make(WS_METHODS.secondBrainRelink, {
+  payload: SecondBrainRelinkInput,
+  success: SecondBrainRelinkResult,
   error: Schema.Union([SecondBrainError, EnvironmentAuthorizationError]),
 });
 
@@ -3187,6 +3222,10 @@ export const WsRpcGroup = RpcGroup.make(
   WsSecondBrainListRpc,
   WsSecondBrainSearchRpc,
   WsSecondBrainReadRpc,
+  WsSecondBrainTagsRpc,
+  WsSecondBrainGraphRpc,
+  WsSecondBrainLinkUpdatesRpc,
+  WsSecondBrainRelinkRpc,
   WsSecondBrainCreateRpc,
   WsSecondBrainSaveRpc,
   WsSecondBrainRenameRpc,

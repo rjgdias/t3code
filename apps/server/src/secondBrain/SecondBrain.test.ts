@@ -341,3 +341,243 @@ it.live("keeps a suggestion pending when its note changed, until the user sees t
     }),
   ),
 );
+
+it.live("reads tags as Obsidian does, and filters notes by them", () =>
+  inFolder((brain, folder) =>
+    Effect.gen(function* () {
+      plant(
+        folder,
+        "Viagem.md",
+        '---\r\ntags:\r\n  - Projeto/Casa\r\n  - "#praia"\r\naliases: [x]\r\n---\r\n# Roteiro #titulo\r\nIr com #família e #praia, sala #1984 e #y1984.\r\n' +
+          "`#codigo` https://t3.gg/#url [ver #link](x) [[Nota #secao]]\r\n```sh\r\n#bloco\r\n```\r\nSub #sublinhado\r\n---\r\n",
+      );
+      plant(folder, "Casa.md", "---\ntags: [projeto, 'obra', 2024]\n---\nPiso");
+      plant(folder, "a/Vírgula.md", "---\ntags: obra, PROJETO\n---\nPintura");
+      assert.deepStrictEqual(yield* brain.tags, {
+        tags: [
+          { name: "projeto", count: 3 },
+          { name: "obra", count: 2 },
+          { name: "família", count: 1 },
+          { name: "praia", count: 1 },
+          { name: "Projeto/Casa", count: 1 },
+          { name: "y1984", count: 1 },
+        ],
+        partial: false,
+      });
+      const tagged = (tag: string) =>
+        brain
+          .list({ folder: "", offset: 0, tag })
+          .pipe(Effect.map(({ entries }) => entries.map((entry) => entry.path)));
+      assert.deepStrictEqual(yield* tagged("Projeto"), ["Casa.md", "Viagem.md", "a/Vírgula.md"]);
+      assert.deepStrictEqual(yield* tagged("projeto/casa"), ["Viagem.md"]);
+      assert.deepStrictEqual(
+        (yield* brain.search("p", "obra")).matches.map(({ path }) => path),
+        ["Casa.md", "a/Vírgula.md"],
+      );
+    }),
+  ),
+);
+
+it.live("sends the graph again only when titles, links or tags changed", () =>
+  inFolder((brain, folder) =>
+    Effect.gen(function* () {
+      plant(folder, "A.md", "# Início\n[[B]] [[b|de novo]] [[A]] [[Falta]] #casa");
+      plant(folder, "B.md", "[[falta#x]] [[A]]");
+      const first = yield* brain.graph(null);
+      assert.deepStrictEqual(first.graph, {
+        paths: ["A.md", "B.md"],
+        titles: ["Início", null],
+        missing: ["Falta"],
+        links: [0, 1, 0, 2, 1, 2, 1, 0],
+        tags: ["casa"],
+        noteTags: [0, 0],
+        partial: false,
+        truncated: false,
+      });
+      const { revision } = yield* brain.read("B.md");
+      const { revision: edited } = yield* brain.save({
+        path: "B.md",
+        contents: "Só texto. [[falta#x]] [[A]]",
+        revision,
+      });
+      assert.deepStrictEqual(yield* brain.graph(first.revision), {
+        revision: first.revision,
+        graph: null,
+      });
+      yield* brain.save({ path: "B.md", contents: "sem links", revision: edited });
+      assert.deepStrictEqual((yield* brain.graph(first.revision)).graph?.links, [0, 1, 0, 2]);
+    }),
+  ),
+);
+
+it.live("keeps every link on its note after a rename, and changes nothing else in the text", () =>
+  inFolder((brain, folder) =>
+    Effect.gen(function* () {
+      const rich =
+        '\uFEFF---\r\nrelated: "[[Plano]]"\r\n---\r\n| [[Plano\\|o plano]] | ![[plano.md#Meta ]] |\n' +
+        "Ver [[ Projetos/Plano |  Plano  ]] e [[Plano#A|a]].\r\n`[[Plano]]`\r\n```\r\n[[Plano]]\r\n```\r\n[[Outra]]";
+      plant(folder, "Rica.md", rich);
+      plant(folder, "Projetos/Plano.md", "# Plano\n[[Vizinha]] [[#Meta]] [[Plano]]");
+      plant(folder, "Projetos/Vizinha.md", "[[Plano]]");
+      plant(folder, "a/Vizinha.md", "outra");
+      // Its links would open the renamed note, which takes the same name on a shorter path.
+      plant(folder, "z/longe/Meta anual.md", "homônima");
+      plant(folder, "Homônima.md", "[[Meta anual]]");
+      const from = "Projetos/Plano.md";
+      const to = "Arq/Meta anual.md";
+
+      const preview = yield* brain.linkUpdates({ from, to });
+      assert.deepStrictEqual(
+        Object.fromEntries(preview.notes.map((note) => [note.path, note.links])),
+        {
+          "Homônima.md": 1,
+          "Projetos/Plano.md": 2,
+          "Projetos/Vizinha.md": 1,
+          "Rica.md": 5,
+        },
+      );
+      assert.strictEqual(
+        yield* failure(brain.relink({ from, to, notes: [] })),
+        "SecondBrainNoteNotFoundError",
+      );
+
+      const { revision } = yield* brain.read(from);
+      yield* brain.rename({ path: from, newPath: to, revision });
+      plant(folder, "Projetos/Vizinha.md", "editada fora [[Plano]]");
+      const notes = preview.notes.map((note) => ({
+        path: note.path === from ? to : note.path,
+        revision: note.revision,
+      }));
+      const { updated, failed } = yield* brain.relink({
+        from,
+        to,
+        notes: [
+          ...notes,
+          { path: "sumiu.md", revision: "x" },
+          { path: "../fora/segredo.md", revision: "x" },
+        ],
+      });
+      assert.strictEqual(updated, 3);
+      assert.deepStrictEqual(failed, [
+        { path: "Projetos/Vizinha.md", reason: "changed" },
+        { path: "sumiu.md", reason: "missing" },
+        { path: "../fora/segredo.md", reason: "unsupported" },
+      ]);
+      assert.strictEqual(
+        onDisk(folder, "Rica.md"),
+        rich
+          .replace('"[[Plano]]"', '"[[Arq/Meta anual]]"')
+          .replace("[[Plano\\|", "[[Arq/Meta anual\\|")
+          .replace("[[plano.md#", "[[Arq/Meta anual.md#")
+          .replace("[[ Projetos/Plano |", "[[ Arq/Meta anual |")
+          .replace("[[Plano#A", "[[Arq/Meta anual#A"),
+      );
+      assert.strictEqual(
+        onDisk(folder, to),
+        "# Plano\n[[Projetos/Vizinha]] [[#Meta]] [[Arq/Meta anual]]",
+      );
+      assert.strictEqual(onDisk(folder, "Homônima.md"), "[[z/longe/Meta anual]]");
+      assert.strictEqual(onDisk(folder, "Projetos/Vizinha.md"), "editada fora [[Plano]]");
+
+      // Asked again after the rename, only what is left shows up.
+      const rest = yield* brain.linkUpdates({ from, to });
+      assert.deepStrictEqual(
+        rest.notes.map(({ path, links }) => [path, links]),
+        [["Projetos/Vizinha.md", 1]],
+      );
+      assert.deepStrictEqual(yield* brain.relink({ from, to, notes: rest.notes }), {
+        updated: 1,
+        failed: [],
+      });
+      assert.deepStrictEqual((yield* brain.linkUpdates({ from, to })).notes, []);
+      assert.isFalse((yield* brain.linkUpdates({ from: to, to: "C#.md" })).linkable);
+    }),
+  ),
+);
+
+it.live("keeps a short link short when only one note has the name", () =>
+  inFolder((brain, folder) =>
+    Effect.gen(function* () {
+      plant(folder, "Plano.md", "x");
+      plant(folder, "Diário.md", "[[Plano]] [[Outra]]");
+      const from = "Plano.md";
+      assert.deepStrictEqual((yield* brain.linkUpdates({ from, to: "a/Plano.md" })).notes, []);
+      const { notes } = yield* brain.linkUpdates({ from, to: "a/Meta.md" });
+      const { revision } = yield* brain.read(from);
+      yield* brain.rename({ path: from, newPath: "a/Meta.md", revision });
+      yield* brain.relink({ from, to: "a/Meta.md", notes });
+      assert.strictEqual(onDisk(folder, "Diário.md"), "[[Meta]] [[Outra]]");
+    }),
+  ),
+);
+
+it.live("keeps quoted frontmatter valid when the new name holds a quote", () =>
+  inFolder((brain, folder) =>
+    Effect.gen(function* () {
+      const text = `---\nup: '[[Plano]]'\nlist: ['x''y', "[[Plano]]", '[[Plano|d''ele]]']\n---\nd'água '[[Plano]]'`;
+      plant(folder, "Plano.md", "x");
+      plant(folder, "Diário.md", text);
+      const move = (from: string, to: string) =>
+        Effect.gen(function* () {
+          const { notes } = yield* brain.linkUpdates({ from, to });
+          assert.deepStrictEqual(
+            notes.map((note) => note.links),
+            [4],
+          );
+          const { revision } = yield* brain.read(from);
+          yield* brain.rename({ path: from, newPath: to, revision });
+          yield* brain.relink({ from, to, notes });
+        });
+      yield* move("Plano.md", "Copo d'água.md");
+      assert.strictEqual(
+        onDisk(folder, "Diário.md"),
+        `---\nup: '[[Copo d''água]]'\nlist: ['x''y', "[[Copo d'água]]", '[[Copo d''água|d''ele]]']\n---\nd'água '[[Copo d'água]]'`,
+      );
+      yield* move("Copo d'água.md", "Plano.md");
+      assert.strictEqual(onDisk(folder, "Diário.md"), text);
+    }),
+  ),
+);
+
+it.live("leaves a note alone when its frontmatter cannot hold the new name", () =>
+  inFolder((brain, folder) =>
+    Effect.gen(function* () {
+      const header = (link: string) => `---\nref: ${link}\n---\n[[Plano]]`;
+      const plain = header("[[Plano]]");
+      const wrapped = `---\nref: 'começa aqui\n  e cita [[Plano]] depois'\n---`;
+      const commented = "---\nref: x # [[Plano]]\nmore: |\n  d'água [[Plano]]\n---";
+      plant(folder, "Plano.md", "x");
+      plant(folder, "Solta.md", plain);
+      plant(folder, "Quebrada.md", wrapped);
+      plant(folder, "Texto.md", commented);
+      plant(folder, "Frase.md", header("veja [[Plano]] aqui"));
+      const from = "Plano.md";
+      for (const [to, blocked] of [
+        ["Copo d'água.md", []],
+        ["Um, dois.md", ["Solta.md"]],
+        ["'Plano.md", ["Solta.md"]],
+      ] as const) {
+        const { notes } = yield* brain.linkUpdates({ from, to });
+        assert.strictEqual(notes.length, 4);
+        assert.deepStrictEqual(
+          notes.filter((note) => note.blocked).map((note) => note.path),
+          [...blocked],
+          to,
+        );
+      }
+      const to = "'Plano.md";
+      const { notes } = yield* brain.linkUpdates({ from, to });
+      const { revision } = yield* brain.read(from);
+      yield* brain.rename({ path: from, newPath: to, revision });
+      assert.deepStrictEqual(yield* brain.relink({ from, to, notes }), {
+        updated: 3,
+        failed: [{ path: "Solta.md", reason: "frontmatter" }],
+      });
+      assert.strictEqual(onDisk(folder, "Solta.md"), plain);
+      assert.strictEqual(onDisk(folder, "Quebrada.md"), wrapped.replace("[[Plano", "[[''Plano"));
+      assert.strictEqual(onDisk(folder, "Texto.md"), commented.replaceAll("[[Plano", "[['Plano"));
+      // The rewritten links are still read as links.
+      assert.strictEqual((yield* brain.read(to)).backlinkCount, 3);
+    }),
+  ),
+);

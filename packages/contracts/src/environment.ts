@@ -112,6 +112,8 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   issues: Schema.optionalKey(Schema.Boolean),
   /** Serves the notes folder and its suggestions (`secondBrain.*`). */
   secondBrain: Schema.optionalKey(Schema.Boolean),
+  /** Serves tags, the graph and link updates of the notes folder. */
+  secondBrainGraph: Schema.optionalKey(Schema.Boolean),
   /** Side chats: hidden `lineage.sideChat` forks. Older servers ignore the fork flag. */
   sideChats: Schema.optionalKey(Schema.Boolean),
   vcsBranchStatus: Schema.optionalKey(Schema.Boolean),

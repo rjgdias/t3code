@@ -18,7 +18,25 @@ With OneDrive or a similar service, keep the folder available offline. A note th
 
 Write `[[Note name]]` to link to another note, or `[[Note name|other text]]` to show different text. Selecting a link to a note that does not exist creates it. Each note lists the notes that link to it.
 
-Renaming a note does not change the links in other notes. The rename dialog tells you how many there are.
+## Rename a note and keep its links
+
+When you rename or move a note, T3 Code lists the notes that link to it and asks before it updates them. **Only rename** leaves the links as they are. Display text, links to a section, and the rest of each note stay the same. A note whose properties cannot hold the new name is marked in the list and left as it is.
+
+A note that changed in the meantime is left alone and listed at the end, so you can review it and try again. Keep the dialog open until it finishes: closing T3 Code halfway loses no text, but some notes can keep the old link. Only `[[links]]` are updated, not Markdown links such as `[text](note.md)`.
+
+## See how notes connect
+
+**Note graph**, at the top of the notes list or in the command palette, shows every note as a point and every link as a line. The more a note is linked to, the bigger its point. Drag to move around, scroll to zoom, and select a point to open its note. A hollow point is a note that does not exist yet, and selecting it creates it.
+
+Filter by title, folder or tag, hide notes without links, and choose whether color means folder or tag. **List** shows the same connections as text.
+
+Inside a note, **Nearby notes** shows only what is one or two links away, also as a graph or a list.
+
+## Tag notes
+
+Write `#tag` in the text, or list `tags` in the note's frontmatter. Use `/` for tags inside tags: choosing `#travel` also finds `#travel/lisbon`. Select a tag in the notes list, or in a note you are reading, to see the notes that have it.
+
+Tags follow Obsidian's rules, so a number alone is not a tag, and code is ignored. T3 Code also ignores tags inside headings.
 
 ## Ask an agent
 
@@ -30,6 +48,10 @@ Only you can approve a suggestion. This covers the note tools T3 Code gives agen
 
 People with a [guest link](./guest-links.md) cannot open your notes.
 
+### Ask for missing links
+
+**Ask for link suggestions**, in the graph or in a note's menu, writes a request for an agent in a new draft. Nothing runs until you send it, and you can change the text and the model first. The links it proposes wait under **Suggestions** like any other change.
+
 ## Get a note back
 
 Deleted notes move to **Trash**, where you can restore them. They stay in a hidden `.trash` folder inside the notes folder until you remove them there yourself.
@@ -37,4 +59,5 @@ Deleted notes move to **Trash**, where you can restore them. They stay in a hidd
 ## Limits
 
 - A note can be up to 1 MB of UTF-8 text.
+- The graph shows up to 10,000 notes and 40,000 links.
 - Images stored next to a note are not shown.

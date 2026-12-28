@@ -11,7 +11,10 @@ export const Route = createFileRoute("/_chat/second-brain")({
     env: text(raw.env),
     note: text(raw.note),
     suggestion: text(raw.suggestion),
-    ...(raw.view === "suggestions" || raw.view === "trash" ? { view: raw.view } : {}),
+    ...(raw.view === "graph" || raw.view === "suggestions" || raw.view === "trash"
+      ? { view: raw.view }
+      : {}),
+    tag: text(raw.tag),
     ...(raw.edit === true ? { edit: true } : {}),
   }),
   component: SecondBrainPage,
