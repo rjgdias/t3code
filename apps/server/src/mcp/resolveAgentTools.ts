@@ -7,8 +7,7 @@ import {
   mcpServerTransportSummary,
 } from "@t3tools/contracts/agentTools";
 import type { ProjectId } from "@t3tools/contracts/baseSchemas";
-import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import type { ServerProvider } from "@t3tools/contracts/server";
+import type { ServerProvider, ServerProviderSkill } from "@t3tools/contracts/server";
 import type { ServerSettings } from "@t3tools/contracts/settings";
 import {
   applyThreadToolOverrides,
@@ -73,6 +72,40 @@ export function agentTools(
 const byName = (left: { readonly name: string }, right: { readonly name: string }) =>
   left.name.localeCompare(right.name);
 
+export interface GroupedSkill {
+  readonly name: string;
+  readonly description?: string;
+  readonly agents: Array<{
+    readonly provider: ServerProvider;
+    readonly skill: ServerProviderSkill;
+  }>;
+}
+
+/** Each skill the providers' scans found, once per name, with the providers that have it. */
+export function groupProviderSkills(
+  providers: ReadonlyArray<ServerProvider>,
+  cwd: string | undefined,
+): ReadonlyArray<GroupedSkill> {
+  const skills = new Map<string, GroupedSkill>();
+  for (const provider of providers) {
+    const workspace = provider.workspaceSnapshots?.find((snapshot) => snapshot.cwd === cwd);
+    for (const skill of workspace?.skills ?? provider.skills) {
+      if (!skill.enabled) continue;
+      const key = skill.name.toLowerCase();
+      const entry: GroupedSkill = skills.get(key) ?? {
+        name: skill.name,
+        ...(skill.description === undefined ? {} : { description: skill.description }),
+        agents: [],
+      };
+      if (!entry.agents.some((agent) => agent.provider.instanceId === provider.instanceId)) {
+        entry.agents.push({ provider, skill });
+      }
+      skills.set(key, entry);
+    }
+  }
+  return [...skills.values()];
+}
+
 /**
  * What a thread's sessions get, for a client to show. Skills come from the
  * providers' own scans; one a provider's config already turns off is left out,
@@ -104,29 +137,12 @@ export function listAgentTools(input: {
       };
     })
     .toSorted(byName);
-  const skills = new Map<
-    string,
-    { name: string; description?: string; providers: ProviderInstanceId[] }
-  >();
-  for (const provider of input.providers) {
-    const workspace = provider.workspaceSnapshots?.find((snapshot) => snapshot.cwd === input.cwd);
-    for (const skill of workspace?.skills ?? provider.skills) {
-      if (!skill.enabled) continue;
-      const key = skill.name.toLowerCase();
-      const entry = skills.get(key) ?? {
-        name: skill.name,
-        ...(skill.description === undefined ? {} : { description: skill.description }),
-        providers: [],
-      };
-      if (!entry.providers.includes(provider.instanceId)) entry.providers.push(provider.instanceId);
-      skills.set(key, entry);
-    }
-  }
   return {
     mcpServers,
-    skills: [...skills.values()]
-      .map((skill): AgentToolsSkill => ({
+    skills: groupProviderSkills(input.providers, input.cwd)
+      .map(({ agents, ...skill }): AgentToolsSkill => ({
         ...skill,
+        providers: agents.map(({ provider }) => provider.instanceId),
         settingsEnabled: !isSkillDisabled(project.disabledSkills, skill.name),
         enabled: !isSkillDisabled(effective.disabledSkills, skill.name),
       }))

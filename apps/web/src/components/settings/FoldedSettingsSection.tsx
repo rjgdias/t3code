@@ -76,7 +76,9 @@ export function FoldedSettingsSection({
                 open && "rotate-90",
               )}
             />
-            <span className="shrink-0 text-sm font-medium">{title}</span>
+            <span className={cn("text-sm font-medium", summary ? "shrink-0" : "min-w-0")}>
+              {title}
+            </span>
             {summary ? (
               <span className="min-w-10 grow truncate text-xs text-muted-foreground contain-inline-size">
                 {summary}

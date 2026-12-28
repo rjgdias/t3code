@@ -72,6 +72,9 @@ model.
   picks its own modes, so only a caller at the broadest mode a thread may run in here (full access,
   or an administrator's ceiling below it) can start or change runs, change what workflows store, or
   read webhook paths. Narrower callers can still read runs.
+- **Only a person writes skills through T3 Code.** A skill steers every agent on the environment,
+  whatever access the thread has, so creating, installing and changing one is a client RPC under
+  `providers:manage` and never an MCP tool.
 - **Local MCP commands belong to one provider session.** Only its current credential can use its
   gateway routes. Worktrees of the same project share discovery replies on disk. Keep credentials,
   command arguments and environment settings out of those files.

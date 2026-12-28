@@ -2630,6 +2630,21 @@ it.layer(
       }),
     );
 
+    it.effect("returns from a rescan it was asked to wait for once the skills are in", () =>
+      Effect.gen(function* () {
+        const h = yield* makeWorkspaceRescanHarness;
+        yield* h.seed("/workspace");
+        const rescan = yield* Effect.forkChild(
+          h.registry.rescanWorkspace("/workspace", { wait: true }),
+        );
+        const complete = yield* h.nextScan("/workspace");
+        assert.isUndefined(rescan.pollUnsafe());
+        yield* complete("linked");
+        yield* Fiber.join(rescan);
+        assert.deepEqual(yield* h.skillsOf("/workspace"), ["linked"]);
+      }),
+    );
+
     it.effect("scans scanCwd for a missing cwd, then the cwd once its folder is back", () =>
       Effect.gen(function* () {
         const driver = ProviderDriverKind.make("codex");

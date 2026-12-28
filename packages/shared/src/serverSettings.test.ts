@@ -35,6 +35,26 @@ const decodeServerSettingsPatch = Schema.decodeUnknownSync(ServerSettingsPatch);
 
 const FOLDED_SERVER_SETTINGS = { ...DEFAULT_SERVER_SETTINGS, projectSettingsFolded: true };
 
+describe("setSkillDisabled", () => {
+  it("switches one skill, keeping the others, and lets a project follow the environment again", () => {
+    const projectId = ProjectId.make("project-a");
+    const set = (current: ServerSettings, patch: ServerSettingsPatch["setSkillDisabled"]) =>
+      applyServerSettingsPatch(current, decodeServerSettingsPatch({ setSkillDisabled: patch }));
+    const start = { ...FOLDED_SERVER_SETTINGS, disabledSkills: ["Review", "notes"] };
+
+    const on = set(start, { name: "review", disabled: false });
+    expect(on.disabledSkills).toEqual(["notes"]);
+    const project = set(on, { name: "Notes", disabled: false, projectId });
+    expect(project.disabledSkills).toEqual(["notes"]);
+    expect(project.projectSettingsOverrides[projectId]).toEqual({
+      disabledSkills: { Notes: false },
+    });
+    const inherited = set(project, { name: "notes", disabled: null, projectId });
+    expect(inherited.projectSettingsOverrides).toEqual({});
+    expect(() => set(on, { name: "notes", disabled: null })).toThrow();
+  });
+});
+
 describe("fallbackTextGenerationModelSelection", () => {
   it("uses Big Pickle when only OpenCode is enabled", () => {
     expect(

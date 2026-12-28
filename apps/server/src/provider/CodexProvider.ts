@@ -156,6 +156,7 @@ const CODEX_CLI_VERSION_PATTERN =
 
 const CODEX_PRESENTATION = {
   displayName: "Codex",
+  supportsSkillDisable: true,
   showInteractionModeToggle: true,
   reportsContextWindow: true,
 } as const;

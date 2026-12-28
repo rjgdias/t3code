@@ -41,6 +41,7 @@ import * as OpenCodeServerOwner from "./OpenCodeServerOwner.ts";
 
 const OPENCODE_PRESENTATION = {
   displayName: "OpenCode",
+  supportsSkillDisable: true,
   showInteractionModeToggle: false,
 } as const;
 

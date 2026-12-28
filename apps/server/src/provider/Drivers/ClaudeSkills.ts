@@ -1222,6 +1222,7 @@ export const discoverClaudeSkills = Effect.fn("discoverClaudeSkills")(function* 
           ? { description: frontmatter.description }
           : {}),
         ...(userInvocationOnly ? { userInvocationOnly: true } : {}),
+        ...(root.prefix && !root.synced ? { canDisable: false } : {}),
         ...(frontmatter.kind === "parsed" && frontmatter.userInvocable === false
           ? { userInvocable: false }
           : {}),

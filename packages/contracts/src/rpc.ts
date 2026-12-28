@@ -13,6 +13,22 @@ import {
   AgentToolsListInput,
 } from "./agentTools.ts";
 import {
+  GitHubSkillFileContents,
+  GitHubSkillFileInput,
+  GitHubSkillInstallInput,
+  GitHubSkillPreview,
+  GitHubSkillPreviewInput,
+  RemovedSkill,
+  SkillCreateInput,
+  SkillDetails,
+  SkillNameInput,
+  SkillRestoreInput,
+  SkillsError,
+  SkillsList,
+  SkillsListInput,
+  SkillUpdateInput,
+} from "./agentSkills.ts";
+import {
   McpAppCallToolInput,
   McpAppCallToolResult,
   McpAppReadResourceInput,
@@ -680,6 +696,15 @@ export const WS_METHODS = {
   serverRefreshProviders: "server.refreshProviders",
   toolsList: "tools.list",
   toolsAgentMcpServers: "tools.agentMcpServers",
+  skillsList: "skills.list",
+  skillsRead: "skills.read",
+  skillsCreate: "skills.create",
+  skillsUpdate: "skills.update",
+  skillsRemove: "skills.remove",
+  skillsRestore: "skills.restore",
+  skillsPreviewGitHub: "skills.previewGitHub",
+  skillsPreviewGitHubFile: "skills.previewGitHubFile",
+  skillsInstallGitHub: "skills.installGitHub",
   serverGetProviderRuntimeModeLimits: "server.getProviderRuntimeModeLimits",
   serverUpdateProvider: "server.updateProvider",
   serverUpdateServer: "server.updateServer",
@@ -1085,6 +1110,52 @@ const WsToolsAgentMcpServersRpc = Rpc.make(WS_METHODS.toolsAgentMcpServers, {
   payload: Schema.Struct({}),
   success: AgentMcpServers,
   error: EnvironmentAuthorizationError,
+});
+
+const WsSkillsListRpc = Rpc.make(WS_METHODS.skillsList, {
+  payload: SkillsListInput,
+  success: SkillsList,
+  error: Schema.Union([SkillsError, EnvironmentAuthorizationError]),
+});
+const WsSkillsReadRpc = Rpc.make(WS_METHODS.skillsRead, {
+  payload: SkillNameInput,
+  success: SkillDetails,
+  error: Schema.Union([SkillsError, EnvironmentAuthorizationError]),
+});
+const WsSkillsCreateRpc = Rpc.make(WS_METHODS.skillsCreate, {
+  payload: SkillCreateInput,
+  success: Schema.Struct({}),
+  error: Schema.Union([SkillsError, EnvironmentAuthorizationError]),
+});
+const WsSkillsUpdateRpc = Rpc.make(WS_METHODS.skillsUpdate, {
+  payload: SkillUpdateInput,
+  success: Schema.Struct({}),
+  error: Schema.Union([SkillsError, EnvironmentAuthorizationError]),
+});
+const WsSkillsRemoveRpc = Rpc.make(WS_METHODS.skillsRemove, {
+  payload: SkillNameInput,
+  success: RemovedSkill,
+  error: Schema.Union([SkillsError, EnvironmentAuthorizationError]),
+});
+const WsSkillsRestoreRpc = Rpc.make(WS_METHODS.skillsRestore, {
+  payload: SkillRestoreInput,
+  success: Schema.Struct({}),
+  error: Schema.Union([SkillsError, EnvironmentAuthorizationError]),
+});
+const WsSkillsPreviewGitHubRpc = Rpc.make(WS_METHODS.skillsPreviewGitHub, {
+  payload: GitHubSkillPreviewInput,
+  success: GitHubSkillPreview,
+  error: Schema.Union([SkillsError, EnvironmentAuthorizationError]),
+});
+const WsSkillsPreviewGitHubFileRpc = Rpc.make(WS_METHODS.skillsPreviewGitHubFile, {
+  payload: GitHubSkillFileInput,
+  success: GitHubSkillFileContents,
+  error: Schema.Union([SkillsError, EnvironmentAuthorizationError]),
+});
+const WsSkillsInstallGitHubRpc = Rpc.make(WS_METHODS.skillsInstallGitHub, {
+  payload: GitHubSkillInstallInput,
+  success: Schema.Struct({ name: Schema.String }),
+  error: Schema.Union([SkillsError, EnvironmentAuthorizationError]),
 });
 
 const WsServerRunStorageCleanupRpc = Rpc.make(WS_METHODS.serverRunStorageCleanup, {
@@ -2971,6 +3042,15 @@ export const WsRpcGroup = RpcGroup.make(
   WsServerRefreshProvidersRpc,
   WsToolsListRpc,
   WsToolsAgentMcpServersRpc,
+  WsSkillsListRpc,
+  WsSkillsReadRpc,
+  WsSkillsCreateRpc,
+  WsSkillsUpdateRpc,
+  WsSkillsRemoveRpc,
+  WsSkillsRestoreRpc,
+  WsSkillsPreviewGitHubRpc,
+  WsSkillsPreviewGitHubFileRpc,
+  WsSkillsInstallGitHubRpc,
   WsServerUpdateProviderRpc,
   WsProviderConsumeResetCreditRpc,
   WsProviderAuthStartRpc,

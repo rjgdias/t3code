@@ -56,6 +56,22 @@ describe("RPC authorization scopes", () => {
     }
   });
 
+  it("lets only a session that manages agents write the skills every agent loads", () => {
+    expect(requiredScopeForRpcMethod(WS_METHODS.skillsList)).toBe(AuthOrchestrationReadScope);
+    for (const method of [
+      WS_METHODS.skillsRead,
+      WS_METHODS.skillsCreate,
+      WS_METHODS.skillsUpdate,
+      WS_METHODS.skillsRemove,
+      WS_METHODS.skillsRestore,
+      WS_METHODS.skillsPreviewGitHub,
+      WS_METHODS.skillsPreviewGitHubFile,
+      WS_METHODS.skillsInstallGitHub,
+    ]) {
+      expect(requiredScopeForRpcMethod(method)).toBe(AuthProvidersManageScope);
+    }
+  });
+
   it("lets only a session that operates threads approve sending a feedback report", () => {
     // Guest links have no RPC session, and read-only sessions lack this scope.
     expect(requiredScopeForRpcMethod(WS_METHODS.agentFeedbackAnswerRequest)).toBe(

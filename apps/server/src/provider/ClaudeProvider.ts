@@ -104,6 +104,7 @@ function claudeProviderModels(
 
 const CLAUDE_PRESENTATION = {
   displayName: "Claude",
+  supportsSkillDisable: true,
   showInteractionModeToggle: true,
   reportsContextWindow: true,
 } as const;

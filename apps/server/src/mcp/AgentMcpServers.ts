@@ -261,6 +261,19 @@ const enabledInstances = (
     (instance) => instance.driver === driver && resolveProviderInstanceEnabled(instance),
   );
 
+/** An instance's own environment can move its home, as it does when T3 starts the agent. */
+export function instanceVariable(
+  instance: ProviderInstanceConfig,
+  name: string,
+  env: NodeJS.ProcessEnv,
+  home: string,
+): string {
+  const value = instance.environment?.findLast((entry) => entry.name === name)?.value;
+  return (
+    (typeof value === "string" ? expandHomeVariable(name, value, home) : env[name])?.trim() ?? ""
+  );
+}
+
 const configFiles = Effect.fn("AgentMcpServers.configFiles")(function* (
   providerInstances: ProviderInstanceConfigMap,
 ) {
@@ -271,13 +284,8 @@ const configFiles = Effect.fn("AgentMcpServers.configFiles")(function* (
     const value = env[variable]?.trim();
     return value === undefined || value.length === 0 ? path.join(home, fallback) : value;
   };
-  // An instance's own environment can move its home, as it does when T3 starts the agent.
-  const variable = (instance: ProviderInstanceConfig, name: string) => {
-    const value = instance.environment?.findLast((entry) => entry.name === name)?.value;
-    return (
-      (typeof value === "string" ? expandHomeVariable(name, value, home) : env[name])?.trim() ?? ""
-    );
-  };
+  const variable = (instance: ProviderInstanceConfig, name: string) =>
+    instanceVariable(instance, name, env, home);
   const claudeFiles: Array<string> = [];
   for (const instance of enabledInstances(providerInstances, "claudeAgent")) {
     const config = decodeClaudeSettings(instance.config ?? {});

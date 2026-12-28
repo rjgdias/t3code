@@ -141,6 +141,7 @@ import * as Context from "effect/Context";
 import * as NodeHttpServerRequest from "@effect/platform-node/NodeHttpServerRequest";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as AgentMcpServers from "./mcp/AgentMcpServers.ts";
+import * as AgentSkills from "./skills/AgentSkills.ts";
 import { listAgentTools } from "./mcp/resolveAgentTools.ts";
 import * as Orchestrator from "./orchestration-v2/Orchestrator.ts";
 import { CanRememberProjectApproval } from "./orchestration-v2/CommandPolicy.ts";
@@ -3484,6 +3485,7 @@ const layerWsRpc = (
         const mcpAppRequests = yield* McpAppRequests.McpAppRequests;
         const mcpSignIn = yield* McpSignIn.McpSignIn;
         const agentMcpServers = yield* AgentMcpServers.AgentMcpServers;
+        const agentSkills = yield* AgentSkills.AgentSkills;
         const analytics = yield* AnalyticsService.AnalyticsService;
         const originProps = clientAnalyticsProps;
         const threadLaunch = yield* ThreadLaunchService.ThreadLaunchService;
@@ -4436,6 +4438,15 @@ const layerWsRpc = (
               Effect.andThen(peerLinkRequests.answer(input)),
             ),
           [WS_METHODS.toolsAgentMcpServers]: () => agentMcpServers.list,
+          [WS_METHODS.skillsList]: (input) => agentSkills.list(input),
+          [WS_METHODS.skillsRead]: ({ name }) => agentSkills.read(name),
+          [WS_METHODS.skillsCreate]: (input) => agentSkills.create(input).pipe(Effect.as({})),
+          [WS_METHODS.skillsUpdate]: (input) => agentSkills.update(input).pipe(Effect.as({})),
+          [WS_METHODS.skillsRemove]: ({ name }) => agentSkills.remove(name),
+          [WS_METHODS.skillsRestore]: ({ id }) => agentSkills.restore(id).pipe(Effect.as({})),
+          [WS_METHODS.skillsPreviewGitHub]: ({ url }) => agentSkills.previewGitHub(url),
+          [WS_METHODS.skillsPreviewGitHubFile]: (input) => agentSkills.previewGitHubFile(input),
+          [WS_METHODS.skillsInstallGitHub]: (input) => agentSkills.installGitHub(input),
           [WS_METHODS.toolsList]: Effect.fnUntraced(function* (input) {
             const thread =
               input.threadId === undefined

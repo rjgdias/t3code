@@ -1,7 +1,15 @@
 # MCP servers and skills
 
-T3 Code can add MCP servers to the agent sessions on an environment and hide skills from its
-agents. Add, edit and remove servers in **Settings → Tools**, or ask an agent to add one: it asks you
+T3 Code can connect your agents to services through MCP servers, and create, install and turn off
+their skills.
+
+On web and desktop, **Settings → Tools → Add a connection** lists official services you can add
+without knowing their address. T3 Code asks only for what the service needs: a sign-in, an access
+key, or your approval of the command it runs on that environment. A service that runs a command
+downloads its program, so read the command before you confirm. For anything else, choose
+**Add manually**.
+
+Add, edit and remove servers in **Settings → Tools**, or ask an agent to add one: it asks you
 for any key in a private card. Either way, a value marked **Secret** goes to T3 Code's secret store,
 never into settings.json. You can also edit the environment's `<t3-home>/userdata/settings.json`
 (`~/.t3/userdata/settings.json` by default) yourself. T3 Code reads the file as soon as it's saved.
@@ -115,7 +123,22 @@ supported yet.
 
 ## Skills
 
-`"disabledSkills": ["grill-me"]` hides those skills from agents on the environment. Use each skill's
+On web and desktop, **Settings → Tools → Skills** lists the skills your agents find, where each one
+came from and which agents have it. Changes reach an agent in its next session.
+
+- **Create skill** asks for a name, when to use it, and the instructions. The skill is available in
+  every project on that environment.
+- **Install from GitHub** takes a link to a public repository or folder on github.com. You see every
+  file before you confirm, and T3 Code installs exactly the version you saw. Nothing runs during the
+  installation, but an agent can run the skill's files later, so install only what you trust.
+- You can edit and remove the skills T3 Code created or installed. Others are read-only: change
+  those where they came from. A removed skill can be restored for 30 days under **Recently removed**.
+- Turning a skill off applies to the environment, or to one project when you select it first.
+
+T3 Code writes these skills to `.agents/skills` in your home folder on the environment, and to
+Claude's and Antigravity's own skills folders. Agents that read skills only from other places don't get them.
+
+In the settings file, `"disabledSkills": ["grill-me"]` hides those skills from agents on the environment. Use each skill's
 exact name. Only Claude, Codex, OpenCode and GitHub Copilot apply it; other agents have no way to hide one skill, so they
 can still use it.
 

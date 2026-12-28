@@ -2570,6 +2570,23 @@ export const ServerSettingsPatch = Schema.Struct({
     Schema.Struct({ projectId: ProjectId, name: McpServerName, server: McpServerProjectOverride }),
   ),
   disabledSkills: Schema.optionalKey(DisabledSkills),
+  /**
+   * Switch one skill under the settings write lock, preserving concurrent switches. With a project,
+   * `null` goes back to following the environment.
+   */
+  setSkillDisabled: Schema.optionalKey(
+    Schema.Struct({
+      name: TrimmedNonEmptyString,
+      disabled: Schema.NullOr(Schema.Boolean),
+      projectId: Schema.optionalKey(ProjectId),
+    }).check(
+      Schema.makeFilter(({ disabled, projectId }) =>
+        disabled === null && projectId === undefined
+          ? "Only a project can follow the environment."
+          : true,
+      ),
+    ),
+  ),
 });
 export type ServerSettingsPatch = typeof ServerSettingsPatch.Type;
 

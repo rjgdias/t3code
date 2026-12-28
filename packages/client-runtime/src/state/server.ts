@@ -1349,6 +1349,23 @@ export function createServerEnvironmentAtoms<R, E>(
       };
     }).pipe(Atom.withEquality(sameData)),
   );
+  const skillsRevision = Atom.family((_environmentId: EnvironmentId) => Atom.make(0));
+  const bumpSkills = (registry: AtomRegistry.AtomRegistry, environmentId: EnvironmentId) =>
+    Effect.sync(() => registry.update(skillsRevision(environmentId), (revision) => revision + 1));
+  // A project's rescan is announced by its time alone; its skills come with the next list.
+  const skillsListInputs = Atom.family((environmentId: EnvironmentId) =>
+    Atom.make((get) => ({
+      revision: get(skillsRevision(environmentId)),
+      providers:
+        get(providersValueAtom(environmentId))?.map((provider) => ({
+          instanceId: provider.instanceId,
+          enabled: provider.enabled,
+          installed: provider.installed,
+          skills: provider.skills,
+          rescannedAt: provider.workspaceRescannedAt ?? null,
+        })) ?? null,
+    })).pipe(Atom.withEquality(sameData)),
+  );
   const mcpGatewayInputs = Atom.family((environmentId: EnvironmentId) =>
     Atom.make((get) => {
       const settings = get(settingsValueAtom(environmentId));
@@ -1600,6 +1617,49 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:server:tools-list",
       tag: WS_METHODS.toolsList,
       refreshTrigger: ({ environmentId }) => toolsListInputs(environmentId),
+    }),
+    /** The skills agents found, or found in a project. */
+    skillsList: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:server:skills-list",
+      tag: WS_METHODS.skillsList,
+      refreshTrigger: ({ environmentId }) => skillsListInputs(environmentId),
+    }),
+    readSkill: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:read-skill",
+      tag: WS_METHODS.skillsRead,
+    }),
+    previewGitHubSkill: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:preview-github-skill",
+      tag: WS_METHODS.skillsPreviewGitHub,
+    }),
+    previewGitHubSkillFile: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:preview-github-skill-file",
+      tag: WS_METHODS.skillsPreviewGitHubFile,
+    }),
+    createSkill: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:create-skill",
+      tag: WS_METHODS.skillsCreate,
+      onSuccess: ({ environmentId }, registry) => bumpSkills(registry, environmentId),
+    }),
+    updateSkill: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:update-skill",
+      tag: WS_METHODS.skillsUpdate,
+      onSuccess: ({ environmentId }, registry) => bumpSkills(registry, environmentId),
+    }),
+    removeSkill: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:remove-skill",
+      tag: WS_METHODS.skillsRemove,
+      onSuccess: ({ environmentId }, registry) => bumpSkills(registry, environmentId),
+    }),
+    restoreSkill: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:restore-skill",
+      tag: WS_METHODS.skillsRestore,
+      onSuccess: ({ environmentId }, registry) => bumpSkills(registry, environmentId),
+    }),
+    installGitHubSkill: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:install-github-skill",
+      tag: WS_METHODS.skillsInstallGitHub,
+      onSuccess: ({ environmentId }, registry) => bumpSkills(registry, environmentId),
     }),
     /** The environment's MCP servers, or a project's own, as the gateway sees them. */
     mcpGatewayServers: createEnvironmentRpcQueryAtomFamily(runtime, {

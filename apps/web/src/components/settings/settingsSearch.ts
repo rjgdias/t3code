@@ -1385,14 +1385,33 @@ const SETTINGS_ROWS = [
   },
   {
     id: "mcp-servers",
-    title: msg("MCP servers"),
+    title: msg("Your connections"),
     to: "/settings/tools",
     scope: "environment",
     // One entry: Found in your agents is hidden from connections that can't add servers.
     searchTerms: [
+      msg("MCP servers"),
       msg("Found in your agents"),
       msg("tools mcp server add edit remove sign in sign out oauth gateway connector token revoke"),
       msg("import mcp servers claude codex grok cursor kiro antigravity config"),
+    ],
+  },
+  {
+    id: "mcp-catalog",
+    title: msg("Add a connection"),
+    to: "/settings/tools",
+    scope: "environment",
+    searchTerms: [
+      msg("catalog services mcp server install github notion linear playwright connect"),
+    ],
+  },
+  {
+    id: "skills",
+    title: msg("Skills"),
+    to: "/settings/tools",
+    scope: "environment",
+    searchTerms: [
+      msg("skill instructions create install github turn off disable remove restore SKILL.md"),
     ],
   },
   {

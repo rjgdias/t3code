@@ -121,8 +121,12 @@ export class ProviderRegistry extends Context.Service<
     /**
      * Queues a rescan of `cwd` for every instance that already scanned it, for when T3 itself
      * changed its skills (a worktree setup script). Clients refetch when the result differs.
+     * `wait` returns once the rescans finish.
      */
-    readonly rescanWorkspace: (cwd: string) => Effect.Effect<void>;
+    readonly rescanWorkspace: (
+      cwd: string,
+      options?: { readonly wait?: boolean },
+    ) => Effect.Effect<void>;
 
     /**
      * Modes the instance offers that cannot run in `scanCwd`. Empty for an unknown instance and
@@ -1585,13 +1589,24 @@ export const layer = Layer.effect(
       }
       return yield* Fiber.join(claim.scan);
     });
-    yield* Stream.runForEach(Stream.fromQueue(workspaceRescans), ({ instance, cwd }) =>
+    const runWorkspaceRescan = ({ instance, cwd }: { instance: ProviderInstance; cwd: string }) =>
       refreshWorkspaceSnapshot({ instanceId: instance.instanceId, cwd, rescan: instance }).pipe(
         Effect.ignoreCause({ log: true }),
-      ),
-    ).pipe(Effect.forkScoped);
-    const rescanWorkspace = Effect.fn("ProviderRegistry.rescanWorkspace")(function* (cwd: string) {
+      );
+    yield* Stream.runForEach(Stream.fromQueue(workspaceRescans), runWorkspaceRescan).pipe(
+      Effect.forkScoped,
+    );
+    const rescanWorkspace: ProviderRegistry["Service"]["rescanWorkspace"] = Effect.fn(
+      "ProviderRegistry.rescanWorkspace",
+    )(function* (cwd, options) {
       const instances = yield* instanceRegistry.listInstances;
+      if (options?.wait) {
+        return yield* Effect.forEach(
+          instances,
+          (instance) => runWorkspaceRescan({ instance, cwd }),
+          { concurrency: "unbounded", discard: true },
+        );
+      }
       yield* Queue.offerAll(
         workspaceRescans,
         instances.map((instance) => ({ instance, cwd })),

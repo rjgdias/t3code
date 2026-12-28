@@ -424,6 +424,35 @@ export function setProjectMcpServer(
   };
 }
 
+/**
+ * One skill's switch, on the environment or for a project. Names match ignoring case, as agents
+ * match them, so a switch saved in another spelling is replaced.
+ */
+function setSkillSwitch(
+  settings: ServerSettings,
+  { name, disabled, projectId }: NonNullable<ServerSettingsPatch["setSkillDisabled"]>,
+): ServerSettings {
+  const key = name.toLowerCase();
+  if (projectId === undefined) {
+    const others = settings.disabledSkills.filter((entry) => entry.toLowerCase() !== key);
+    return { ...settings, disabledSkills: disabled ? [...others, name] : others };
+  }
+  const { disabledSkills, ...entry } = settings.projectSettingsOverrides[projectId] ?? {};
+  const switches = {
+    ...Object.fromEntries(
+      Object.entries(disabledSkills ?? {}).filter(([other]) => other.toLowerCase() !== key),
+    ),
+    ...(disabled === null ? {} : { [name]: disabled }),
+  };
+  const next = Object.keys(switches).length === 0 ? entry : { ...entry, disabledSkills: switches };
+  const { [projectId]: _replaced, ...projects } = settings.projectSettingsOverrides;
+  return {
+    ...settings,
+    projectSettingsOverrides:
+      Object.keys(next).length === 0 ? projects : { ...projects, [projectId]: next },
+  };
+}
+
 function setMembership(names: readonly string[], name: string, include: boolean) {
   if (names.includes(name) === include) return names;
   return include ? [...names, name] : names.filter((entry) => entry !== name);
@@ -460,6 +489,7 @@ export function applyServerSettingsPatch(
     revokeCodexMcpToolApprovals,
     setAgentMcpServerOff,
     setMcpServerEager,
+    setSkillDisabled,
     // Entry replacement: deepMerge would keep keys the client meant to clear.
     projectSettingsOverrides: projectSettingsOverridesPatch,
     projectAgentBrowserAccessOverrides: _legacyBrowserAccess,
@@ -767,7 +797,7 @@ export function applyServerSettingsPatch(
   };
   const projectServer =
     projectMcpServer ?? (removeProjectMcpServer && { ...removeProjectMcpServer, server: null });
-  const nextWithReplacements = projectServer
+  const withProjectServer = projectServer
     ? setProjectMcpServer(
         updated,
         projectServer.projectId,
@@ -775,6 +805,9 @@ export function applyServerSettingsPatch(
         projectServer.server,
       )
     : updated;
+  const nextWithReplacements = setSkillDisabled
+    ? setSkillSwitch(withProjectServer, setSkillDisabled)
+    : withProjectServer;
   if (!selectionPatch) {
     return nextWithReplacements;
   }

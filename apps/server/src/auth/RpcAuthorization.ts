@@ -110,6 +110,16 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.toolsList]: AuthOrchestrationReadScope,
   // Other agents' configs can name private URLs and commands; only someone who manages agents sees them.
   [WS_METHODS.toolsAgentMcpServers]: AuthProvidersManageScope,
+  [WS_METHODS.skillsList]: AuthOrchestrationReadScope,
+  // A skill steers every agent on the environment, so writing one is provider authority.
+  [WS_METHODS.skillsRead]: AuthProvidersManageScope,
+  [WS_METHODS.skillsCreate]: AuthProvidersManageScope,
+  [WS_METHODS.skillsUpdate]: AuthProvidersManageScope,
+  [WS_METHODS.skillsRemove]: AuthProvidersManageScope,
+  [WS_METHODS.skillsRestore]: AuthProvidersManageScope,
+  [WS_METHODS.skillsPreviewGitHub]: AuthProvidersManageScope,
+  [WS_METHODS.skillsPreviewGitHubFile]: AuthProvidersManageScope,
+  [WS_METHODS.skillsInstallGitHub]: AuthProvidersManageScope,
   [WS_METHODS.peerLinksList]: AuthAccessReadScope,
   // Names only, so a client that reads threads can open a linked environment's.
   [WS_METHODS.peerLinksNames]: AuthOrchestrationReadScope,
