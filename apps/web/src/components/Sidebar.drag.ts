@@ -113,7 +113,7 @@ export function createSidebarCollisionDetection(
   const { items, activationY } = options;
   const dividerId = sidebarMarkerId("pinned-divider");
   const divider = items?.findIndex((item) => sidebarListItemId(item) === dividerId) ?? -1;
-  const shelf = items?.findIndex(isShelfHeader) ?? -1;
+  const shelf = items?.findIndex((item, index) => index > divider && isShelfHeader(item)) ?? -1;
   const shelfId = items && shelf >= 0 ? sidebarListItemId(items[shelf]!) : null;
   const settledId = sidebarMarkerId("settled-header");
   let previousY = activationY;
@@ -170,6 +170,24 @@ export function createSidebarCollisionDetection(
         }
       }
     }
+    // By date, the divider has no label, and the lifted row stops below the one of an empty Pinned.
+    // The pointer reaches that label where the row cannot.
+    if (items && pointer && !boundary && source && source.section !== "pinned") {
+      const pinnedId = sidebarMarkerId("pinned-header");
+      const top = liveTop(pinnedId);
+      const bottom = liveTop(dividerId);
+      const isFirst = items[0] !== undefined && sidebarListItemId(items[0]) === pinnedId;
+      if (
+        items.findIndex((item) => sidebarListItemId(item) === pinnedId) === divider - 1 &&
+        top !== undefined &&
+        bottom !== undefined &&
+        (isFirst || pointer.y >= top) &&
+        pointer.y <= bottom &&
+        valid(dividerId)
+      ) {
+        return [{ id: dividerId }];
+      }
+    }
     nearest ??= closestCenter(args)[0]?.id;
     if (nearest === undefined) return [];
     if (nearest === active.id || valid(String(nearest))) return [{ id: nearest }];
@@ -187,6 +205,28 @@ export function createSidebarCollisionDetection(
   };
 }
 
+function datedSortingStrategy(items: readonly SidebarListItem[]): SortingStrategy {
+  return ({ rects, activeIndex, overIndex, index }) => {
+    const active = items[activeIndex];
+    const over = items[overIndex];
+    if (index === activeIndex || !active || active.kind === "marker" || !over) return stationary;
+    let end = activeIndex + 1;
+    if (active.kind === "group") {
+      for (let item = items[end]; item?.kind === "thread" && item.group === active.group;)
+        item = items[++end];
+    }
+    const from = overIndex < activeIndex ? overIndex : end;
+    const to = overIndex < activeIndex ? activeIndex : overIndex + 1;
+    if (index < from || index >= to) return stationary;
+    const target = resolveSidebarDropTarget(items, active.key, sidebarListItemId(over), true);
+    if (target?.section !== "pinned") return stationary;
+    const top = rects[activeIndex]?.top;
+    const bottom = rects.slice(activeIndex, end).findLast(Boolean)?.bottom;
+    if (top === undefined || bottom === undefined) return stationary;
+    return offsetBy((overIndex < activeIndex ? 1 : -1) * (bottom - top + 1));
+  };
+}
+
 export function createSidebarSortingStrategy(input: {
   items: readonly SidebarListItem[];
   enabled?: boolean;
@@ -197,8 +237,11 @@ export function createSidebarSortingStrategy(input: {
   snoozedThreadCount?: number;
   cardHeight?: number;
   slimHeight?: number;
+  /** Sections by date keep their own order, so only a drop in Pinned opens a gap. */
+  dated?: boolean;
 }): SortingStrategy {
   if (input.enabled === false) return () => stationary;
+  if (input.dated) return datedSortingStrategy(input.items);
   const { items } = input;
   const indices = new Map(items.map((item, index) => [sidebarListItemId(item), index]));
   let previous: Pick<Layout, "rects" | "activeIndex" | "overIndex"> | undefined;

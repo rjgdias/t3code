@@ -63,6 +63,7 @@ import {
 import {
   memo,
   Fragment,
+  useId,
   useRef,
   useState,
   useSyncExternalStore,
@@ -166,6 +167,9 @@ import {
   type SidebarRowLine,
   type SidebarRowToken,
 } from "./sidebarRowLayout";
+import { threadNeedsUser } from "@t3tools/client-runtime/state/thread-date-sections";
+import { COMPACT_ROW_LAYOUT } from "./sidebarSections";
+import { SidebarThreadActivityLine } from "./SidebarThreadActivityLine";
 import { ActivityShimmerOverlay } from "../chat/TimelineRowParts";
 import { observeVisibleAnimation } from "~/lib/visibleAnimation";
 import { useOwnerWindow } from "~/lib/ownerWindow";
@@ -875,12 +879,36 @@ export function ThreadTopStatusLabel(props: {
   );
 }
 
+/** The leading mark of a compact row: working, its project, or a dot outside projects. */
+function CompactRowIcon(props: {
+  busy: boolean;
+  project: SidebarThreadRowProps["project"];
+  fallbackProjects: NonNullable<SidebarThreadRowProps["projectIconFallbacks"]>;
+}) {
+  return (
+    <span aria-hidden className="flex size-4 shrink-0 items-center justify-center">
+      {props.busy ? (
+        <TopStatusIcon icon="working" className="text-info-foreground" />
+      ) : props.project && props.project.isScratch !== true ? (
+        <ProjectFavicon
+          project={props.project}
+          fallbackProjects={props.fallbackProjects}
+          className="size-4"
+        />
+      ) : (
+        <span className="size-1.5 rounded-full bg-sidebar-muted-foreground" />
+      )}
+    </span>
+  );
+}
+
 type SidebarThreadRowProps = {
   thread: SidebarThreadSummary;
   // "folder" is a one-line row inside a boring sidebar project folder;
   // "folder-multiline" adds the card's top and bottom line items under it.
   // "outline" is a row under a thread group.
-  variant: "card" | "slim" | "folder" | "folder-multiline" | "outline";
+  // "compact" is a one-line row of the date layout, with a second line while the thread works.
+  variant: "card" | "slim" | "compact" | "folder" | "folder-multiline" | "outline";
   /** Outline rows: the last row ends the group's connector line. */
   lastInGroup?: boolean | undefined;
   /** The heading of this row's group is being dragged, and the row moves with it. */
@@ -1305,9 +1333,14 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   // A thread dragged on its own can land in another group, so it drops its tint.
   const groupTint =
     variant === "outline" && props.dragInGroup == null ? props.groupTint : undefined;
+  const compact = variant === "compact";
+  const activityId = useId();
+  const isBusy = status === "preparing" || status === "working";
+  const needsUser = threadNeedsUser({ ...thread, lastVisitedAt });
   const rowSurfaceClassName = cn(
     "group/sidebar-row relative w-full cursor-pointer overflow-hidden rounded-md text-left outline-none select-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
     variantAction === "unsettle" &&
+      !compact &&
       !props.isActive &&
       "[&:not(:hover):not(:focus-within)_*:not(.live-activity-focus_*)]:text-secondary-label",
     props.isActive
@@ -1319,11 +1352,12 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               groupTint ? groupedDraftSurfaceClassName : draftSurfaceClassName,
               "text-sidebar-foreground",
             )
-          : shouldRecede
+          : shouldRecede && !compact
             ? "text-sidebar-muted-foreground/75 hover:bg-sidebar-row-hover hover:text-sidebar-foreground"
             : "bg-transparent text-sidebar-foreground hover:bg-sidebar-row-hover",
     shouldRecede &&
-      (status === "preparing" || status === "working") &&
+      !compact &&
+      isBusy &&
       "opacity-70 transition-opacity hover:opacity-100 focus-within:opacity-100 motion-reduce:transition-none",
     isFileDragOver && "ring-1 ring-inset ring-primary/70",
     isFileDragOver && !props.isActive && !isSelected && "bg-sidebar-row-hover",
@@ -1404,32 +1438,45 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       className={cn(
         "min-w-0 text-start text-sm transition-opacity motion-reduce:transition-none",
         sidebarRowItemFlexClassName({ id: "title", form: null, key: "title" }, titleStretches),
-        shouldRecede ? "font-normal" : "font-medium",
+        compact
+          ? isBusy || isUnread || isWoke || needsUser
+            ? "font-semibold"
+            : "font-normal"
+          : shouldRecede
+            ? "font-normal"
+            : "font-medium",
         isRegeneratingTitle
           ? "relative truncate text-muted-foreground"
-          : variant !== "slim"
+          : compact
             ? cn(
-                titleWraps ? "line-clamp-2 break-words whitespace-normal" : "truncate",
-                shouldRecede
-                  ? "text-sidebar-foreground/75 group-hover/sidebar-row:text-sidebar-foreground group-focus-visible/sidebar-row:text-sidebar-foreground"
-                  : status === "failed" && !isUnread && !isWoke
-                    ? "text-sidebar-foreground/95"
-                    : "text-sidebar-foreground",
+                "truncate",
+                variantAction === "settle" || props.isActive
+                  ? "text-sidebar-foreground"
+                  : "text-sidebar-muted-foreground group-hover/sidebar-row:text-sidebar-foreground",
               )
-            : cn(
-                "truncate group-focus-within/sidebar-row:text-foreground group-hover/sidebar-row:text-foreground",
-                shouldRecede
-                  ? "text-secondary-label"
-                  : props.isActive ||
-                      isWoke ||
-                      status === "input" ||
-                      status === "action" ||
-                      status === "request"
-                    ? "text-foreground"
-                    : isUnread
-                      ? "text-muted-foreground"
-                      : "text-secondary-label/70",
-              ),
+            : variant !== "slim"
+              ? cn(
+                  titleWraps ? "line-clamp-2 break-words whitespace-normal" : "truncate",
+                  shouldRecede
+                    ? "text-sidebar-foreground/75 group-hover/sidebar-row:text-sidebar-foreground group-focus-visible/sidebar-row:text-sidebar-foreground"
+                    : status === "failed" && !isUnread && !isWoke
+                      ? "text-sidebar-foreground/95"
+                      : "text-sidebar-foreground",
+                )
+              : cn(
+                  "truncate group-focus-within/sidebar-row:text-foreground group-hover/sidebar-row:text-foreground",
+                  shouldRecede
+                    ? "text-secondary-label"
+                    : props.isActive ||
+                        isWoke ||
+                        status === "input" ||
+                        status === "action" ||
+                        status === "request"
+                      ? "text-foreground"
+                      : isUnread
+                        ? "text-muted-foreground"
+                        : "text-secondary-label/70",
+                ),
       )}
       dir={textDirection(thread.title)}
     >
@@ -1892,20 +1939,28 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
 
   if (variant !== "card") {
     const outline = variant === "outline";
-    const multiline = variant === "folder-multiline" || outline;
-    const inFolder = variant === "folder" || multiline;
+    const inFolder = variant === "folder" || variant === "folder-multiline" || outline;
+    const showsActivity =
+      isBusy &&
+      variantAction === "settle" &&
+      (compact || (outline && props.layout === COMPACT_ROW_LAYOUT));
+    const multiline = variant === "folder-multiline" || outline || showsActivity;
     // content-visibility clips a box's contents to that box, and an outline row's connector crosses
     // the 1px gap above the row. So an outline row skips its surface, not the whole item. The hint
     // sizes the content box, so the surface's hint leaves out its own block padding.
     const skipOffscreenClassName = cn(
       "[content-visibility:auto]",
-      metaLine !== null && multiline
-        ? outline
-          ? "[contain-intrinsic-size:auto_--spacing(10.5)]"
-          : "[contain-intrinsic-size:auto_--spacing(13.5)]"
-        : outline
-          ? "[contain-intrinsic-size:auto_--spacing(6)]"
-          : "[contain-intrinsic-size:auto_--spacing(9)]",
+      compact
+        ? showsActivity
+          ? "[contain-intrinsic-size:auto_--spacing(12.5)]"
+          : "[contain-intrinsic-size:auto_--spacing(8.25)]"
+        : (metaLine !== null || showsActivity) && multiline
+          ? outline
+            ? "[contain-intrinsic-size:auto_--spacing(10.5)]"
+            : "[contain-intrinsic-size:auto_--spacing(13.5)]"
+          : outline
+            ? "[contain-intrinsic-size:auto_--spacing(6)]"
+            : "[contain-intrinsic-size:auto_--spacing(9)]",
     );
     // Outline rows show no time, so the hover controls take their own room instead of covering
     // the traits at the end of the line.
@@ -1966,21 +2021,26 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               data-sidebar-row={threadKey}
               data-sidebar-parent={props.navigationParent}
               aria-label={accessibility.label}
+              aria-describedby={showsActivity ? activityId : undefined}
               aria-current={accessibility.current}
               data-testid={
                 outline
                   ? "sidebar-row-outline"
                   : inFolder
                     ? "sidebar-row-folder"
-                    : "sidebar-row-slim"
+                    : compact
+                      ? "sidebar-row-compact"
+                      : "sidebar-row-slim"
               }
               aria-busy={isRegeneratingTitle || undefined}
               className={cn(
                 rowSurfaceClassName,
                 outline && skipOffscreenClassName,
-                multiline
-                  ? "flex flex-col justify-center px-2.5 py-1.5"
-                  : "flex h-9 items-center gap-2.5 px-2.5",
+                showsActivity && compact
+                  ? "flex h-12.5 flex-col justify-center px-2.5"
+                  : multiline
+                    ? "flex flex-col justify-center px-2.5 py-1.5"
+                    : cn("flex items-center gap-2.5 px-2.5", compact ? "h-8.25" : "h-9"),
                 // Lines titles up with the folder name, past its chevron and icon.
                 outline ? "ps-3" : inFolder && "ps-9",
               )}
@@ -1996,7 +2056,13 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         >
           {/* `contents` keeps one-line rows a single flex row. */}
           <div className={multiline ? "flex h-6 min-w-0 items-center gap-2.5" : "contents"}>
-            {inFolder || !shows("projectIcon") ? null : (
+            {compact ? (
+              <CompactRowIcon
+                busy={isBusy}
+                project={props.project}
+                fallbackProjects={projectIconFallbacks}
+              />
+            ) : inFolder || !shows("projectIcon") ? null : (
               <span
                 className={cn(
                   "flex shrink-0 items-center transition-opacity",
@@ -2021,13 +2087,20 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               <span className="flex max-w-[40%] min-w-0 items-center gap-1.5">
                 {titleLineItems}
               </span>
-            ) : multiline ? (
+            ) : multiline && !compact ? (
               titleLineItems
             ) : null}
-            {pinIndicator}
+            {compact && pinIndicator ? (
+              // Pinned already says it; the button to unpin shows with the other row actions.
+              <span className="sr-only group-any-hover/sidebar-row:not-sr-only focus-within:not-sr-only">
+                {pinIndicator}
+              </span>
+            ) : (
+              pinIndicator
+            )}
             {hostPressureIcon}
-            {multiline || !shows("terminals") ? null : terminalStatusIcon}
-            {multiline || !shows("issues") ? null : issueBadge}
+            {compact || multiline || !shows("terminals") ? null : terminalStatusIcon}
+            {compact || multiline || !shows("issues") ? null : issueBadge}
             {isRegeneratingTitle ? (
               <span role="status" className="sr-only">
                 <T>Regenerating title</T>
@@ -2066,6 +2139,22 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                       {/* The clock tells a wake time from an age at a glance. */}
                       <AlarmClockIcon aria-hidden className="size-3" />
                       <SnoozeWakeLabel snoozedUntil={props.snoozedUntil} />
+                    </span>
+                  ) : compact && needsUser && topStatus ? (
+                    <span
+                      className={cn(
+                        "inline-flex items-center gap-1 text-xs font-medium",
+                        topStatus.className,
+                      )}
+                    >
+                      <TopStatusIcon icon={topStatus.icon} />
+                      {status === "approval"
+                        ? gt({ context: "short label: approve what the agent asks" })`Approve`
+                        : status === "input"
+                          ? gt({ context: "short label: answer the agent's question" })`Answer`
+                          : status === "failed"
+                            ? gt({ context: "short label: the last run failed" })`Error`
+                            : topStatus.label}
                     </span>
                   ) : (inFolder || isWokeStatus) && topStatus ? (
                     // Folder rows have no status line, so the status takes the time slot.
@@ -2175,7 +2264,16 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             )}
             {props.sweepAction !== null ? dragDestination : null}
           </div>
-          {multiline ? metaLine : null}
+          {showsActivity ? (
+            <SidebarThreadActivityLine
+              id={activityId}
+              thread={thread}
+              preparing={status === "preparing"}
+              afterIcon={compact}
+            />
+          ) : multiline ? (
+            metaLine
+          ) : null}
         </ThreadHoverCardTrigger>
       </li>
     );

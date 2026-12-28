@@ -83,6 +83,8 @@
     "./speech": "./src/speech.ts",
     "./t3ProjectFile": "./src/t3ProjectFile.ts",
     "./teammate": "./src/teammate.ts",
+    "./threadActivity": "./src/threadActivity.ts",
+    "./threadImages": "./src/threadImages.ts",
     "./terminal": "./src/terminal.ts",
     "./threadMetadataMcp": "./src/threadMetadataMcp.ts",
     "./threadPullRequest": "./src/threadPullRequest.ts",

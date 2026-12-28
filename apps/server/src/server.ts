@@ -153,6 +153,8 @@ import * as GitManager from "./git/GitManager.ts";
 import * as EnvironmentTheme from "./environmentTheme.ts";
 import * as HomeWidgets from "./homeWidgets.ts";
 import * as SecondBrain from "./secondBrain/SecondBrain.ts";
+import * as ThreadActivity from "./threadActivity/ThreadActivity.ts";
+import * as ThreadImages from "./threadImages/ThreadImages.ts";
 import * as Keybindings from "./keybindings.ts";
 import * as ServerRuntimeStartup from "./serverRuntimeStartup.ts";
 import * as ServerOwnership from "./serverOwnership.ts";
@@ -908,6 +910,8 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
       ThreadSearch.layer,
       PendingSettleScripts.layer,
       WrappedService.layer,
+      ThreadActivity.layer,
+      ThreadImages.layer,
     ),
   ),
   Layer.provideMerge(SecretCheck.layer),

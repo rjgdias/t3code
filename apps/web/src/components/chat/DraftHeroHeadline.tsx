@@ -38,6 +38,7 @@ import {
   type SidebarProjectPickerEntry,
   type SidebarProjectSnapshot,
 } from "~/sidebarProjectGrouping";
+import { cn } from "~/lib/utils";
 import { useProjects } from "~/state/entities";
 import { useEnvironments, usePrimaryEnvironmentId } from "~/state/environments";
 import { ProjectEnvironmentBadge } from "../ProjectEnvironmentBadge";
@@ -255,7 +256,7 @@ export function DraftHeroHeadline({
           {projectSelector}
         </DraftHeroProjectHeading>
       ) : (
-        <h1 className="w-full text-center font-normal text-2xl text-foreground tracking-tight sm:text-3xl">
+        <h1 className="w-full text-center font-medium text-2xl text-foreground tracking-tight sm:text-3xl">
           {isScratchDraft ? (
             <T>What should we work on?</T>
           ) : canChooseProject ? (
@@ -268,7 +269,12 @@ export function DraftHeroHeadline({
         </h1>
       )}
       {scratchWorkspaceRoot === null ? null : (
-        <p className="mt-2 flex h-6 w-full items-center justify-center text-sm">
+        <p
+          className={cn(
+            "mt-2 flex h-6 w-full items-center justify-center text-sm",
+            isScratchDraft && "font-semibold",
+          )}
+        >
           {isScratchDraft ? projectSelector : orStartWithoutProject}
         </p>
       )}

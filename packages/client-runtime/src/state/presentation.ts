@@ -431,6 +431,13 @@ export function createEnvironmentSummaryAtoms(input: {
           .secondBrain === true,
     ),
   ).pipe(Atom.withEquality<ReadonlyArray<EnvironmentId>>(Equal.equals));
+  const threadImagesEnvironmentIdsAtom = Atom.make((get) =>
+    get(environmentIdsAtom).filter(
+      (environmentId) =>
+        get(input.presentationAtom(environmentId))?.serverConfig?.environment.capabilities
+          .threadImages === true,
+    ),
+  ).pipe(Atom.withEquality<ReadonlyArray<EnvironmentId>>(Equal.equals));
   return {
     environmentIdsAtom,
     connectedEnvironmentIdsAtom,
@@ -440,5 +447,6 @@ export function createEnvironmentSummaryAtoms(input: {
     pullRequestsSupportedAtom,
     issuesSupportedAtom,
     secondBrainEnvironmentIdsAtom,
+    threadImagesEnvironmentIdsAtom,
   };
 }

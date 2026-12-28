@@ -24,7 +24,7 @@ export function useCanChangeTeammate(entry: Pick<TeammateEntry, "environmentId">
 }
 
 // Its own component, so the routines are read only while a menu is open.
-function TeammateMenuItems({ entry }: { readonly entry: TeammateEntry }) {
+export function TeammateMenuItems({ entry }: { readonly entry: TeammateEntry }) {
   const actions = useTeammateActions();
   const canChange = useCanChangeTeammate(entry);
   const { routines } = useTeammateRoutines(entry);

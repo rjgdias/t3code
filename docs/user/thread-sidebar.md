@@ -39,17 +39,32 @@ If a turn fails because its workspace folder is missing, T3 pauses sending and s
 
 ## Sidebar layout and organization
 
+On web and desktop, the sidebar groups threads by the last day you or the agent worked on them: **Today**, **Yesterday**, and **Older**. **Working** and **Pinned** stay above them, **Snoozed** and **Settled** below. A thread that waits for your approval, answer, or a fix stays visible even when its section is collapsed.
+
+- **Collapse a section**: Select its heading. **Older** starts collapsed, and each device remembers your choice.
+- **Settle all older threads**: Use the button on the **Older** heading. It tells you how many threads it will settle and how many stay open before you confirm, and you can undo it.
+- **Show only code or conversations**: Select **Code** for threads in a project or **Conversations** for threads without one. Select it again, or **See all**, to show everything. A count tells you when a thread outside the filter needs you.
+- **Go back to one list in your own order**: Set **Settings → Appearance → Sidebar layout** to **Classic**. The choice applies to this device.
+- **Find a shortcut that does not fit**: In a narrow sidebar, the shortcuts at the top that do not fit are under **⋯**.
+- **Choose what thread rows show**: **Settings → Appearance → Sidebar thread rows** applies to the classic layout and to project folders. By date, every thread keeps the same single line.
+
 - **Resize or hide** (web/desktop): Drag the sidebar's right edge past its minimum width to hide it; hover the left window edge and click or drag the handle to bring it back.
 - **Drop files onto a thread** (web/desktop): Drag files from your computer onto any thread row to open it and attach them to its composer.
 - **Pin and reorder**: Pin a thread from its menu or drag threads between **Pinned**, **Active**, and **Settled** (or drag out of **Snoozed** to wake). On mobile, use **Arrange threads** or **Move up / Move down** in the thread menu. Custom order syncs across devices (requires an up-to-date server).
 - **Undo** (web/desktop): Unpinning, settling, snoozing, archiving, or discarding a draft shows a 5-second **Undo** toast (`mod+z`).
 - **Titles**: Choose **Regenerate title** from a thread's menu, or customize title style in **Settings → Threads → Text generation → Thread title instructions** (global or per-project).
 
+### Images
+
+On web and desktop, **Images** at the top of the sidebar lists the images you attached to threads and those agents saved there, newest first. Open or download one, or go to the thread it came from. Large images, and those past the first few megabytes of a page, load when you select them. Images of deleted threads are not listed.
+
 ### Working section (beta)
 
-Enabled by default (**Settings → General → Working section**, per device). Unpinned threads that are actively running—or waiting on subagents, watched PRs, or monitors—collapse into a **Working** section below Active, and return to the top of Active when they finish, fail, or need input. Threads in a group (beta) stay with their group in Active or Pinned.
+Enabled by default (**Settings → General → Working section**, per device). Unpinned threads that are actively running—or waiting on subagents, watched PRs, or monitors—collapse into a **Working** section, and return to their place when they finish, fail, or need input. Threads in a group (beta) stay with their group in Active or Pinned.
 
-On web and desktop, drag a thread in **Active** to change its position. When a thread returns from **Working**, it goes to the top of **Active**. The other threads keep their order.
+By date, each working thread has a second line with the start of the agent's latest message in this turn, updated every few seconds. Commands and code blocks are left out. Threads in a group show it too. By date, **Working** is above the other sections. In the classic layout and on mobile, it is below **Active**.
+
+In the classic layout, drag a thread in **Active** to change its position. When a thread returns from **Working**, it goes to the top of **Active**. The other threads keep their order.
 
 ### Thread groups (beta)
 

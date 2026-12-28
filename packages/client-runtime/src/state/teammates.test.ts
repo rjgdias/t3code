@@ -9,10 +9,14 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import type { EnvironmentThreadShell } from "./models.ts";
 import { isShownUnderParent } from "./threadShell.ts";
 import {
+  awaitsTeammates,
   createTeammateAtoms,
   isTeamExpanded,
   limitTeammateRows,
+  moveTeammate,
   nextWaitingThread,
+  orderTeammates,
+  rememberTeammateThreads,
   resolveTeammateState,
   type TeamChoice,
   teamChoicesAfterRoute,
@@ -147,6 +151,7 @@ describe("createTeammateAtoms", () => {
       hasThreadsAtom: () => Atom.make(true),
       quietThreadShellAtom: ({ threadId }) => Atom.make(threadId === snoozed.id ? snoozed : null),
       hiddenThreadKeysAtom: Atom.make(new Set<string>()),
+      awaitedThreadsAtom: Atom.make([]),
     });
     const registry = AtomRegistry.make();
     const unmount = registry.mount(teammatesAtom);
@@ -170,6 +175,7 @@ it("does not call a teammate idle before its threads load or while disconnected"
     hasThreadsAtom: () => hasThreads,
     quietThreadShellAtom: ({ threadId }) => (threadId === "main-lia" ? shell : Atom.make(null)),
     hiddenThreadKeysAtom: Atom.make(new Set<string>()),
+    awaitedThreadsAtom: Atom.make([]),
   });
   const registry = AtomRegistry.make();
   const unmount = registry.mount(teammatesAtom);
@@ -190,6 +196,52 @@ it("does not call a teammate idle before its threads load or while disconnected"
   expect(registry.get(teammatesAtom)[0]!.connected).toBe(false);
   unmount();
   registry.dispose();
+});
+
+it("keeps a teammate's threads out of the lists while its environment still loads", () => {
+  type List = Parameters<typeof awaitsTeammates>[0]["list"];
+  const list = Atom.make<NonNullable<List>>(AsyncResult.initial());
+  const phase = Atom.make<EnvironmentThreadShell["connectionPhase"]>("connecting");
+  const remembered = { main: [ThreadId.make("main-lia")], team: [ThreadId.make("open-lia")] };
+  const { teammateMainThreadKeysAtom, teammateThreadKeysAtom, teammatesAtom } = createTeammateAtoms(
+    {
+      environmentIdsAtom: Atom.make([environmentId]),
+      listAtom: () => list,
+      connectionPhaseAtom: () => phase,
+      hasThreadsAtom: () => Atom.make(true),
+      quietThreadShellAtom: () => Atom.make(null),
+      hiddenThreadKeysAtom: Atom.make(new Set<string>()),
+      awaitedThreadsAtom: Atom.make((get) =>
+        awaitsTeammates({ supported: undefined, phase: get(phase), list: get(list) })
+          ? [{ environmentId, ...remembered }]
+          : [],
+      ),
+    },
+  );
+  const registry = AtomRegistry.make();
+  const sizes = () => [
+    registry.get(teammateMainThreadKeysAtom).size,
+    registry.get(teammateThreadKeysAtom).size,
+  ];
+  expect(sizes()).toEqual([1, 2]);
+  registry.set(phase, "offline");
+  expect(sizes()).toEqual([0, 0]);
+  registry.set(phase, "connected");
+  registry.set(
+    list,
+    AsyncResult.success({ teammates: [teammate("noa", false), teammate("hidden", true)] }),
+  );
+  expect(sizes()).toEqual([1, 1]);
+  expect(rememberTeammateThreads(registry.get(teammatesAtom), [environmentId])).toEqual({
+    [environmentId]: { main: ["main-noa"], team: [] },
+  });
+  registry.dispose();
+
+  const awaits = (supported: boolean | undefined, result: List) =>
+    awaitsTeammates({ supported, phase: "connected", list: result });
+  expect(awaits(true, null)).toBe(true);
+  expect(awaits(false, null)).toBe(false);
+  expect(awaits(true, AsyncResult.fail("no answer"))).toBe(false);
 });
 
 it("takes only the threads a visible teammate shows out of the sidebar's lists", () => {
@@ -223,4 +275,23 @@ it("takes only the threads a visible teammate shows out of the sidebar's lists",
     );
   expect(["main-lia", "open-lia"].map(leftOut)).toEqual([true, true]);
   expect(["settled-lia", "main-noa", "open-noa"].map(leftOut)).toEqual([false, false, false]);
+});
+
+describe("teammate order", () => {
+  const order = (keys: string[], stored: ReadonlyArray<string>) =>
+    orderTeammates(
+      keys.map((key) => ({ key })),
+      stored,
+    ).map(({ key }) => key);
+
+  it("follows the stored order and lists new teammates last", () => {
+    expect(order(["a", "b", "new", "c"], ["c", "gone", "a", "b"])).toEqual(["c", "a", "b", "new"]);
+  });
+
+  it("moves one place among those shown and remembers the ones that are not", () => {
+    const next = moveTeammate(["a", "b", "c"], ["a", "off", "b"], "c", -1);
+    expect(next).toEqual(["a", "c", "b", "off"]);
+    expect(moveTeammate(["a", "b"], [], "a", -1)).toEqual(["a", "b"]);
+    expect(order(["a", "b", "c", "off"], next)).toEqual(["a", "c", "b", "off"]);
+  });
 });

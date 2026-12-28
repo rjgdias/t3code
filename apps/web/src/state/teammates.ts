@@ -1,12 +1,21 @@
 import { useAtomValue } from "@effect/atom-react";
+import { useEffect } from "react";
 import { enabledEnvironmentIds } from "@t3tools/client-runtime/state/connections";
-import { createTeammateAtoms, type TeammateEntry } from "@t3tools/client-runtime/state/teammates";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import {
+  awaitsTeammates,
+  createTeammateAtoms,
+  rememberTeammateThreads,
+  type RememberedTeammateThreads,
+  type TeammateEntry,
+} from "@t3tools/client-runtime/state/teammates";
+import { ThreadId, type EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { TeammateStorageProblem } from "@t3tools/contracts/teammate";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
+import * as Schema from "effect/Schema";
 
 import { environmentCatalog } from "../connection/catalog";
+import { readLocalStorageValue, writeLocalStorageValue } from "../hooks/useLocalStorage";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { environmentPresentations } from "./presentation";
 import { environmentServerConfigsAtom, serverEnvironment } from "./server";
@@ -30,13 +39,46 @@ const teammateEnvironmentIdsAtom = Atom.make((get): ReadonlyArray<EnvironmentId>
 const teammateListAtom = (environmentId: EnvironmentId) =>
   serverEnvironment.teammatesLive({ environmentId, input: {} });
 
-const { teammatesAtom, teammateThreadKeysAtom } = createTeammateAtoms({
+const REMEMBERED_THREADS_KEY = "t3code:teammate-threads:v1";
+const RememberedThreads = Schema.Record(
+  Schema.String,
+  Schema.Struct({ main: Schema.Array(ThreadId), team: Schema.Array(ThreadId) }),
+);
+const NOTHING_REMEMBERED: typeof RememberedThreads.Type = {};
+
+// Threads come from a cache before the teammates do, and would show in the lists until then.
+const rememberedThreadsAtom = Atom.make(() =>
+  readLocalStorageValue(REMEMBERED_THREADS_KEY, NOTHING_REMEMBERED, RememberedThreads),
+).pipe(Atom.keepAlive, Atom.withLabel("web-remembered-teammate-threads"));
+
+const awaitedThreadsAtom = Atom.make((get) => {
+  const remembered = get(rememberedThreadsAtom);
+  const configs = get(environmentServerConfigsAtom);
+  const listed = new Set(get(teammateEnvironmentIdsAtom));
+  return [...enabledEnvironmentIds(get(environmentCatalog.catalogValueAtom))].flatMap(
+    (environmentId) => {
+      const threads = remembered[environmentId];
+      const config = configs.get(environmentId);
+      return threads !== undefined &&
+        awaitsTeammates({
+          supported: config && config.environment.capabilities.teammates === true,
+          phase: get(environmentPresentations.connectionPhaseAtom(environmentId)),
+          list: listed.has(environmentId) ? get(teammateListAtom(environmentId)) : null,
+        })
+        ? [{ environmentId, ...threads }]
+        : [];
+    },
+  );
+}).pipe(Atom.withLabel("web-awaited-teammate-threads"));
+
+const { teammatesAtom, teammateThreadKeysAtom, teammateMainThreadKeysAtom } = createTeammateAtoms({
   environmentIdsAtom: teammateEnvironmentIdsAtom,
   listAtom: teammateListAtom,
   connectionPhaseAtom: environmentPresentations.connectionPhaseAtom,
   hasThreadsAtom: environmentShell.hasSnapshotAtom,
   quietThreadShellAtom: environmentThreadShells.quietThreadShellAtom,
   hiddenThreadKeysAtom: environmentThreadShells.hiddenThreadKeysAtom,
+  awaitedThreadsAtom,
 });
 
 export interface TeammateEnvironment {
@@ -58,6 +100,42 @@ const teammateEnvironmentsAtom = Atom.make((get): ReadonlyArray<TeammateEnvironm
     };
   }),
 ).pipe(Atom.withLabel("web-teammate-environments"));
+
+const threadsToRememberAtom = Atom.make((get) =>
+  rememberTeammateThreads(
+    get(teammatesAtom),
+    get(teammateEnvironmentsAtom).flatMap(({ environmentId, loaded }) =>
+      loaded ? [environmentId] : [],
+    ),
+  ),
+).pipe(
+  Atom.withEquality(
+    (
+      left: Readonly<Record<string, RememberedTeammateThreads>>,
+      right: Readonly<Record<string, RememberedTeammateThreads>>,
+    ) => JSON.stringify(left) === JSON.stringify(right),
+  ),
+  Atom.withLabel("web-teammate-threads-to-remember"),
+);
+
+/**
+ * Keeps which threads the teammates show, for the next start. Returns the environments whose
+ * teammates have loaded, as one key.
+ */
+export function useRememberTeammateThreads(): string {
+  const threads = useAtomValue(threadsToRememberAtom);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- writes server state to local storage
+  useEffect(() => {
+    if (Object.keys(threads).length === 0) return;
+    writeLocalStorageValue(
+      REMEMBERED_THREADS_KEY,
+      (saved) => ({ ...saved, ...threads }),
+      NOTHING_REMEMBERED,
+      RememberedThreads,
+    );
+  }, [threads]);
+  return Object.keys(threads).join("\n");
+}
 
 export function useTeammates(): ReadonlyArray<TeammateEntry> {
   return useAtomValue(teammatesAtom);
@@ -82,4 +160,9 @@ export function useTeammateEnvironments(): ReadonlyArray<TeammateEnvironment> {
 /** Threads that visible teammates show, for the sidebar's thread lists to leave out. */
 export function useTeammateThreadKeys(): ReadonlySet<string> {
   return useAtomValue(teammateThreadKeysAtom);
+}
+
+/** The conversations of visible teammates, which their faces open. */
+export function useTeammateMainThreadKeys(): ReadonlySet<string> {
+  return useAtomValue(teammateMainThreadKeysAtom);
 }

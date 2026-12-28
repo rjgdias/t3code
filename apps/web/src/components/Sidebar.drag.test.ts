@@ -74,6 +74,31 @@ function preview(
   );
 }
 
+describe("sidebar gaps in the date layout", () => {
+  const items = [
+    marker("working-header"),
+    pinnedHeader,
+    thread("p1", "pinned"),
+    thread("p2", "pinned"),
+    divider,
+    marker("today-header"),
+    thread("a1", "active"),
+    thread("a2", "active"),
+    settledHeader,
+  ];
+
+  const folded = { settledOrder: [], settledExpanded: false };
+
+  it("opens a gap in Pinned, and none where the date decides the order", () => {
+    const pinning = preview({ items, dated: true, ...folded }, "a1", "p2");
+    expect(pinning.get("p1")).toEqual(stationary);
+    expect(pinning.get("p2")?.y).toBeGreaterThan(0);
+    expect(pinning.get("a2")).toEqual(stationary);
+    const inside = preview({ items, dated: true, ...folded }, "a1", "a2");
+    expect([...inside.values()].every((move) => move?.y === 0)).toBe(true);
+  });
+});
+
 describe("sidebar collision detection", () => {
   function collisionArgs(blockedAboveSource = false) {
     const rows = [thread("source", "active"), thread("blocked", "active")];
@@ -219,6 +244,54 @@ describe("sidebar collision detection", () => {
     expect(over(home.bottom, home.top)).toBe("source");
     // It also covers the last row's slot, which still takes the card on the way back.
     expect(over(last.top + 41, last.top, last)).toBe("last");
+  });
+
+  // By date the divider has no label, and the first heading a card meets above it takes no drops.
+  it("pins by the pointer over an empty Pinned in the date layout", () => {
+    const items = [
+      pinnedHeader,
+      divider,
+      marker("today-header"),
+      thread("source", "active"),
+      thread("last", "active"),
+    ];
+    const { rects, activeIndex } = layout(items, "source", "source");
+    const home = rects[activeIndex]!;
+    const detect = createSidebarCollisionDetection(
+      (id) => resolveSidebarDropTarget(items, "source", id)?.section === "pinned",
+      { items },
+    );
+    const over = (y: number) => {
+      const collisionRect = { ...home, top: rects[2]!.top, bottom: rects[2]!.top + home.height };
+      return detect({
+        ...collisionArgs(),
+        active: {
+          id: "source",
+          data: { current: {} },
+          rect: { current: { initial: home, translated: collisionRect } },
+        },
+        collisionRect,
+        pointerCoordinates: { x: 130, y },
+        droppableRects: new Map(
+          items.map((item, index) => [sidebarListItemId(item), rects[index]!]),
+        ),
+        droppableContainers: items.map((item, index) => ({
+          id: sidebarListItemId(item),
+          key: sidebarListItemId(item),
+          disabled: false,
+          data: { current: {} },
+          node: {
+            current: {
+              getBoundingClientRect: () => rects[index]!,
+              querySelector: () => null,
+            } as unknown as HTMLElement,
+          },
+          rect: { current: rects[index]! },
+        })),
+      })[0]?.id;
+    };
+    expect(over(rects[0]!.top + 5)).toBe(sidebarListItemId(divider));
+    expect(over(home.top + 40)).toBe("source");
   });
 
   it.each([

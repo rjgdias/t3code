@@ -81,6 +81,7 @@ import {
   sidebarRowItemForms,
   storedSidebarRowLayout,
 } from "../sidebar/sidebarRowLayout";
+import { useSidebarSectioned } from "../sidebar/sidebarSections";
 import { Button } from "../ui/button";
 import {
   Menu,
@@ -124,6 +125,7 @@ function useItemLabel() {
 export function SidebarRowLayoutRow() {
   const gt = useGT();
   const searchableSetting = useSearchableSetting();
+  const sectioned = useSidebarSectioned();
   const isDefault = isDefaultSidebarRowLayout(
     resolveSidebarRowLayout(useClientSettings((settings) => settings.sidebarRowLayout)),
   );
@@ -133,7 +135,11 @@ export function SidebarRowLayoutRow() {
   return (
     <SettingsRow
       {...searchableSetting("sidebar-row-layout")}
-      description={gt`Choose what sidebar thread cards show, and where.`}
+      description={
+        sectioned
+          ? gt`Choose what sidebar thread cards show, and where. Applies to the classic layout and to project folders. By date, every thread keeps the same single line.`
+          : gt`Choose what sidebar thread cards show, and where.`
+      }
       resetAction={
         isDefault ? null : (
           <SettingResetButton

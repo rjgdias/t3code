@@ -63,8 +63,11 @@ import { LANDSCAPE_THEMES } from "@t3tools/shared/landscapeThemes";
 import {
   EMBEDDED_WALLPAPER_IMAGE,
   parseThemeWallpaper,
+  solveThemeSidebar,
   solveThemeWallpaper,
   storedWallpaperId,
+  type ThemeSidebarAccent,
+  type ThemeSidebarPaint,
   type ThemeWallpaperAccent,
 } from "@t3tools/shared/themeWallpaper";
 import {
@@ -592,6 +595,40 @@ const WALLPAPER_VARIABLES = {
   guest: "--theme-wallpaper-guest",
 } as const satisfies Record<ThemeWallpaperAccent | "textScrim" | "edgeScrim" | "position", string>;
 
+const SIDEBAR_VARIABLES = {
+  veil: "--theme-sidebar-veil",
+  tile: "--theme-sidebar-tile",
+  error: "--theme-sidebar-error",
+  warning: "--theme-sidebar-warning",
+  info: "--theme-sidebar-info",
+  success: "--theme-sidebar-success",
+  focus: "--theme-sidebar-focus",
+} as const satisfies Record<ThemeSidebarAccent | "veil" | "tile", string>;
+
+/** Its CSS can put the image anywhere, and a translucent sidebar shows whatever is behind it. */
+const mayShowThroughSidebar = (colors: ThemeColors, css: string | undefined) =>
+  css?.includes("--theme-background-image") === true ||
+  (parseThemeColor(colors.sidebar)?.alpha ?? 1) < 1;
+
+function applySidebarVeil(root: HTMLElement, paint: ThemeSidebarPaint | null): void {
+  if (paint === null) {
+    delete root.dataset.themeSidebarVeil;
+    for (const variable of Object.values(SIDEBAR_VARIABLES)) root.style.removeProperty(variable);
+    return;
+  }
+  root.dataset.themeSidebarVeil = "";
+  root.style.setProperty(SIDEBAR_VARIABLES.tile, paint.veil.color);
+  root.style.setProperty(
+    SIDEBAR_VARIABLES.veil,
+    `color-mix(in srgb, ${paint.veil.color} ${formatThemeColorNumber(paint.veil.opacity * 100, 2)}%, transparent)`,
+  );
+  for (const [accent, value] of Object.entries(paint.accents) as Array<
+    [ThemeSidebarAccent, string]
+  >) {
+    root.style.setProperty(SIDEBAR_VARIABLES[accent], value);
+  }
+}
+
 /** Paints the palette, strengthened and measured against the wallpaper when the theme has one. */
 function applyThemeColors(
   root: HTMLElement,
@@ -602,7 +639,12 @@ function applyThemeColors(
   // CSS that places the image itself keeps full control of it.
   const wallpaper = theme.css?.includes("--theme-background-image") ? undefined : theme.wallpaper;
   const paint = wallpaper ? solveThemeWallpaper(colors, appearance, wallpaper) : null;
-  for (const [role, value] of Object.entries(paint?.colors ?? colors) as Array<
+  const painted = paint?.colors ?? colors;
+  const sidebar = mayShowThroughSidebar(colors, theme.css)
+    ? solveThemeSidebar(painted, appearance)
+    : null;
+  applySidebarVeil(root, sidebar);
+  for (const [role, value] of Object.entries(sidebar?.colors ?? painted) as Array<
     [ThemeColorRole, string]
   >) {
     if (isThemeColor(value)) root.style.setProperty(APP_THEME_VARIABLES[role], value);
@@ -993,6 +1035,7 @@ export function applyThemePalette(theme: ThemePreference, appearance?: ThemeAppe
 
   delete root.dataset.themeId;
   clearWallpaper(root);
+  applySidebarVeil(root, null);
   for (const variable of Object.values(APP_THEME_VARIABLES)) {
     root.style.removeProperty(variable);
   }

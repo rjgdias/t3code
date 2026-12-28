@@ -237,6 +237,8 @@ export const make = Effect.gen(function* () {
       pullRequestChecks: true,
       issues: true,
       secondBrain: true,
+      threadActivity: true,
+      threadImages: true,
       teammates: true,
       secondBrainGraph: true,
       linkedThreadRefreshes: true,

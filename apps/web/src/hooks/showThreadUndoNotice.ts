@@ -159,6 +159,14 @@ function setNotice(notice: UndoNotice | null) {
   });
 }
 
+const undoListeners = new Set<(action: UndoOptions["action"]) => void>();
+
+/** Tells work that is still adding to a notice that the user undid it. */
+export function onThreadUndo(listener: (action: UndoOptions["action"]) => void): () => void {
+  undoListeners.add(listener);
+  return () => undoListeners.delete(listener);
+}
+
 let liveUndos: UndoOptions[] = [];
 let expiry: ReturnType<typeof setTimeout> | undefined;
 // A new notice owns mod+z even inside a text field, until the user presses
@@ -200,6 +208,7 @@ function refreshNotice() {
     undo: async () => {
       const current = group.filter((entry) => liveUndos.includes(entry) && entry.claim.isCurrent());
       if (current.length === 0) return;
+      for (const listener of undoListeners) listener(latest.action);
       // Remove before awaiting to prevent repeated actions restoring a group twice.
       liveUndos = liveUndos.filter((entry) => !group.includes(entry));
       refreshNotice();

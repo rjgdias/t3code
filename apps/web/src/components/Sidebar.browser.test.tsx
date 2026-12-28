@@ -92,7 +92,17 @@ vi.mock("../commandPaletteBus", () => ({
 vi.mock("./sidebar/SidebarChrome", () => ({
   SidebarChromeHeader: () => null,
   SidebarChromeFooter: () => null,
+  HistoryNavigationButton: () => null,
 }));
+
+// These tests cover the classic layout; the date layout is the default.
+const CLASSIC_SETTINGS = { ...DEFAULT_CLIENT_SETTINGS, sidebarOrganization: "classic" as const };
+
+function classicSidebar(): Disposable {
+  const previous = getClientSettings();
+  __setClientSettingsForTests(CLASSIC_SETTINGS);
+  return { [Symbol.dispose]: () => __setClientSettingsForTests(previous) };
+}
 
 function project(id: string): Project {
   return {
@@ -117,7 +127,7 @@ describe("sidebar header new thread", () => {
     const previousSettings = getClientSettings();
     stack.defer(() => __setClientSettingsForTests(previousSettings));
     __setClientSettingsForTests({
-      ...DEFAULT_CLIENT_SETTINGS,
+      ...CLASSIC_SETTINGS,
       boringSidebarEnabled: scenario.mode === "boring",
     });
     const projects = [project("active"), project("idle")].slice(0, scenario.count);
@@ -158,6 +168,7 @@ describe("sidebar header new thread", () => {
 });
 
 it("hides and restores an environment's threads and drafts from the project picker", async () => {
+  using _settings = classicSidebar();
   using stack = new DisposableStack();
   const style = document.createElement("style");
   style.textContent = appCss;
@@ -209,6 +220,7 @@ it("hides and restores an environment's threads and drafts from the project pick
 });
 
 it("offers a way back when the environment filter hides every thread", async () => {
+  using _settings = classicSidebar();
   using stack = new DisposableStack();
   const ui = useUiStateStore.getState();
   stack.defer(() => useUiStateStore.setState(ui, true));
@@ -243,6 +255,7 @@ it("offers a way back when the environment filter hides every thread", async () 
 
 // regression: #33251 opening a thread outside the project filter reset it to All projects
 it("keeps unrelated projects filtered out when a thread outside the filter opens", async () => {
+  using _settings = classicSidebar();
   using stack = new DisposableStack();
   const ui = useUiStateStore.getState();
   stack.defer(() => useUiStateStore.setState(ui, true));
@@ -292,7 +305,7 @@ describe("sidebar numbered jumps", () => {
     stack.defer(() => useComposerDraftStore.setState(initial, true));
     const previousSettings = getClientSettings();
     stack.defer(() => __setClientSettingsForTests(previousSettings));
-    __setClientSettingsForTests(DEFAULT_CLIENT_SETTINGS);
+    __setClientSettingsForTests(CLASSIC_SETTINGS);
     using _platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("Linux x86_64");
     const web = project("web");
     vi.mocked(useProjects).mockReturnValue([web]);
@@ -358,6 +371,7 @@ function threadShell(projectId: ProjectId, index: number): EnvironmentThreadShel
 describe("sidebar render isolation", () => {
   // regression: #33100 Cmd+J re-rendered every sidebar row, which took hundreds of ms with many threads
   it("does not re-render thread rows when a quick Mod shortcut opens and focuses the terminal", async () => {
+    using _settings = classicSidebar();
     using stack = new DisposableStack();
     const activeProject = project("active");
     const threads = Array.from({ length: 5 }, (_, index) => threadShell(activeProject.id, index));
@@ -429,6 +443,7 @@ describe("sidebar render isolation", () => {
   });
 
   it("reuses the sorted Settled shelf while only an active thread changes", async () => {
+    using _settings = classicSidebar();
     const activeProject = project("active");
     const active = threadShell(activeProject.id, 0);
     const settled = Array.from({ length: 40 }, (_, index) => ({
@@ -486,7 +501,7 @@ describe("sidebar render isolation", () => {
 
     const previousSettings = getClientSettings();
     stack.defer(() => __setClientSettingsForTests(previousSettings));
-    __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, sidebarProjectSortOrder: "manual" });
+    __setClientSettingsForTests({ ...CLASSIC_SETTINGS, sidebarProjectSortOrder: "manual" });
 
     const previousScopeKeys = useUiStateStore.getState().sidebarProjectScopeKeys;
     useUiStateStore.getState().setSidebarProjectScopeKeys([]);
@@ -645,7 +660,7 @@ describe("sidebar render isolation", () => {
     using stack = new DisposableStack();
     const previousSettings = getClientSettings();
     stack.defer(() => __setClientSettingsForTests(previousSettings));
-    __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, sidebarWorkingShelfEnabled: false });
+    __setClientSettingsForTests({ ...CLASSIC_SETTINGS, sidebarWorkingShelfEnabled: false });
 
     const activeProject = project("active");
     const threads = ["aa", "ba", "ca", "da"].map((activeOrderKey, index) => ({
@@ -742,6 +757,7 @@ describe("sidebar render isolation", () => {
   });
 
   it("only re-renders the search results whose highlight changes", async () => {
+    using _settings = classicSidebar();
     // Keep visibility subscriptions fixed while counting highlight-driven renders.
     using _observer = stubGlobal("IntersectionObserver", undefined);
     using stack = new DisposableStack();
@@ -808,7 +824,7 @@ describe("sidebar settle sweep", () => {
     using stack = new DisposableStack();
     const previousSettings = getClientSettings();
     stack.defer(() => __setClientSettingsForTests(previousSettings));
-    __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, sidebarWorkingShelfEnabled: false });
+    __setClientSettingsForTests({ ...CLASSIC_SETTINGS, sidebarWorkingShelfEnabled: false });
 
     const activeProject = project("active");
     const threads = ["aa", "ba", "ca", "da"].map((activeOrderKey, index) => ({
@@ -876,6 +892,7 @@ describe("sidebar settle sweep", () => {
 describe("sidebar thread click", () => {
   // regression: #40715 macOS counts quick clicks on different rows, so the next row got detail 2 and was ignored
   it("opens another thread when the click arrives with a double-click count", async () => {
+    using _settings = classicSidebar();
     const activeProject = project("active");
     const threads = [threadShell(activeProject.id, 0), threadShell(activeProject.id, 1)];
     const routeThreadRef: ScopedThreadRef = {
@@ -926,6 +943,7 @@ describe("sidebar thread click", () => {
 
 describe("sidebar settled pagination", () => {
   it("retries a failed page without revealing another one", async () => {
+    using _settings = classicSidebar();
     // Threads below `loaded` are listed; a page past them fails while `failing` is set.
     let loaded = 0;
     let failing = false;
@@ -993,6 +1011,7 @@ describe("sidebar settled pagination", () => {
 
   // regression: #55393 one offline environment's failed page blocked revealing rows other environments already loaded
   it("reveals loaded rows while another environment's page has failed", async () => {
+    using _settings = classicSidebar();
     const originalShelf = vi.mocked(shelfHooks.useOlderSettledShelf).getMockImplementation()!;
     using _shelf = vi.spyOn(shelfHooks, "useOlderSettledShelf").mockImplementation((input) => ({
       ...originalShelf(input),
@@ -1043,6 +1062,7 @@ describe("sidebar settled pagination", () => {
 describe("sidebar settled placement", () => {
   // regression: #57384 a settled thread showed in Active while its environment's config was missing
   it("keeps a settled thread in Settled while its environment's config has not loaded", async () => {
+    using _settings = classicSidebar();
     const activeProject = project("active");
     vi.mocked(useProjects).mockReturnValue([activeProject]);
     vi.mocked(useQuietThreadShells).mockReturnValue([
@@ -1080,7 +1100,7 @@ describe("sidebar settled placement", () => {
   it("hides the project icon on a settled row when the layout hides it", async () => {
     const previousSettings = getClientSettings();
     __setClientSettingsForTests({
-      ...DEFAULT_CLIENT_SETTINGS,
+      ...CLASSIC_SETTINGS,
       sidebarRowLayout: { hidden: ["projectIcon"] },
     });
     const activeProject = project("active");
@@ -1342,7 +1362,7 @@ describe("sidebar thread card layout", () => {
     stack.defer(() => style.remove());
     const previousSettings = getClientSettings();
     stack.defer(() => __setClientSettingsForTests(previousSettings));
-    __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, sidebarRowLayout: layout });
+    __setClientSettingsForTests({ ...CLASSIC_SETTINGS, sidebarRowLayout: layout });
     const shortProject = project("web");
     const longName = "a-project-name-long-enough-to-crowd-any-line-it-is-placed-on";
     const remoteId = EnvironmentId.make("remote");
@@ -1532,7 +1552,7 @@ describe("sidebar thread card layout", () => {
     using stack = new DisposableStack();
     const previousSettings = getClientSettings();
     stack.defer(() => __setClientSettingsForTests(previousSettings));
-    __setClientSettingsForTests(DEFAULT_CLIENT_SETTINGS);
+    __setClientSettingsForTests(CLASSIC_SETTINGS);
     const proj = project("t3code");
     const workingWithSubagents = makeThreadFixture({
       environmentId: proj.environmentId,
@@ -1631,6 +1651,7 @@ describe("sidebar thread card layout", () => {
 describe("sidebar thread group collapse", () => {
   // regression: #51884 toggling a group in Snoozed collapsed the same group in Active above it
   it("expands a group in Snoozed without collapsing it in Active", async () => {
+    using _settings = classicSidebar();
     using stack = new DisposableStack();
     for (const key of ["t3code:sidebar:collapsed-groups", "t3code:sidebar:snoozed-expanded"]) {
       const previous = window.localStorage.getItem(key);
@@ -1700,7 +1721,7 @@ describe("sidebar thread group rows", () => {
   it("hides the project icon on a grouped row when the layout hides it", async () => {
     const previousSettings = getClientSettings();
     __setClientSettingsForTests({
-      ...DEFAULT_CLIENT_SETTINGS,
+      ...CLASSIC_SETTINGS,
       sidebarRowLayout: { hidden: ["projectIcon"] },
     });
     await using _restore = {
@@ -1735,6 +1756,7 @@ describe("sidebar thread group rows", () => {
 
 describe("sidebar thread hover card", () => {
   it("lays a right-to-left machine name out right to left", async () => {
+    using _settings = classicSidebar();
     using stack = new DisposableStack();
     const activeProject = project("active");
     const machineName = "حاسوب المكتب الرئيسي في الطابق الثاني";
@@ -1765,6 +1787,7 @@ describe("sidebar thread hover card", () => {
 describe("sidebar thread project name", () => {
   // regression: #57096 a thread in a repository's subfolder project showed the repository's name
   it("names a subfolder project, not its repository group, on the thread row", async () => {
+    using _settings = classicSidebar();
     const repositoryIdentity = {
       canonicalKey: "github.com/example-org/demo-repo",
       locator: {

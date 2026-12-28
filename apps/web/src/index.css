@@ -1807,6 +1807,48 @@ html[data-theme-id] [data-app-sidebar] {
   }
 }
 
+/* A theme can let an image show through the sidebar. themePalette.ts solves this layer and these
+   colors together, so text stays at AA and icons and focus at 3:1 over any image. */
+:root[data-theme-sidebar-veil] [data-app-sidebar] {
+  --muted-foreground: var(--sidebar-muted-foreground);
+  --secondary-label: var(--sidebar-muted-foreground);
+  --error-foreground: var(--theme-sidebar-error);
+  --destructive-foreground: var(--theme-sidebar-error);
+  --warning-foreground: var(--theme-sidebar-warning);
+  --info-foreground: var(--theme-sidebar-info);
+  /* Thread questions use indigo and ready plans violet, which are not theme roles. */
+  --color-indigo-600: var(--theme-sidebar-info);
+  --color-indigo-300: var(--theme-sidebar-info);
+  --color-violet-600: var(--theme-sidebar-info);
+  --color-violet-300: var(--theme-sidebar-info);
+  --success-foreground: var(--theme-sidebar-success);
+  --ring: var(--theme-sidebar-focus);
+}
+
+/* Project colors are fixed, so their marks lean on the solved text color, and initials get a tile
+   of their own that no row state or image shows through. */
+:root[data-theme-sidebar-veil] [data-app-sidebar] [data-slot="project-monogram"] svg {
+  background-color: color-mix(in srgb, currentColor 14%, var(--theme-sidebar-tile)) !important;
+}
+:root[data-theme-sidebar-veil] [data-app-sidebar] [data-slot="project-monogram"] text {
+  fill: color-mix(in srgb, currentColor 50%, var(--sidebar-foreground));
+}
+:root[data-theme-sidebar-veil] [data-app-sidebar] [data-slot="project-glyph"] svg {
+  stroke: color-mix(in srgb, currentColor 35%, var(--sidebar-foreground));
+}
+
+/* This button floats over the sidebar from outside it. */
+:root[data-theme-sidebar-veil] [data-sidebar-control] {
+  --contrast-muted-foreground: var(--app-theme-sidebar-muted-foreground);
+}
+
+/* An inset shadow paints over whatever background the theme gives the element. */
+@media (forced-colors: none) {
+  :root[data-theme-sidebar-veil] [data-app-sidebar] [data-slot="sidebar-inner"] {
+    box-shadow: inset 0 0 0 100vmax var(--theme-sidebar-veil);
+  }
+}
+
 /* T3 Chat's panel divider is deliberately pink, and its resize affordance
    keeps that color while hovered. Do not neutralize this branded edge. */
 html[data-theme-id="t3-chat"] [data-app-sidebar] {

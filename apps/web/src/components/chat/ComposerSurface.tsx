@@ -4,13 +4,19 @@ import { cn } from "~/lib/utils";
 
 function Shell({
   contextRow = false,
+  framed = false,
   className,
   ...props
-}: ComponentProps<"div"> & { contextRow?: boolean }) {
+}: ComponentProps<"div"> & {
+  contextRow?: boolean;
+  /** One outline around the card and its context row, as a new thread shows them. */
+  framed?: boolean;
+}) {
   return (
     <div
       data-slot="composer-shell"
       data-context-row={contextRow || undefined}
+      data-framed={framed || undefined}
       className={cn(
         "@container/composer-surface group/composer-surface relative isolate mx-auto w-full max-w-(--chat-content-max-width)",
         "[--chat-composer-drawer-inset:1.375rem] [--chat-composer-glass-surface:var(--card)] [--chat-composer-outline:rgb(0_0_0/8%)] [--chat-composer-contrast-outline:color-mix(in_srgb,var(--chat-composer-outline),var(--foreground)_var(--appearance-contrast-border-boost))]",
@@ -23,6 +29,7 @@ function Shell({
         "has-data-[composer-banner-surface=attached]:before:hidden",
         // With a context row below, the card paints its own glass (see Host) so the row stays bare.
         "data-context-row:before:hidden",
+        "data-framed:rounded-3xl data-framed:border data-framed:border-(--chat-composer-contrast-outline) data-framed:bg-muted/70 data-framed:p-1",
         className,
       )}
       {...props}
@@ -69,6 +76,7 @@ function ContextStrip({ className, ...props }: ComponentProps<"div">) {
       data-slot="composer-context-strip"
       className={cn(
         "group/composer-context surface-glass relative flex w-full items-center gap-2 overflow-x-clip px-2 pt-2 text-muted-foreground",
+        "group-data-framed/composer-surface:min-h-9 group-data-framed/composer-surface:bg-transparent group-data-framed/composer-surface:pt-1 group-data-framed/composer-surface:backdrop-filter-none",
         className,
       )}
       {...props}

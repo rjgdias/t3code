@@ -165,6 +165,8 @@ const RPC_AGGREGATES = {
   [WS_METHODS.homeWidgetsSubscribe]: "homeWidgets",
   [WS_METHODS.homeWidgetsDelete]: "homeWidgets",
   [WS_METHODS.homeWidgetsApplyEdits]: "homeWidgets",
+  [WS_METHODS.threadActivityList]: "workspace",
+  [WS_METHODS.threadImagesList]: "workspace",
   [WS_METHODS.teammatesSubscribe]: "teammates",
   [WS_METHODS.teammatesSave]: "teammates",
   [WS_METHODS.teammatesDelete]: "teammates",

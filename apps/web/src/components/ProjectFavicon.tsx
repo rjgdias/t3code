@@ -71,7 +71,7 @@ function renderExplicitProjectIcon(
       className,
     );
     return (
-      <span aria-hidden="true" className={iconClassName}>
+      <span aria-hidden="true" data-slot="project-glyph" className={iconClassName}>
         <Suspense fallback={<DynamicProjectIconFallback />}>
           <LucideProjectIcon name={icon.name} className={cn("size-full", colorClassName)} />
         </Suspense>

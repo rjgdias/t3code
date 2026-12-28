@@ -124,6 +124,52 @@ export function teammateThreadKeys(entries: ReadonlyArray<TeammateEntry>): Reado
   return keys;
 }
 
+/** The threads of one environment's visible teammates, kept for the next time the app opens. */
+export interface RememberedTeammateThreads {
+  readonly main: ReadonlyArray<ThreadId>;
+  readonly team: ReadonlyArray<ThreadId>;
+}
+
+export function rememberTeammateThreads(
+  entries: ReadonlyArray<TeammateEntry>,
+  loadedEnvironmentIds: ReadonlyArray<EnvironmentId>,
+): Readonly<Record<string, RememberedTeammateThreads>> {
+  return Object.fromEntries(
+    loadedEnvironmentIds.map((id) => {
+      const visible = entries.filter(
+        (entry) => entry.environmentId === id && !entry.teammate.hidden,
+      );
+      return [
+        id,
+        {
+          main: visible.map(({ teammate }) => teammate.mainThreadId),
+          team: visible.flatMap(({ openThreads }) => openThreads.map((thread) => thread.id)),
+        },
+      ];
+    }),
+  );
+}
+
+/**
+ * Whether an environment's teammates are still to come. One that is off, failed or keeps none has
+ * nothing to wait for, so its threads show in the lists.
+ */
+export function awaitsTeammates(input: {
+  /** Undefined until the environment's configuration loads. */
+  readonly supported: boolean | undefined;
+  readonly phase: EnvironmentThreadShell["connectionPhase"];
+  readonly list: AsyncResult.AsyncResult<TeammateListResult, unknown> | null;
+}): boolean {
+  if (input.supported === false) return false;
+  if (input.list !== null && input.list._tag !== "Initial") return false;
+  return (
+    input.phase === undefined ||
+    input.phase === "available" ||
+    input.phase === "connecting" ||
+    input.phase === "connected"
+  );
+}
+
 /**
  * Which rows a list shows before the rest: the open one, then those waiting for the user, then the
  * first others. It keeps the list's order and never returns more than `limit` rows.
@@ -145,6 +191,38 @@ export function limitTeammateRows<T>(
     shown.add(row);
   }
   return rows.filter((row) => shown.has(row));
+}
+
+/** The user's order first; teammates it does not name follow in the order they came. */
+export function orderTeammates<T extends { readonly key: string }>(
+  entries: ReadonlyArray<T>,
+  order: ReadonlyArray<string>,
+): ReadonlyArray<T> {
+  const rank = new Map(order.map((key, index) => [key, index]));
+  return [...entries].sort(
+    (left, right) => (rank.get(left.key) ?? order.length) - (rank.get(right.key) ?? order.length),
+  );
+}
+
+/**
+ * The order to store after moving one of `shown` by one place. Stored keys that are not shown,
+ * such as those of a machine that is off, keep their place after the ones that are.
+ */
+export function moveTeammate(
+  shown: ReadonlyArray<string>,
+  stored: ReadonlyArray<string>,
+  key: string,
+  by: -1 | 1,
+): ReadonlyArray<string> {
+  const from = shown.indexOf(key);
+  const to = from + by;
+  const next = [...shown];
+  if (from !== -1 && to >= 0 && to < shown.length) {
+    next.splice(from, 1);
+    next.splice(to, 0, key);
+  }
+  const listed = new Set(next);
+  return [...next, ...stored.filter((other) => !listed.has(other))];
 }
 
 /** The thread to open next among those waiting for the user, going around from the open one. */
@@ -208,6 +286,10 @@ export function createTeammateAtoms(input: {
   readonly quietThreadShellAtom: (ref: ScopedThreadRef) => Atom.Atom<EnvironmentThreadShell | null>;
   /** Threads a tag filter hides, which must not come back under a teammate. */
   readonly hiddenThreadKeysAtom: Atom.Atom<ReadonlySet<string>>;
+  /** What {@link rememberTeammateThreads} kept, for the environments that await their teammates. */
+  readonly awaitedThreadsAtom: Atom.Atom<
+    ReadonlyArray<RememberedTeammateThreads & { readonly environmentId: EnvironmentId }>
+  >;
 }) {
   /** Oldest first, environment by environment, so a row never moves when its state changes. */
   const teammatesAtom = Atom.make((get): ReadonlyArray<TeammateEntry> => {
@@ -262,7 +344,15 @@ export function createTeammateAtoms(input: {
     Atom.withLabel("environment-teammates"),
   );
 
-  const teammateThreadKeysAtom = Atom.make((get) => teammateThreadKeys(get(teammatesAtom))).pipe(
+  const teammateThreadKeysAtom = Atom.make(
+    (get): ReadonlySet<string> =>
+      new Set([
+        ...teammateThreadKeys(get(teammatesAtom)),
+        ...get(input.awaitedThreadsAtom).flatMap(({ environmentId, main, team }) =>
+          [...main, ...team].map((threadId) => threadKey({ environmentId, threadId })),
+        ),
+      ]),
+  ).pipe(
     Atom.withEquality(
       (left: ReadonlySet<string>, right: ReadonlySet<string>) =>
         left.size === right.size && [...left].every((key) => right.has(key)),
@@ -270,5 +360,24 @@ export function createTeammateAtoms(input: {
     Atom.withLabel("environment-teammate-thread-keys"),
   );
 
-  return { teammatesAtom, teammateThreadKeysAtom };
+  /** Only the conversations, for a sidebar that lists the team's threads with all the others. */
+  const teammateMainThreadKeysAtom = Atom.make(
+    (get): ReadonlySet<string> =>
+      new Set([
+        ...get(teammatesAtom).flatMap(({ environmentId, teammate }) =>
+          teammate.hidden ? [] : [threadKey({ environmentId, threadId: teammate.mainThreadId })],
+        ),
+        ...get(input.awaitedThreadsAtom).flatMap(({ environmentId, main }) =>
+          main.map((threadId) => threadKey({ environmentId, threadId })),
+        ),
+      ]),
+  ).pipe(
+    Atom.withEquality(
+      (left: ReadonlySet<string>, right: ReadonlySet<string>) =>
+        left.size === right.size && [...left].every((key) => right.has(key)),
+    ),
+    Atom.withLabel("environment-teammate-main-thread-keys"),
+  );
+
+  return { teammatesAtom, teammateThreadKeysAtom, teammateMainThreadKeysAtom };
 }

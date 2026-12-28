@@ -602,6 +602,32 @@ describe("Working shelf (beta)", () => {
       expect(resolveSidebarDropVerb("active", "working")).toBeNull();
     });
 
+    it("reads the date layout, where Working lists first and groups list among threads", () => {
+      const dated: readonly SidebarListItem[] = [
+        marker("working-header"),
+        row("w1", "working"),
+        marker("pinned-header"),
+        row("p1", "pinned"),
+        marker("pinned-divider"),
+        marker("today-header"),
+        row("a1", "active"),
+        { kind: "group", key: "heading:G", section: "active", group: "G" },
+        { kind: "thread", key: "g1", section: "active", group: "G" },
+        marker("yesterday-header"),
+        row("a2", "active"),
+        marker("settled-header"),
+        row("s1", "settled"),
+      ];
+      const drop = (drag: string, over: string) =>
+        resolveSidebarDropTarget(dated, drag, over, true);
+      expect(drop("a2", "w1")).toBeNull();
+      expect(drop("a2", "p1")).toMatchObject({ section: "pinned", pinnedOrder: ["a2", "p1"] });
+      expect(drop("p1", "a2")).toMatchObject({ section: "active", pinnedOrder: [], group: null });
+      expect(drop("a2", "g1")).toMatchObject({ section: "active", group: "G" });
+      expect(drop("g1", "a2")).toMatchObject({ section: "active", group: null });
+      expect(drop("a1", "s1")).toMatchObject({ section: "settled" });
+    });
+
     describe("thread groups", () => {
       const member = (key: string, group: string, hidden = false): SidebarListItem => ({
         kind: "thread",

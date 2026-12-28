@@ -4,7 +4,14 @@ import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { EnvironmentMachineKind } from "@t3tools/contracts/environment";
 import type { ResolvedKeybindingsConfig } from "@t3tools/contracts/keybindings";
 import { part, plural, T, useGT } from "gt-react";
-import { CheckIcon, FolderIcon, FolderPlusIcon, ListFilterIcon, SettingsIcon } from "lucide-react";
+import {
+  CheckIcon,
+  FolderIcon,
+  FolderPlusIcon,
+  ListFilterIcon,
+  PlusIcon,
+  SettingsIcon,
+} from "lucide-react";
 import {
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
@@ -80,6 +87,8 @@ export interface SidebarProjectScopeMenuProps {
   readonly onToggleProjectScopeKey: (key: string) => void;
   readonly onOpenProjectSettings: (projectGroup: SidebarProjectSnapshot) => void;
   readonly onOpenAddProject: () => void;
+  /** Set where the sidebar itself has no place for a first teammate. */
+  readonly onCreateTeammate?: (() => void) | null;
 }
 
 /**
@@ -102,6 +111,7 @@ export function SidebarProjectScopeMenu({
   onToggleProjectScopeKey,
   onOpenProjectSettings,
   onOpenAddProject,
+  onCreateTeammate,
 }: SidebarProjectScopeMenuProps) {
   const gt = useGT();
   const selected = environments.filter(
@@ -481,6 +491,22 @@ export function SidebarProjectScopeMenu({
             );
           }}
         />
+        {onCreateTeammate ? (
+          <div className="border-t p-1">
+            <Button
+              size="sm"
+              variant="ghost-muted"
+              className="w-full justify-start"
+              onClick={() => {
+                dispatchMenu({ type: "open-changed", open: false });
+                onCreateTeammate();
+              }}
+            >
+              <PlusIcon />
+              <T>New teammate</T>
+            </Button>
+          </div>
+        ) : null}
         {showEnvironmentFilter ? (
           <SidebarEnvironmentFilter
             label={environmentLabel}

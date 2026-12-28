@@ -16,6 +16,8 @@ export async function openApp(path: string, beforeRender?: (router: AppRouter) =
   __setClientSettingsForTests({
     ...DEFAULT_CLIENT_SETTINGS,
     onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+    // Fixture threads are months old, and the date layout starts with Older closed.
+    sidebarOrganization: "classic",
   });
   const router = getRouter(createMemoryHistory({ initialEntries: [path] }));
   await router.load();

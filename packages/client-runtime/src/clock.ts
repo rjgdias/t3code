@@ -262,3 +262,55 @@ export function deadlineStore(deadlineMs: number | null): DeadlineStore {
   };
   return store;
 }
+
+function readLocalDay(): string {
+  const now = new Date();
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  return `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}|${zone}`;
+}
+
+function msToNextLocalDay(): number {
+  const next = new Date();
+  next.setHours(24, 0, 0, 0);
+  return Math.max(1_000, next.getTime() - Date.now());
+}
+
+function makeLocalDayStore(): ClockStore<string> {
+  let value = readLocalDay();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const listeners = new Set<() => void>();
+  const check = () => {
+    clearTimeout(timer);
+    timer = setTimeout(check, msToNextLocalDay());
+    const next = readLocalDay();
+    if (next === value) return;
+    value = next;
+    for (const listener of listeners) listener();
+  };
+  // A sleeping device misses its timer, and a new time zone or clock setting fires none.
+  const wakes = ["focus", "pageshow", "visibilitychange"] as const;
+  const events = () =>
+    globalThis as unknown as { addEventListener?: Window["addEventListener"] } & Partial<Window>;
+  return {
+    subscribe: (listener) => {
+      if (listeners.size === 0) {
+        check();
+        for (const wake of wakes) events().addEventListener?.(wake, check, true);
+      }
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+        if (listeners.size > 0) return;
+        clearTimeout(timer);
+        for (const wake of wakes) events().removeEventListener?.(wake, check, true);
+      };
+    },
+    getSnapshot: () => {
+      if (listeners.size === 0) value = readLocalDay();
+      return value;
+    },
+  };
+}
+
+/** The device's calendar day and time zone. Changes at local midnight, never each minute. */
+export const localDayTick: ClockStore<string> = makeLocalDayStore();

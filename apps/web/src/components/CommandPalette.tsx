@@ -67,6 +67,8 @@ import {
   BugIcon,
   ChartNoAxesColumnIcon,
   GiftIcon,
+  ImagesIcon,
+  PanelLeftIcon,
   CheckIcon,
   ChevronRightIcon,
   CornerLeftUpIcon,
@@ -156,6 +158,8 @@ import {
   usePrimaryEnvironmentId,
   useSecondBrainEnvironmentIds,
 } from "../state/environments";
+import { useImagesSupported } from "../state/threadImages";
+import { useSidebarSectioned } from "./sidebar/sidebarSections";
 import {
   readVisibleThreadShells,
   useAnyEnvironmentHiding,
@@ -498,6 +502,7 @@ function OpenCommandPaletteDialog(props: {
     if (value === "action:open-thread-pull-requests") preloadThreadPullRequestsPanel();
   }
   const clientSettings = useClientSettings(selectCommandPaletteClientSettings);
+  const sidebarSectioned = useSidebarSectioned();
   const boringSidebarEnabled = useClientSettings((settings) => settings.boringSidebarEnabled);
   const moveWorkspace = useAtomCommand(projectEnvironment.moveThreadWorkspace, {
     reportFailure: false,
@@ -565,6 +570,7 @@ function OpenCommandPaletteDialog(props: {
   const workflowsReachable = useWorkflowEnvironmentIds().length > 0;
   const secondBrainEnvironmentIds = useSecondBrainEnvironmentIds();
   const secondBrainReachable = secondBrainEnvironmentIds.length > 0;
+  const imagesReachable = useImagesSupported();
   const serverConfigs = useServerConfigs();
   const noteGraphEnvironmentIds = secondBrainEnvironmentIds.filter(
     (id) => serverConfigs.get(id)?.environment.capabilities.secondBrainGraph === true,
@@ -1981,6 +1987,16 @@ function OpenCommandPaletteDialog(props: {
     run: () => updateClientSettings({ boringSidebarEnabled: !boringSidebarEnabled }),
   });
 
+  actionItems.push({
+    kind: "action",
+    value: "action:toggle-sidebar-layout",
+    title: sidebarSectioned ? gt`Use the classic sidebar` : gt`Group the sidebar by date`,
+    searchTerms: ["sidebar layout", "today yesterday older", gt`Sidebar layout`],
+    icon: <PanelLeftIcon className={ITEM_ICON_CLASS} />,
+    run: () =>
+      updateClientSettings({ sidebarOrganization: sidebarSectioned ? "classic" : "sections" }),
+  });
+
   if (environments.some((environment) => environment.serverConfig !== null)) {
     actionItems.push({
       kind: "action",
@@ -2092,6 +2108,19 @@ function OpenCommandPaletteDialog(props: {
           to: "/second-brain",
           search: { env: noteGraphEnvironmentId, view: "graph" },
         });
+      },
+    });
+  }
+
+  if (imagesReachable) {
+    actionItems.push({
+      kind: "action",
+      value: "action:images",
+      searchTerms: ["images", "pictures", "photos", "screenshots", "gallery"],
+      title: gt`Open images`,
+      icon: <ImagesIcon className={ITEM_ICON_CLASS} />,
+      run: async () => {
+        await navigate({ to: "/images" });
       },
     });
   }

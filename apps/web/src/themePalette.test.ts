@@ -3,7 +3,7 @@ import {
   T3_CODE_DARK_THEME_COLORS,
   T3_CODE_LIGHT_THEME_COLORS,
 } from "@t3tools/shared/themePalettes";
-import { solveThemeWallpaper } from "@t3tools/shared/themeWallpaper";
+import { solveThemeSidebar, solveThemeWallpaper } from "@t3tools/shared/themeWallpaper";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import {
@@ -162,6 +162,58 @@ describe("theme wallpapers", () => {
     expect(isStillThemeImage(bytes(png))).toBe(false);
     const svg = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"></svg>');
     expect(sniffThemeImage(svg.buffer)).toBeNull();
+  });
+});
+
+describe("a sidebar an image can show through", () => {
+  const blend = (over: string, under: string, opacity: number) => {
+    const channels = (color: string) =>
+      [1, 3, 5].map((at) => Number.parseInt(asHex(color).slice(at, at + 2), 16));
+    const below = channels(under);
+    return `#${channels(over)
+      .map((channel, index) => Math.round(channel * opacity + below[index]! * (1 - opacity)))
+      .map((channel) => channel.toString(16).padStart(2, "0"))
+      .join("")}`;
+  };
+
+  it.each([
+    { name: "stock dark", appearance: "dark" as const, colors: T3_CODE_DARK_THEME_COLORS },
+    { name: "stock light", appearance: "light" as const, colors: T3_CODE_LIGHT_THEME_COLORS },
+    {
+      name: "faint text and a mid-tone row",
+      appearance: "dark" as const,
+      colors: {
+        ...T3_CODE_DARK_THEME_COLORS,
+        sidebar: "#20202040",
+        sidebarForeground: "#808080",
+        sidebarMutedForeground: "#505050",
+        sidebarRowActive: "#808080",
+        focus: "#303030",
+      },
+    },
+  ])("keeps text at AA and focus at 3:1 on every row: $name", ({ appearance, colors }) => {
+    const { colors: painted, accents, veil } = solveThemeSidebar(colors, appearance);
+    for (const image of ["#000000", "#ffffff"]) {
+      const sidebar = blend(veil.color, image, veil.opacity);
+      const rows = (["sidebarRowHover", "sidebarRowActive", "sidebarRowSelected"] as const).map(
+        (role) => {
+          const hex = themeColorToHex(painted[role])!;
+          const alpha = hex.length > 7 ? Number.parseInt(hex.slice(7, 9), 16) / 255 : 1;
+          return blend(hex, sidebar, alpha);
+        },
+      );
+      for (const surface of [sidebar, ...rows]) {
+        const { focus, ...text } = accents;
+        for (const color of [
+          painted.sidebarForeground,
+          painted.sidebarMutedForeground,
+          ...Object.values(text),
+        ]) {
+          expect(contrastRatio(color, surface)).toBeGreaterThanOrEqual(4.5);
+        }
+        expect(contrastRatio(focus, surface)).toBeGreaterThanOrEqual(3);
+      }
+    }
   });
 });
 

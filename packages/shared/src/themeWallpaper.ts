@@ -175,3 +175,100 @@ export function solveThemeWallpaper(
     ),
   };
 }
+
+/** Roles the sidebar draws with, as text, and the focus ring it draws around them. */
+export type ThemeSidebarAccent = "error" | "warning" | "info" | "success" | "focus";
+
+export type ThemeSidebarPaint = Readonly<{
+  /** The palette with the sidebar's own roles strengthened where they need it. */
+  colors: ThemeColors;
+  accents: Readonly<Record<ThemeSidebarAccent, string>>;
+  /** The sidebar's color, to lay over whatever a theme lets show there. */
+  veil: Readonly<{ color: string; opacity: number }>;
+}>;
+
+const FOCUS_CONTRAST = 3.1;
+/** Past this, quiet text would lose its place under the main text, so the veil thickens instead. */
+const MAX_LIFT = 0.5;
+
+/**
+ * For a sidebar that a theme's CSS or a translucent color may let an image show through. The image
+ * is unknown, so text must reach WCAG AA over both black and white, on every row surface.
+ */
+export function solveThemeSidebar(
+  colors: ThemeColors,
+  appearance: ThemeAppearance,
+): ThemeSidebarPaint {
+  const parse = (value: string) => {
+    const parsed = parseThemeColor(value);
+    return parsed
+      ? { rgb: themeOklchToRgb(parsed.color), alpha: parsed.alpha }
+      : { rgb: { r: 128, g: 128, b: 128 }, alpha: 1 };
+  };
+  const black = { r: 0, g: 0, b: 0 };
+  const white = { r: 255, g: 255, b: 255 };
+  const base = parse(colors.sidebar).rgb;
+  const pole = themeContrastRatio(white, base) > themeContrastRatio(black, base) ? white : black;
+  const rows = (["sidebarRowHover", "sidebarRowActive", "sidebarRowSelected"] as const).map(
+    (role) => {
+      const { rgb, alpha } = parse(colors[role]);
+      let color = rgb;
+      // A row in the middle of the scale leaves no readable text on it, so it nears the sidebar.
+      for (let step = 1; step <= 20; step += 1) {
+        const shown = mixThemeRgbColors(base, color, alpha);
+        if (themeContrastRatio(pole, shown) >= LIFTED_CONTRAST) break;
+        color = mixThemeRgbColors(rgb, base, step / 20);
+      }
+      return { role, rgb, color, alpha };
+    },
+  );
+  const fixed = FIXED_TEXT_COLORS[appearance];
+  const text = {
+    sidebarForeground: colors.sidebarForeground,
+    sidebarMutedForeground: colors.sidebarMutedForeground,
+    error: colors.errorForeground,
+    warning: colors.warningForeground,
+    info: fixed.info,
+    success: fixed.success,
+    focus: colors.focus,
+  };
+  const solveText = (opacity: number, maxLift: number) => {
+    const surfaces = [black, white].flatMap((image) => {
+      const sidebar = mixThemeRgbColors(image, base, opacity);
+      return [sidebar, ...rows.map(({ color, alpha }) => mixThemeRgbColors(sidebar, color, alpha))];
+    });
+    const solved: Record<keyof typeof text, string> = { ...text };
+    for (const [role, value] of Object.entries(text) as Array<[keyof typeof text, string]>) {
+      const { rgb, alpha } = parse(value);
+      const own = alpha < 1 ? mixThemeRgbColors(base, rgb, alpha) : rgb;
+      const target = role === "focus" ? FOCUS_CONTRAST : MIN_CONTRAST;
+      const lift = Array.from({ length: 21 }, (_, step) => step / 20).find((amount) =>
+        surfaces.every(
+          (surface) => themeContrastRatio(mixThemeRgbColors(own, pole, amount), surface) >= target,
+        ),
+      );
+      if (lift === undefined || lift > maxLift) return null;
+      if (lift > 0 || alpha < 1)
+        solved[role] = themeRgbToHexColor(mixThemeRgbColors(own, pole, lift));
+    }
+    return solved;
+  };
+  let opacity = 0;
+  let solved = solveText(0, MAX_LIFT);
+  while (solved === null && opacity < 1) {
+    opacity = Math.min(1, opacity + 0.02);
+    solved = solveText(opacity, opacity === 1 ? 1 : MAX_LIFT);
+  }
+  const { sidebarForeground, sidebarMutedForeground, ...accents } = solved ?? text;
+  const next: Record<ThemeColorRole, string> = {
+    ...colors,
+    sidebarForeground,
+    sidebarMutedForeground,
+  };
+  for (const { role, rgb, color, alpha } of rows) {
+    if (color !== rgb) {
+      next[role] = themeRgbToHexColor(mixThemeRgbColors(base, color, alpha));
+    }
+  }
+  return { colors: next, accents, veil: { color: themeRgbToHexColor(base), opacity } };
+}

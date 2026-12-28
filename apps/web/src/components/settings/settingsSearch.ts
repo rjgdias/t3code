@@ -438,6 +438,12 @@ const SETTINGS_ROWS = [
     ],
   },
   {
+    id: "sidebar-organization",
+    title: msg("Sidebar layout"),
+    to: "/settings/appearance",
+    searchTerms: [msg("classic date sections today yesterday older shortcuts thread list")],
+  },
+  {
     id: "effort-display",
     title: msg("Effort display"),
     to: "/settings/appearance",
@@ -1992,6 +1998,7 @@ const SETTINGS_SUBSECTIONS = {
       "chat-width",
       "html-preview-width",
       "thread-details-items",
+      "sidebar-organization",
       "sidebar-row-layout",
       "effort-display",
       "math-rendering",

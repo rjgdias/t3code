@@ -569,6 +569,16 @@ import {
   TeammateSetTeamThreadResult,
 } from "./teammate.ts";
 import {
+  ThreadActivityError,
+  ThreadActivityListInput,
+  ThreadActivityListResult,
+} from "./threadActivity.ts";
+import {
+  ThreadImagesError,
+  ThreadImagesListInput,
+  ThreadImagesListResult,
+} from "./threadImages.ts";
+import {
   SecretRequestAnswerInput,
   SecretRequestError,
   SecretStorePastedInput,
@@ -817,6 +827,8 @@ export const WS_METHODS = {
   homeWidgetsSubscribe: "homeWidgets.subscribe",
   homeWidgetsDelete: "homeWidgets.delete",
   homeWidgetsApplyEdits: "homeWidgets.applyEdits",
+  threadActivityList: "threadActivity.list",
+  threadImagesList: "threadImages.list",
   teammatesSubscribe: "teammates.subscribe",
   teammatesSave: "teammates.save",
   teammatesDelete: "teammates.delete",
@@ -3007,6 +3019,18 @@ const WsHomeWidgetsApplyEditsRpc = Rpc.make(WS_METHODS.homeWidgetsApplyEdits, {
   error: Schema.Union([HomeWidgetError, EnvironmentAuthorizationError]),
 });
 
+const WsThreadActivityListRpc = Rpc.make(WS_METHODS.threadActivityList, {
+  payload: ThreadActivityListInput,
+  success: ThreadActivityListResult,
+  error: Schema.Union([ThreadActivityError, EnvironmentAuthorizationError]),
+});
+
+const WsThreadImagesListRpc = Rpc.make(WS_METHODS.threadImagesList, {
+  payload: ThreadImagesListInput,
+  success: ThreadImagesListResult,
+  error: Schema.Union([ThreadImagesError, EnvironmentAuthorizationError]),
+});
+
 const WsTeammatesSubscribeRpc = Rpc.make(WS_METHODS.teammatesSubscribe, {
   payload: TeammateListInput,
   success: TeammateListResult,
@@ -3240,6 +3264,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsHomeWidgetsSubscribeRpc,
   WsHomeWidgetsDeleteRpc,
   WsHomeWidgetsApplyEditsRpc,
+  WsThreadActivityListRpc,
+  WsThreadImagesListRpc,
   WsTeammatesSubscribeRpc,
   WsTeammatesSaveRpc,
   WsTeammatesDeleteRpc,

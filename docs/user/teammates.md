@@ -15,9 +15,10 @@ Creating a teammate does not run a model. It opens an empty conversation, ready 
 
 ## Work with a teammate
 
-- **Open it**: Select its face in the sidebar. The icon next to the name shows whether it is working, waiting for you, or has nothing running.
-- **Find what waits for you**: Select the number next to **Teammates** to go through every thread waiting for you, or choose **Open the next one waiting for you** in one teammate's menu.
-- **Its team**: Threads a teammate starts appear under it. To add a thread yourself, open the thread's menu and choose **Hand to a teammate**. This only groups the thread and sends no message. **Take out of the team** puts it back in the thread list.
+- **Open it**: Select its face in the sidebar. The mark on the face shows whether it is working, waiting for you, or has nothing running. Hover or focus the face to see its name.
+- **Change the order**: Choose **Move left** or **Move right** in the teammate's menu. Faces that do not fit are under **⋯**, with a count of the ones waiting for you.
+- **Find what waits for you**: Choose **Open the next one waiting for you** in the teammate's menu.
+- **Its team**: Threads a teammate starts appear in the thread list by date. In the classic sidebar layout they appear under the teammate. To add a thread yourself, open the thread's menu and choose **Hand to a teammate**. This only groups the thread and sends no message. **Take out of the team** puts it back in the thread list.
 - **Passing work on**: A teammate can see the others in the same environment and send work to their conversations. That starts a turn there, which uses that conversation's provider and model.
 - **Edit it**: You can change everything except where it runs. A new project moves the conversation there.
 - **If its project is removed**: The conversation and routines go with the project, but the teammate stays. Edit it to choose another project; opening it then starts a new conversation.

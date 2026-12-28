@@ -114,6 +114,10 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   secondBrain: Schema.optionalKey(Schema.Boolean),
   /** Serves tags, the graph and link updates of the notes folder. */
   secondBrainGraph: Schema.optionalKey(Schema.Boolean),
+  /** Says in one line what each working thread does (`threadActivity.list`). */
+  threadActivity: Schema.optionalKey(Schema.Boolean),
+  /** Lists the images its threads keep (`threadImages.list`). */
+  threadImages: Schema.optionalKey(Schema.Boolean),
   /** Side chats: hidden `lineage.sideChat` forks. Older servers ignore the fork flag. */
   sideChats: Schema.optionalKey(Schema.Boolean),
   vcsBranchStatus: Schema.optionalKey(Schema.Boolean),

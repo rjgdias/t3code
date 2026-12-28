@@ -366,6 +366,43 @@ export function AppearanceSettingsPanel() {
           }
         />
         <ThreadDetailsItemsRow />
+        <SettingsRow
+          {...searchableSetting("sidebar-organization")}
+          description={gt`By date, the sidebar groups threads into Today, Yesterday and Older under icon shortcuts. Classic keeps one list in your own order.`}
+          resetAction={
+            settings.sidebarOrganization !== DEFAULT_UNIFIED_SETTINGS.sidebarOrganization ? (
+              <SettingResetButton
+                ariaLabel={gt`Reset sidebar layout to default`}
+                onClick={() =>
+                  updateSettings({
+                    sidebarOrganization: DEFAULT_UNIFIED_SETTINGS.sidebarOrganization,
+                  })
+                }
+              />
+            ) : null
+          }
+          control={
+            <div className="w-full sm:w-40">
+              <Select
+                value={settings.sidebarOrganization}
+                onValueChange={(value) => {
+                  if (value === "sections" || value === "classic")
+                    updateSettings({ sidebarOrganization: value });
+                }}
+              >
+                <SelectTrigger size="sm" className="w-full min-w-0" aria-label={gt`Sidebar layout`}>
+                  <SelectValue>
+                    {settings.sidebarOrganization === "sections" ? gt`By date` : gt`Classic`}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectPopup align="end" alignItemWithTrigger={false}>
+                  <SelectItem value="sections">{gt`By date (default)`}</SelectItem>
+                  <SelectItem value="classic">{gt`Classic`}</SelectItem>
+                </SelectPopup>
+              </Select>
+            </div>
+          }
+        />
         <SidebarRowLayoutRow />
         <SettingsRow
           {...searchableSetting("effort-display")}

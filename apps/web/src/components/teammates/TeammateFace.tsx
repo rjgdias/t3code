@@ -59,14 +59,17 @@ const STATE_ICONS: Readonly<Record<TeammateState, readonly [LucideIcon, string]>
 };
 
 /** Still on purpose: a moving icon in a list that stays open repaints all day. */
-export function TeammateStateIcon(props: { readonly state: TeammateState }) {
+export function TeammateStateIcon(props: {
+  readonly state: TeammateState;
+  readonly className?: string;
+}) {
   const m = useMessages();
   const [Icon, color] = STATE_ICONS[props.state];
   return (
     <Icon
       role="img"
       aria-label={m(TEAMMATE_STATE_LABELS[props.state])}
-      className={cn("size-3.5 shrink-0", color)}
+      className={cn("size-3.5 shrink-0", color, props.className)}
     />
   );
 }

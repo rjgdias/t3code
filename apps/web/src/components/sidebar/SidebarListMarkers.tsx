@@ -1,4 +1,6 @@
 import { CollapsibleSectionHeader } from "../ui/collapsible-section-header";
+import { CircleAlertIcon, ChevronDownIcon } from "lucide-react";
+import { part, plural, useGT } from "gt-react";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { type ReactNode, useLayoutEffect } from "react";
@@ -106,6 +108,92 @@ export function SidebarDragBoundary(props: {
           />
         </div>
       ) : null}
+    </SortableSidebarMarker>
+  );
+}
+
+/** A heading of the date layout: name, count and, when the section closes, a chevron. */
+export function SidebarCountedHeader(props: {
+  marker?: Exclude<SidebarListMarker, "pinned-divider" | `${string}-placeholder`>;
+  /** The heading's id in the list's keyboard order, which its rows name as their parent. */
+  row: string;
+  label: string;
+  count: number;
+  /** Threads in a closed section that wait for the user. They stay listed under it. */
+  waiting?: number;
+  className?: string;
+  isDropTarget?: boolean;
+  toggle?: { expanded: boolean; onToggle: () => void } | undefined;
+  /** Sits before the count, outside the heading's own button. */
+  action?: ReactNode;
+}) {
+  const gt = useGT();
+  const { count, waiting = 0, toggle } = props;
+  const closed = toggle !== undefined && !toggle.expanded;
+  const name = [
+    gt`${plural({ count }, { one: part`${{ name: props.label }}, ${{ count }} thread`, other: part`${{ name: props.label }}, ${{ count }} threads` })}`,
+    ...(closed && waiting > 0
+      ? [
+          gt`${plural({ count: waiting }, { one: part`${{ count: waiting }} needs you`, other: part`${{ count: waiting }} need you` })}`,
+        ]
+      : []),
+  ].join(", ");
+  const content = (
+    <div
+      className={cn(
+        "relative flex h-7 items-center gap-2 px-2.5 text-xs font-medium",
+        props.isDropTarget
+          ? "text-primary"
+          : "text-sidebar-muted-foreground has-[[data-sidebar-row]:hover]:text-sidebar-foreground",
+      )}
+    >
+      {toggle ? (
+        <button
+          type="button"
+          data-sidebar-row={props.row}
+          data-testid={`sidebar-${props.row.replace(":", "-")}-toggle`}
+          aria-expanded={toggle.expanded}
+          aria-label={name}
+          onClick={toggle.onToggle}
+          className="absolute inset-0 cursor-pointer rounded-md outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        />
+      ) : (
+        <span className="sr-only">{name}</span>
+      )}
+      <span aria-hidden className="pointer-events-none relative min-w-0 flex-1 truncate">
+        {props.label}
+      </span>
+      {closed && waiting > 0 ? (
+        <CircleAlertIcon
+          aria-hidden
+          className="pointer-events-none relative size-3.5 shrink-0 text-warning-foreground"
+        />
+      ) : null}
+      {props.action}
+      <span aria-hidden className="pointer-events-none relative font-normal tabular-nums">
+        {count}
+      </span>
+      {toggle ? (
+        <ChevronDownIcon
+          aria-hidden
+          className={cn(
+            "pointer-events-none relative size-3 shrink-0",
+            closed && "-rotate-90 rtl:rotate-90",
+          )}
+        />
+      ) : null}
+    </div>
+  );
+  const className = cn("relative mx-0.5 pt-1", props.className);
+  return props.marker === undefined ? (
+    <li className={cn("list-none", className)}>{content}</li>
+  ) : (
+    <SortableSidebarMarker
+      marker={props.marker}
+      data-testid={`sidebar-${props.marker}`}
+      className={className}
+    >
+      {content}
     </SortableSidebarMarker>
   );
 }

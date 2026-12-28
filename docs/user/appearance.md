@@ -26,6 +26,10 @@ Turn on **Settings → Appearance → Render math** (per device) to render LaTeX
 - Currency like `$5 and $10` stays plain text; use `\$` to escape other literal dollar signs.
 - Copying a formula or exporting a table preserves the raw TeX. The composer and sent prompts do not typeset math.
 
+## Sidebar layout
+
+**Settings → Appearance → Sidebar layout** switches the web and desktop sidebar between a list by date and the [classic list](./thread-sidebar.md#sidebar-layout-and-organization).
+
 ## Motion
 
 Sidebars, the right panel, and the terminal drawer open immediately by default. Adjust **Settings → Appearance → Panel animations** (0–400 ms) to enable transitions, unless OS reduced motion is enabled.

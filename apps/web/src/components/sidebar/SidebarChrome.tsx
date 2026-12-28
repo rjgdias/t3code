@@ -53,6 +53,7 @@ import { readPullRequestListPreferences } from "../pullRequest/pullRequestListPr
 import { readIssueListPreferences } from "../issue/issueListPreferences";
 import { IssueGlyph } from "../issue/issuePresentation";
 import { isSidebarUtilityPage, useNavigateToMainApp } from "./mainAppLocation";
+import { useSidebarSectioned } from "./sidebarSections";
 import { SidebarThreadUndoNotice } from "./SidebarThreadUndoNotice";
 import { SidebarHostPressureWarning } from "./SidebarHostPressureWarning";
 import { SidebarProviderUpdatePill } from "./SidebarProviderUpdatePill";
@@ -117,9 +118,12 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
 
 export function SidebarBrandWidthProbe({
   isElectron,
+  sectioned,
   onWidthChange,
 }: {
   isElectron: boolean;
+  /** The date layout has a shortcut, the menu for the rest, Back and Forward in place of the name. */
+  sectioned: boolean;
   onWidthChange: (width: number) => void;
 }) {
   const observeWidth = (probe: HTMLDivElement) => {
@@ -134,15 +138,21 @@ export function SidebarBrandWidthProbe({
       className="pointer-events-none invisible fixed top-0 left-0 flex w-max border-r border-transparent pr-3"
       ref={observeWidth}
     >
-      <div className="ml-[var(--workspace-titlebar-content-left)] flex gap-1">
-        <SidebarBrandMark onBackdrop={false} />
-        {isElectron ? <div className="w-[calc(2*var(--workspace-titlebar-control-size))]" /> : null}
-      </div>
+      {sectioned ? (
+        <div className="ml-[calc(var(--workspace-controls-left)+var(--workspace-titlebar-control-size))] w-28" />
+      ) : (
+        <div className="ml-[var(--workspace-titlebar-content-left)] flex gap-1">
+          <SidebarBrandMark onBackdrop={false} />
+          {isElectron ? (
+            <div className="w-[calc(2*var(--workspace-titlebar-control-size))]" />
+          ) : null}
+        </div>
+      )}
     </div>
   );
 }
 
-function HistoryNavigationButton({
+export function HistoryNavigationButton({
   direction,
   onBackdrop,
 }: {
@@ -229,10 +239,12 @@ function SidebarBrandMark({ onBackdrop }: { onBackdrop: boolean }) {
 function SidebarUtilityItem({
   icon,
   label,
+  isCurrent = false,
   onClick,
 }: {
   icon: ReactNode;
   label: string;
+  isCurrent?: boolean;
   onClick: () => void;
 }) {
   return (
@@ -240,7 +252,13 @@ function SidebarUtilityItem({
     <SidebarMenuItem className="min-w-0 *:max-w-full">
       <SharedTooltipTrigger
         render={
-          <SidebarMenuButton aria-label={label} onClick={onClick} size="icon">
+          <SidebarMenuButton
+            aria-current={isCurrent ? "page" : undefined}
+            aria-label={label}
+            isActive={isCurrent}
+            onClick={onClick}
+            size="icon"
+          >
             {icon}
           </SidebarMenuButton>
         }
@@ -281,9 +299,10 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
   const navigateToMainApp = useNavigateToMainApp();
   const gt = useGT();
   const { isMobile, setOpenMobile } = useSidebarMobile();
-  const isOnUtilityPage = useLocation({
-    select: (location) => isSidebarUtilityPage(location.pathname),
-  });
+  // The date layout has Back and Second Brain above the list, and leaves Wrapped to the palette.
+  const sectioned = useSidebarSectioned();
+  const pathname = useLocation({ select: (location) => location.pathname.replace(/\/$/, "") });
+  const showsBack = !sectioned && isSidebarUtilityPage(pathname);
   const hasMcpFailures = useAtomValue(hasMcpFailuresAtom);
   const isWrappedUnopened = useWrappedUnopened();
   const pullRequestsSupported = usePullRequestsSupported();
@@ -335,7 +354,7 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
   return (
     // Keep room for undo and updates at the minimum sidebar width.
     <SidebarMenu className="flex-row items-center @max-[14.5rem]:has-[[data-host-pressure]]:[&_[data-size=icon]]:max-w-6">
-      {isOnUtilityPage ? (
+      {showsBack ? (
         <SidebarMenuItem className="min-w-0 flex-1">
           <SidebarMenuButton onClick={handleBackClick}>
             <ArrowLeftIcon />
@@ -355,6 +374,11 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
                     aria-hidden
                     className="absolute right-1 top-1 size-2 rounded-full bg-warning ring-2 ring-sidebar"
                   />
+                ) : sectioned && isWrappedUnopened ? (
+                  <span
+                    aria-hidden
+                    className="absolute right-1 top-1 size-2 rounded-full bg-primary ring-2 ring-sidebar"
+                  />
                 ) : null}
               </>
             }
@@ -365,6 +389,7 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
             <SidebarUtilityItem
               icon={<PullRequestGlyph.pullRequest />}
               label={gt`Pull requests`}
+              isCurrent={pathname === "/pull-requests"}
               onClick={handlePullRequestsClick}
             />
           ) : null}
@@ -372,10 +397,11 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
             <SidebarUtilityItem
               icon={<IssueGlyph.issue />}
               label={gt({ context: "sidebar link to the list of issues" })`Issues`}
+              isCurrent={pathname === "/issues"}
               onClick={handleIssuesClick}
             />
           ) : null}
-          {secondBrainSupported && !hiddenEntries.includes("secondBrain") ? (
+          {!sectioned && secondBrainSupported && !hiddenEntries.includes("secondBrain") ? (
             <SidebarSecondBrainItem onClick={handleSecondBrainClick} />
           ) : null}
           {!hiddenEntries.includes("usage") ? (
@@ -385,21 +411,23 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
               onClick={handleUsageClick}
             />
           ) : null}
-          <SidebarUtilityItem
-            icon={
-              <>
-                <GiftIcon />
-                {isWrappedUnopened ? (
-                  <span
-                    aria-hidden
-                    className="absolute right-1 top-1 size-2 rounded-full bg-primary ring-2 ring-sidebar"
-                  />
-                ) : null}
-              </>
-            }
-            label={gt`Wrapped 2026`}
-            onClick={handleWrappedClick}
-          />
+          {sectioned ? null : (
+            <SidebarUtilityItem
+              icon={
+                <>
+                  <GiftIcon />
+                  {isWrappedUnopened ? (
+                    <span
+                      aria-hidden
+                      className="absolute right-1 top-1 size-2 rounded-full bg-primary ring-2 ring-sidebar"
+                    />
+                  ) : null}
+                </>
+              }
+              label={gt`Wrapped 2026`}
+              onClick={handleWrappedClick}
+            />
+          )}
         </>
       )}
       <SidebarThreadUndoNotice />
