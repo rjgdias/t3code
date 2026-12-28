@@ -432,31 +432,33 @@ const GITHUB_ALERT_PRESENTATIONS: Record<
     label: msg("Note"),
     Icon: InfoIcon,
     borderClassName: "border-blue-500/70",
-    titleClassName: "text-blue-600 dark:text-blue-400",
+    titleClassName: "text-blue-600 wallpaper:text-(--theme-wallpaper-info)! dark:text-blue-400",
   },
   tip: {
     label: msg("Tip"),
     Icon: LightbulbIcon,
     borderClassName: "border-emerald-500/70",
-    titleClassName: "text-emerald-600 dark:text-emerald-400",
+    titleClassName:
+      "text-emerald-600 wallpaper:text-(--theme-wallpaper-success)! dark:text-emerald-400",
   },
   important: {
     label: msg("Important"),
     Icon: MessageSquareWarningIcon,
     borderClassName: "border-purple-500/70",
-    titleClassName: "text-purple-600 dark:text-purple-400",
+    titleClassName:
+      "text-purple-600 wallpaper:text-(--theme-wallpaper-purple)! dark:text-purple-400",
   },
   warning: {
     label: msg("Warning"),
     Icon: TriangleAlertIcon,
     borderClassName: "border-amber-500/70",
-    titleClassName: "text-amber-600 dark:text-amber-500",
+    titleClassName: "text-amber-600 wallpaper:text-warning-foreground! dark:text-amber-500",
   },
   caution: {
     label: msg("Caution"),
     Icon: OctagonAlertIcon,
     borderClassName: "border-red-500/70",
-    titleClassName: "text-red-600 dark:text-red-400",
+    titleClassName: "text-red-600 wallpaper:text-destructive-foreground! dark:text-red-400",
   },
 };
 

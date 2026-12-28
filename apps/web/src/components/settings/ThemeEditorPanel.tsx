@@ -30,7 +30,10 @@ import {
   type ThemeColors,
   type ThemeColorRole,
   type ThemeDefinition,
+  type ThemeWallpaper,
 } from "../../themePalette";
+import { readPublishedThemeImage } from "../../themeBackground";
+import { dropHeldThemeImages, storeHeldThemeImages } from "../../themeImageStore";
 import { useViewportSize } from "../../hooks/useViewportSize";
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
@@ -39,6 +42,7 @@ import { Switch } from "../ui/switch";
 import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { holdWallpaper, ThemeBackgroundField } from "./ThemeBackgroundField";
 import { getThemeRoleLabel, ThemeColorField } from "./ThemeColorPicker";
 import { ThemeCssEditor } from "./ThemeCssEditor";
 import {
@@ -374,6 +378,9 @@ export function ThemeEditorPanel({
   const [shouldRegenerateGuidedColors, setShouldRegenerateGuidedColors] = useState(false);
   const [css, setCss] = useState("");
   const [cssOpen, setCssOpen] = useState(false);
+  const [wallpaper, setWallpaper] = useState<ThemeWallpaper | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+  const pickedImagesRef = useRef(new Set<string>());
   const [error, setError] = useState<string | null>(null);
   const [isMinimized, setIsMinimized] = useState(false);
   const [roleQuery, setRoleQuery] = useState("");
@@ -427,6 +434,7 @@ export function ThemeEditorPanel({
       setColorsByAppearance(nextColors);
       setCss(sourceTheme?.css ?? "");
       setCssOpen(Boolean(sourceTheme?.css));
+      setWallpaper(sourceTheme?.wallpaper ?? null);
       setSelectedRole(null);
       setUsageCount(null);
       setIsInspecting(false);
@@ -448,6 +456,8 @@ export function ThemeEditorPanel({
   const takenAppearances = mergeTarget ? getThemeModes(mergeTarget) : [];
   // A merge keeps the target's CSS when this draft has none.
   const cssForSave = css.trim() ? css : (mergeTarget?.css ?? "");
+  // The image follows the same rule.
+  const wallpaperForSave = wallpaper ?? mergeTarget?.wallpaper;
   const editableAppearances = editingTheme ? getThemeModes(editingTheme) : null;
 
   const appearanceLockReason = (appearance: ThemeAppearance): string | null => {
@@ -490,16 +500,49 @@ export function ThemeEditorPanel({
       activeAppearance,
       previewSyntax,
       cssForSave,
+      wallpaperForSave,
     );
-  }, [activeAppearance, colorsByAppearance, cssForSave, open, previewSyntax]);
+  }, [activeAppearance, colorsByAppearance, cssForSave, open, previewSyntax, wallpaperForSave]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- restores the document theme when the editor closes or unmounts
   useEffect(() => {
     if (!open) return;
+    const pickedImages = pickedImagesRef.current;
     return () => {
+      dropHeldThemeImages(pickedImages);
       restoreTheme();
     };
   }, [open, restoreTheme]);
+
+  // A published theme's image lives on its server, and only its CSS shows it.
+  const publishedImageThemeId =
+    open && seedTheme?.css?.includes("--theme-background-image") && !seedTheme.wallpaper
+      ? seedTheme.id
+      : null;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- downloads the published image a copied theme's CSS expects
+  useEffect(() => {
+    if (publishedImageThemeId === null) return;
+    const controller = new AbortController();
+    void readPublishedThemeImage(publishedImageThemeId, controller.signal)
+      .then((image) => (image === null ? null : holdWallpaper(image)))
+      .then((copied) => {
+        if (copied === null) return;
+        if (controller.signal.aborted) {
+          dropHeldThemeImages([copied.image]);
+          return;
+        }
+        pickedImagesRef.current.add(copied.image);
+        setWallpaper((current) => current ?? copied);
+      })
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [publishedImageThemeId]);
+
+  const changeWallpaper = (next: ThemeWallpaper | null) => {
+    if (next) pickedImagesRef.current.add(next.image);
+    setWallpaper(next);
+    setError(null);
+  };
 
   const updateColor = (role: ThemeColorRole, value: string) => {
     setColorsByAppearance((current) => {
@@ -809,7 +852,45 @@ export function ThemeEditorPanel({
       );
       return;
     }
+    if (
+      mergeTarget?.wallpaper &&
+      wallpaper &&
+      JSON.stringify(mergeTarget.wallpaper) !== JSON.stringify(wallpaper)
+    ) {
+      setError(
+        gt`“${{ label: mergeTarget.label }}” has a different background image. Remove this one or pick another name.`,
+      );
+      return;
+    }
 
+    if (!wallpaperForSave) {
+      saveTheme();
+      return;
+    }
+    setIsSaving(true);
+    void storeHeldThemeImages([wallpaperForSave.image]).then(
+      () => {
+        setIsSaving(false);
+        saveTheme();
+      },
+      (cause: unknown) => {
+        setIsSaving(false);
+        showSaveError(cause);
+      },
+    );
+  };
+
+  const showSaveError = (cause: unknown) => {
+    setError(
+      cause instanceof Error
+        ? (errorDisplayMessage(cause, messages) ?? cause.message)
+        : isEditing
+          ? gt`Could not save the theme.`
+          : gt`Could not create the theme.`,
+    );
+  };
+
+  const saveTheme = () => {
     try {
       const colorsForSave = !isAdvanced
         ? {
@@ -856,6 +937,7 @@ export function ThemeEditorPanel({
               },
               ...(mergeTarget.managed === true && !isAdvanced ? { managed: true } : {}),
               ...(cssForSave ? { css: cssForSave } : {}),
+              ...(wallpaperForSave ? { wallpaper: wallpaperForSave } : {}),
               syntax: {
                 ...mergeTarget.syntax,
                 ...Object.fromEntries(
@@ -885,6 +967,7 @@ export function ThemeEditorPanel({
                 : {}),
               ...(isAdvanced ? {} : { managed: true }),
               ...(cssForSave ? { css: cssForSave } : {}),
+              ...(wallpaperForSave ? { wallpaper: wallpaperForSave } : {}),
               syntax: editingTheme.syntax,
             },
             messages,
@@ -913,6 +996,7 @@ export function ThemeEditorPanel({
               },
               ...(mergeTarget.managed === true && !isAdvanced ? { managed: true } : {}),
               ...(cssForSave ? { css: cssForSave } : {}),
+              ...(wallpaperForSave ? { wallpaper: wallpaperForSave } : {}),
               syntax: { ...mergeTarget.syntax, ...seedSyntax },
             },
             messages,
@@ -929,6 +1013,7 @@ export function ThemeEditorPanel({
               colors: colorsForSave[activeAppearance],
               ...(isAdvanced ? {} : { managed: true }),
               ...(cssForSave ? { css: cssForSave } : {}),
+              ...(wallpaperForSave ? { wallpaper: wallpaperForSave } : {}),
               syntax: seedSyntax,
             },
             messages,
@@ -956,13 +1041,7 @@ export function ThemeEditorPanel({
       }
       onOpenChange(false);
     } catch (cause) {
-      setError(
-        cause instanceof Error
-          ? (errorDisplayMessage(cause, messages) ?? cause.message)
-          : isEditing
-            ? gt`Could not save the theme.`
-            : gt`Could not create the theme.`,
-      );
+      showSaveError(cause);
     }
   };
 
@@ -1330,6 +1409,13 @@ export function ThemeEditorPanel({
               </p>
             ) : null}
             {renderAppearanceButtons()}
+            <ThemeBackgroundField
+              appearance={activeAppearance}
+              colors={colorsByAppearance[activeAppearance]}
+              cssPlacesImage={cssForSave.includes("--theme-background-image")}
+              onChange={changeWallpaper}
+              wallpaper={wallpaper}
+            />
             <div className="space-y-3">
               {renderColorsHeader()}
               {renderColorFields()}
@@ -1361,7 +1447,7 @@ export function ThemeEditorPanel({
             <Button size="sm" variant="ghost" onClick={() => onOpenChange(false)}>
               <T>Cancel</T>
             </Button>
-            <Button disabled={!name.trim()} size="sm" onClick={handleSubmit}>
+            <Button disabled={!name.trim() || isSaving} size="sm" onClick={handleSubmit}>
               {isEditing ? (
                 mergeTarget ? (
                   gt`Merge into “${{ label: mergeTarget.label }}”`

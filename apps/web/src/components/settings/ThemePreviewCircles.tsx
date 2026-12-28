@@ -32,6 +32,7 @@ export type ThemeCardDefinition = {
   id: string;
   label: string;
   previews: ReadonlyArray<ThemeCardPreview>;
+  wallpaper?: ThemeDefinition["wallpaper"];
 };
 export type ThemeMode = ThemeAppearance | "system";
 export type ThemeCardPreviewColors = ThemeCardPreview["colors"];
@@ -78,6 +79,7 @@ export function getThemeCardDefinition(theme: ThemeDefinition): ThemeCardDefinit
   return {
     id: theme.id,
     label: theme.label,
+    wallpaper: theme.wallpaper,
     previews: getThemeModes(theme).map((mode) => {
       const colors = getThemeColorsForMode(theme, mode) ?? theme.colors;
       return {
@@ -162,7 +164,7 @@ export function ThemePreviewCircles({
 }) {
   const gt = useGT();
   return (
-    <div className="flex min-h-16 items-center justify-center gap-2.5 px-3 pt-3">
+    <div className="relative flex min-h-16 items-center justify-center gap-2.5 px-3 pt-3">
       {previews.map((preview) => {
         const mode = preview.mode;
         const isPicked = activeModes.includes(mode);

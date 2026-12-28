@@ -5359,6 +5359,7 @@
   "2824b01c94cdc642": "Temavarianter måste vara ett objekt.",
   "cae547f9f04e2b93": "Temavarianter får bara heta ”light” eller ”dark”.",
   "52655ea85f8fb5ab": ["Temavarianter får inte upprepa basutseendet ”", ["appearance"], "”."],
+  "fade5beb20b5841a": "Temats inställningar för bakgrundsbild är ogiltiga.",
   "c6fd2848c9e031cd": ["Licensposten ", ["number"], " är inget objekt."],
   "2b05c9878fcc5d2a": ["Licensposten ", ["number"], " har en ogiltig form."],
   "16cb762620e33d30": "Manifestet för öppen källkodslicenser har ett format som inte stöds.",

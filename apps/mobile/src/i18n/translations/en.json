@@ -5107,6 +5107,7 @@
   "2824b01c94cdc642": "Theme variants must be an object.",
   "cae547f9f04e2b93": "Theme variants may only be named \"light\" or \"dark\".",
   "52655ea85f8fb5ab": ["Theme variants must not repeat the base appearance \"", ["appearance"], "\"."],
+  "fade5beb20b5841a": "The theme's background image settings are invalid.",
   "c6fd2848c9e031cd": ["License entry ", ["number"], " is not an object."],
   "2b05c9878fcc5d2a": ["License entry ", ["number"], " has an invalid shape."],
   "16cb762620e33d30": "The open-source license manifest has an unsupported format.",

@@ -123,6 +123,7 @@ function DraftStartError({ onRetry }: { readonly onRetry: () => void }) {
   return (
     <SidebarInset
       {...contentArea}
+      data-theme-wallpaper-area=""
       role="main"
       className="h-dvh min-h-0 overflow-hidden overscroll-y-none"
     >

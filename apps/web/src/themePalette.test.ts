@@ -1,3 +1,9 @@
+import { LANDSCAPE_THEMES } from "@t3tools/shared/landscapeThemes";
+import {
+  T3_CODE_DARK_THEME_COLORS,
+  T3_CODE_LIGHT_THEME_COLORS,
+} from "@t3tools/shared/themePalettes";
+import { solveThemeWallpaper } from "@t3tools/shared/themeWallpaper";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import {
@@ -23,6 +29,8 @@ import {
   themeIdFromName,
   withInstalledThemeId,
 } from "./themePalette";
+import { isStillThemeImage, sniffThemeImage } from "./themeImageFile";
+import { splitWallpaperData } from "./themeWallpaperFile";
 
 function asHex(value: string): string {
   const hex = themeColorToHex(value);
@@ -51,6 +59,111 @@ function contrastRatio(first: string, second: string): number {
   const darker = Math.min(luminance(first), luminance(second));
   return (lighter + 0.05) / (darker + 0.05);
 }
+
+describe("theme wallpapers", () => {
+  const blackToWhite = { darkest: "#000000", lightest: "#ffffff" };
+  const full = { intensity: 100, positionX: 50, positionY: 100 };
+  it.each([
+    ...LANDSCAPE_THEMES.map((theme) => ({
+      name: theme.id,
+      colors: theme.colors,
+      appearance: theme.appearance,
+      wallpaper: { ...theme.wallpaper!, intensity: 100 },
+    })),
+    {
+      name: "any image on the stock dark palette",
+      colors: T3_CODE_DARK_THEME_COLORS,
+      appearance: "dark" as const,
+      wallpaper: { ...full, ...blackToWhite, image: "embedded" },
+    },
+    {
+      name: "any image on the stock light palette",
+      colors: T3_CODE_LIGHT_THEME_COLORS,
+      appearance: "light" as const,
+      wallpaper: { ...full, ...blackToWhite, image: "embedded" },
+    },
+    {
+      name: "a palette whose own text is under AA",
+      colors: {
+        ...T3_CODE_DARK_THEME_COLORS,
+        canvas: "#202020",
+        text: "#606060",
+        textMuted: "#404040",
+        messageAction: "#303030",
+      },
+      appearance: "dark" as const,
+      wallpaper: { ...full, ...blackToWhite, image: "embedded" },
+    },
+  ])("keeps text at AA over the worst pixel: $name", ({ colors, appearance, wallpaper }) => {
+    const paint = solveThemeWallpaper(colors, appearance, wallpaper);
+    expect(paint.textOpacity).toBeGreaterThan(0.1);
+    for (const surface of paint.surfaces) {
+      for (const role of [
+        "text",
+        "textMuted",
+        "mutedForeground",
+        "placeholder",
+        "secondaryLabel",
+        "iconMuted",
+        "errorForeground",
+        "warningForeground",
+        "updateForeground",
+      ] as const) {
+        expect(contrastRatio(paint.colors[role], surface), role).toBeGreaterThanOrEqual(4.5);
+      }
+      for (const [accent, color] of Object.entries(paint.accents)) {
+        expect(contrastRatio(color, surface), accent).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+
+  it("exports an image inside the file and never a bare local id", () => {
+    const image = "0b7e3c52-6f0a-4c58-9a3e-1f7d2b9c4e10";
+    const theme = parseThemeFile({
+      version: THEME_FILE_VERSION,
+      name: "Lake",
+      appearance: "dark",
+      colors: { canvas: "#101010" },
+      wallpaper: { ...full, ...blackToWhite, image },
+    });
+    expect(JSON.parse(serializeThemeFile(theme))).not.toHaveProperty("wallpaper");
+    const { json, data } = splitWallpaperData(
+      serializeThemeFile(theme, "data:image/webp;base64,AAAA"),
+    );
+    expect(data).toBe("data:image/webp;base64,AAAA");
+    expect(json).not.toContain("base64");
+    expect(json).not.toContain(image);
+    expect(parseThemeFile(JSON.parse(json)).wallpaper).toEqual({
+      ...full,
+      ...blackToWhite,
+      image: "embedded",
+    });
+  });
+
+  it("recognizes an image by its bytes, and refuses SVG and animation", () => {
+    const bytes = (values: ReadonlyArray<number>) => {
+      const buffer = new Uint8Array(40);
+      buffer.set(values);
+      return buffer.buffer;
+    };
+    const png = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13];
+    expect(
+      sniffThemeImage(bytes([...png, 0x49, 0x48, 0x44, 0x52, 0, 0, 4, 0, 0, 0, 3, 0])),
+    ).toEqual({ type: "image/png", size: { width: 1024, height: 768 } });
+    expect(sniffThemeImage(bytes([0xff, 0xd8, 0xff, 0xc0, 0, 17, 8, 3, 0, 4, 0]))).toEqual({
+      type: "image/jpeg",
+      size: { width: 1024, height: 768 },
+    });
+    const webp = (flags: number) =>
+      bytes([...new TextEncoder().encode("RIFF\0\0\0\0WEBPVP8X"), 10, 0, 0, 0, flags]);
+    expect(isStillThemeImage(webp(0x10))).toBe(true);
+    expect(isStillThemeImage(webp(0x12))).toBe(false);
+    // An animated PNG looks like any other from its header, so no PNG keeps its bytes.
+    expect(isStillThemeImage(bytes(png))).toBe(false);
+    const svg = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"></svg>');
+    expect(sniffThemeImage(svg.buffer)).toBeNull();
+  });
+});
 
 describe("theme files", () => {
   it("gives canonically equivalent names the same id", () => {

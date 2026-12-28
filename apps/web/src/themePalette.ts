@@ -57,7 +57,16 @@ import {
   type ThemeDefinition,
   type ThemeSyntax,
   type ThemeVariants,
+  type ThemeWallpaper,
 } from "@t3tools/shared/themePalettes";
+import { LANDSCAPE_THEMES } from "@t3tools/shared/landscapeThemes";
+import {
+  EMBEDDED_WALLPAPER_IMAGE,
+  parseThemeWallpaper,
+  solveThemeWallpaper,
+  storedWallpaperId,
+  type ThemeWallpaperAccent,
+} from "@t3tools/shared/themeWallpaper";
 import {
   CONTEXT_CHIP_ACCENTS,
   contextChipColorVariable,
@@ -72,10 +81,18 @@ import {
 import { appAtomRegistry, subscribeAtomChanges } from "./rpc/atomRegistry";
 import { applyThemeBackground } from "./themeBackground";
 import { applyThemeCss } from "./themeCss";
+import { releaseThemeImages } from "./themeImageStore";
 import { themeServerEnvironmentThemesAtom } from "./state/server";
 
 export { EMBER_THEME, GROVE_THEME, IRIS_THEME, OCEAN_THEME, T3_CHAT_THEME, THEME_COLOR_ROLES };
-export type { ThemeAppearance, ThemeColorRole, ThemeColors, ThemeDefinition, ThemeVariants };
+export type {
+  ThemeAppearance,
+  ThemeColorRole,
+  ThemeColors,
+  ThemeDefinition,
+  ThemeVariants,
+  ThemeWallpaper,
+};
 export {
   createVividThemeColors,
   getStandardThemeColors,
@@ -133,9 +150,14 @@ let themePreviewAppearance: ThemeAppearance | null = null;
 
 const themeSyntaxListeners = new Set<() => void>();
 let appliedThemeSyntax: ThemeDefinition["syntax"];
+let themeWallpaperApplied = false;
 
 export function getAppliedThemeSyntax(appearance: ThemeAppearance): ThemeSyntax | undefined {
   return appliedThemeSyntax?.[appearance];
+}
+
+export function isThemeWallpaperApplied(): boolean {
+  return themeWallpaperApplied;
 }
 
 export function subscribeToThemeSyntax(listener: () => void): () => void {
@@ -147,9 +169,10 @@ export function notifyThemeSyntaxListeners(): void {
   for (const listener of themeSyntaxListeners) listener();
 }
 
-function setAppliedThemeSyntax(syntax: ThemeDefinition["syntax"]): void {
-  if (appliedThemeSyntax === syntax) return;
+function setAppliedThemeSyntax(syntax: ThemeDefinition["syntax"], hasWallpaper: boolean): void {
+  if (appliedThemeSyntax === syntax && themeWallpaperApplied === hasWallpaper) return;
   appliedThemeSyntax = syntax;
+  themeWallpaperApplied = hasWallpaper;
   notifyThemeSyntaxListeners();
 }
 
@@ -219,6 +242,7 @@ function parseStoredTheme(value: unknown): ThemeDefinition | null {
   if (value.variants !== undefined && variants === null) return null;
   const collection = parseThemeCollection(value.collection);
   const syntax = parseThemeSyntax(value.syntax);
+  const wallpaper = parseThemeWallpaper(value.wallpaper);
 
   return {
     id: value.id,
@@ -230,6 +254,7 @@ function parseStoredTheme(value: unknown): ThemeDefinition | null {
     ...(collection ? { collection } : {}),
     ...(value.managed === true ? { managed: true } : {}),
     ...(isThemeCss(value.css) && value.css.length > 0 ? { css: value.css } : {}),
+    ...(wallpaper ? { wallpaper } : {}),
   };
 }
 
@@ -496,7 +521,10 @@ const CONTEXT_CHIP_CONTRAST = 5;
 const CONTEXT_CHIP_MESSAGE_VARIABLE = "--context-chip-message";
 const CONTEXT_CHIP_INVALID_VARIABLE = "--context-chip-invalid";
 
-function contextChipVariables(colors: ThemeColors): Readonly<Record<string, string>> {
+function contextChipVariables(
+  colors: ThemeColors,
+  wallpaperSurfaces: ReadonlyArray<string>,
+): Readonly<Record<string, string>> {
   // CSS paints surfaces from their unrounded OKLCH, so measure them unrounded.
   const parsedCanvas = parseThemeColor(colors.canvas);
   const canvas = parsedCanvas ? themeOklchToRgb(parsedCanvas.color, false) : THEME_WHITE_FOREGROUND;
@@ -508,7 +536,12 @@ function contextChipVariables(colors: ThemeColors): Readonly<Record<string, stri
   };
   const isDark = (color: ThemeRgbColor) => themeRelativeLuminance(color) < 0.179;
   const messageMatchesCanvas = isDark(onCanvas(colors.messageSurface)) === isDark(canvas);
-  const surfaces = [canvas, onCanvas(colors.surface), onCanvas(colors.surfaceRaised)];
+  const surfaces = [
+    canvas,
+    onCanvas(colors.surface),
+    onCanvas(colors.surfaceRaised),
+    ...wallpaperSurfaces.map(onCanvas),
+  ];
   if (messageMatchesCanvas) surfaces.push(onCanvas(colors.messageSurface));
   const contrastOnSurfaces = (color: ThemeRgbColor) =>
     Math.min(...surfaces.map((surface) => themeContrastRatio(color, surface)));
@@ -534,8 +567,12 @@ function contextChipVariables(colors: ThemeColors): Readonly<Record<string, stri
   return variables;
 }
 
-function applyContextChipVariables(root: HTMLElement, colors: ThemeColors): void {
-  const variables = contextChipVariables(colors);
+function applyContextChipVariables(
+  root: HTMLElement,
+  colors: ThemeColors,
+  wallpaperSurfaces: ReadonlyArray<string> = [],
+): void {
+  const variables = contextChipVariables(colors, wallpaperSurfaces);
   root.style.removeProperty(CONTEXT_CHIP_MESSAGE_VARIABLE);
   root.style.removeProperty(CONTEXT_CHIP_INVALID_VARIABLE);
   for (const [variable, value] of Object.entries(variables)) {
@@ -543,7 +580,62 @@ function applyContextChipVariables(root: HTMLElement, colors: ThemeColors): void
   }
 }
 
-const BUILT_IN_THEME_DEFINITIONS: ReadonlyArray<ThemeDefinition> = BUILT_IN_THEMES;
+const WALLPAPER_VARIABLES = {
+  textScrim: "--theme-wallpaper-text-scrim",
+  edgeScrim: "--theme-wallpaper-edge-scrim",
+  position: "--theme-wallpaper-position",
+  primary: "--theme-wallpaper-primary",
+  info: "--theme-wallpaper-info",
+  success: "--theme-wallpaper-success",
+  orange: "--theme-wallpaper-orange",
+  purple: "--theme-wallpaper-purple",
+  guest: "--theme-wallpaper-guest",
+} as const satisfies Record<ThemeWallpaperAccent | "textScrim" | "edgeScrim" | "position", string>;
+
+/** Paints the palette, strengthened and measured against the wallpaper when the theme has one. */
+function applyThemeColors(
+  root: HTMLElement,
+  colors: ThemeColors,
+  appearance: ThemeAppearance,
+  theme: Pick<ThemeDefinition, "css" | "wallpaper">,
+): void {
+  // CSS that places the image itself keeps full control of it.
+  const wallpaper = theme.css?.includes("--theme-background-image") ? undefined : theme.wallpaper;
+  const paint = wallpaper ? solveThemeWallpaper(colors, appearance, wallpaper) : null;
+  for (const [role, value] of Object.entries(paint?.colors ?? colors) as Array<
+    [ThemeColorRole, string]
+  >) {
+    if (isThemeColor(value)) root.style.setProperty(APP_THEME_VARIABLES[role], value);
+  }
+  applyContextChipVariables(root, colors, paint?.surfaces);
+  if (!wallpaper || !paint) {
+    clearWallpaper(root);
+    return;
+  }
+  const scrim = (opacity: number) => `${formatThemeColorNumber((1 - opacity) * 100, 2)}%`;
+  root.dataset.themeWallpaper = "";
+  root.style.setProperty(WALLPAPER_VARIABLES.textScrim, scrim(paint.textOpacity));
+  root.style.setProperty(WALLPAPER_VARIABLES.edgeScrim, scrim(paint.edgeOpacity));
+  root.style.setProperty(
+    WALLPAPER_VARIABLES.position,
+    `${wallpaper.positionX}% ${wallpaper.positionY}%`,
+  );
+  for (const [accent, value] of Object.entries(paint.accents) as Array<
+    [ThemeWallpaperAccent, string]
+  >) {
+    root.style.setProperty(WALLPAPER_VARIABLES[accent], value);
+  }
+}
+
+function clearWallpaper(root: HTMLElement): void {
+  delete root.dataset.themeWallpaper;
+  for (const variable of Object.values(WALLPAPER_VARIABLES)) root.style.removeProperty(variable);
+}
+
+const BUILT_IN_THEME_DEFINITIONS: ReadonlyArray<ThemeDefinition> = [
+  ...BUILT_IN_THEMES,
+  ...LANDSCAPE_THEMES,
+];
 
 export function getThemeDefinition(theme: ThemePreference): ThemeDefinition | null {
   const themeId = themeIdFromPreference(theme);
@@ -599,11 +691,22 @@ export class ThemeLibraryStorageError extends Schema.TaggedError<ThemeLibrarySto
   }
 }
 
+function wallpaperImageIds(storedThemes: ReadonlyArray<unknown>): ReadonlySet<string> {
+  return new Set(
+    storedThemes.flatMap((theme) => {
+      const image =
+        isRecord(theme) && isRecord(theme.wallpaper) ? theme.wallpaper.image : undefined;
+      return typeof image === "string" && storedWallpaperId(image) !== null ? [image] : [];
+    }),
+  );
+}
+
 function saveCustomThemes(
   storedThemes: ReadonlyArray<unknown>,
   themes: ReadonlyArray<ThemeDefinition>,
 ): void {
   if (typeof window === "undefined") return;
+  const previous = getCustomThemeLibrarySnapshot();
   try {
     window.localStorage.setItem(CUSTOM_THEMES_STORAGE_KEY, JSON.stringify(storedThemes));
     customThemeLibrarySnapshot = { status: "ready", storedThemes, themes };
@@ -614,6 +717,16 @@ function saveCustomThemes(
       reason: "storage-unavailable",
       cause,
     });
+  }
+  if (previous.status === "ready") {
+    const kept = wallpaperImageIds(storedThemes);
+    releaseThemeImages(
+      [...wallpaperImageIds(previous.storedThemes)].filter((id) => !kept.has(id)),
+      () => {
+        const library = readCustomThemeLibrarySnapshot();
+        return library.status === "ready" ? wallpaperImageIds(library.storedThemes) : null;
+      },
+    );
   }
   notifyCustomThemeListeners();
 }
@@ -797,7 +910,19 @@ function canonicalizeThemeDefinition(theme: ThemeDefinition): ThemeDefinition {
   return canonicalizeSharedThemeDefinition(theme);
 }
 
-export function serializeThemeFile(theme: ThemeDefinition): string {
+function serializedWallpaper(
+  wallpaper: ThemeDefinition["wallpaper"],
+  data: string | undefined,
+): Pick<ThemeFile, "wallpaper" | "wallpaperData"> {
+  if (!wallpaper) return {};
+  if (storedWallpaperId(wallpaper.image) === null) return { wallpaper };
+  return data
+    ? { wallpaper: { ...wallpaper, image: EMBEDDED_WALLPAPER_IMAGE }, wallpaperData: data }
+    : {};
+}
+
+/** `wallpaperData` is the image named by `theme.wallpaper`, for one stored only on this device. */
+export function serializeThemeFile(theme: ThemeDefinition, wallpaperData?: string): string {
   const canonicalTheme = canonicalizeThemeDefinition(theme);
   const file: ThemeFile = {
     version: THEME_FILE_VERSION,
@@ -810,6 +935,7 @@ export function serializeThemeFile(theme: ThemeDefinition): string {
     ...(canonicalTheme.managed ? { managed: true } : {}),
     ...(canonicalTheme.css ? { css: canonicalTheme.css } : {}),
     ...(canonicalTheme.syntax ? { syntax: canonicalTheme.syntax } : {}),
+    ...serializedWallpaper(canonicalTheme.wallpaper, wallpaperData),
   };
   return `${JSON.stringify(file, null, 2)}\n`;
 }
@@ -826,6 +952,7 @@ export function applyThemeColorPreview(
   appearance: ThemeAppearance,
   syntax: ThemeDefinition["syntax"],
   css?: string,
+  wallpaper?: ThemeDefinition["wallpaper"],
 ): void {
   if (typeof document === "undefined") return;
   const root = document.documentElement;
@@ -833,14 +960,14 @@ export function applyThemeColorPreview(
 
   root.dataset.themeId = THEME_PREVIEW_ID;
   root.classList.toggle("dark", appearance === "dark");
-  for (const [role, value] of Object.entries(colors) as Array<[ThemeColorRole, string]>) {
-    if (isThemeColor(value)) root.style.setProperty(APP_THEME_VARIABLES[role], value);
-  }
-  applyContextChipVariables(root, colors);
+  applyThemeColors(root, colors, appearance, {
+    ...(css ? { css } : {}),
+    ...(wallpaper ? { wallpaper } : {}),
+  });
   applyThemeCss(css);
-  // A draft has no published wallpaper, so the stored theme's must not show under it.
-  applyThemeBackground(undefined);
-  setAppliedThemeSyntax(syntax);
+  // Without its own image a draft shows none, not the one published beside the stored theme.
+  applyThemeBackground(undefined, wallpaper?.image);
+  setAppliedThemeSyntax(syntax, wallpaper !== undefined);
   setThemePreviewAppearance(appearance);
 }
 
@@ -852,22 +979,20 @@ export function applyThemePalette(theme: ThemePreference, appearance?: ThemeAppe
 
   setThemePreviewAppearance(null);
   const palette = getThemeDefinition(theme);
-  setAppliedThemeSyntax(palette?.syntax);
+  setAppliedThemeSyntax(palette?.syntax, palette?.wallpaper !== undefined);
   applyThemeCss(palette?.css);
-  applyThemeBackground(palette?.id);
+  applyThemeBackground(palette?.id, palette?.wallpaper?.image);
 
   if (palette) {
     root.dataset.themeId = palette.id;
     const mode = appearance ?? legacyThemeMode(theme) ?? palette.appearance;
     const colors = getThemeColorsForMode(palette, mode) ?? palette.colors;
-    for (const [role, value] of Object.entries(colors) as Array<[ThemeColorRole, string]>) {
-      root.style.setProperty(APP_THEME_VARIABLES[role], value);
-    }
-    applyContextChipVariables(root, colors);
+    applyThemeColors(root, colors, mode, palette);
     return;
   }
 
   delete root.dataset.themeId;
+  clearWallpaper(root);
   for (const variable of Object.values(APP_THEME_VARIABLES)) {
     root.style.removeProperty(variable);
   }

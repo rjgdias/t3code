@@ -116,7 +116,12 @@ export function V2LifecycleRow(props: {
         label={
           <span className="wrap-anywhere">
             {gt`Run interrupted`}
-            {reason ? <span className="whitespace-pre-wrap opacity-70"> {reason}</span> : null}
+            {reason ? (
+              <span className="whitespace-pre-wrap opacity-70 wallpaper:opacity-100">
+                {" "}
+                {reason}
+              </span>
+            ) : null}
             {props.stoppedBy ? (
               <>
                 {" "}

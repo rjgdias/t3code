@@ -1,3 +1,4 @@
+import { LANDSCAPE_THEMES } from "@t3tools/shared/landscapeThemes";
 import { BUILT_IN_THEMES } from "@t3tools/shared/themePalettes";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { MonitorIcon, MoonIcon, PaletteIcon, SunIcon } from "lucide-react";
@@ -19,6 +20,8 @@ import {
   getThemeCardDefinition,
   ThemePreviewCircle,
 } from "./settings/ThemePreviewCircles";
+import { notifyThemeWaitsForMode } from "./settings/themeModeToast";
+import { ThemeWallpaperThumbnail } from "./settings/ThemeWallpaperImage";
 import { stackedThreadToast, toastManager } from "./ui/toast";
 
 export const APPEARANCE_OPTIONS = [
@@ -44,8 +47,8 @@ function useThemeCards() {
   const environmentThemes = useEnvironmentThemeDefinitions();
   const seen = new Set<string>();
   return [
-    ...STANDARD_THEME_CARDS.map((card) => ({ ...card, id: null })),
-    ...[...BUILT_IN_THEMES, ...customThemes, ...environmentThemes]
+    ...STANDARD_THEME_CARDS.map((card) => ({ ...card, id: null, wallpaper: undefined })),
+    ...[...BUILT_IN_THEMES, ...LANDSCAPE_THEMES, ...customThemes, ...environmentThemes]
       .filter((definition) => {
         if (seen.has(definition.id)) return false;
         seen.add(definition.id);
@@ -81,7 +84,7 @@ export function useCommandPaletteThemeItems() {
       {
         value: "themes",
         label: gt`Change theme`,
-        items: themeCards.map(({ id, label, previews }) => ({
+        items: themeCards.map(({ id, label, previews, wallpaper }) => ({
           kind: "action",
           value: id === null ? "theme:standard" : `theme:palette:${id}`,
           title: label,
@@ -100,6 +103,9 @@ export function useCommandPaletteThemeItems() {
                   <T context="the theme or mode in use now">Current</T>
                 </span>
               ) : null}
+              {wallpaper ? (
+                <ThemeWallpaperThumbnail className="h-6 w-9 rounded-sm" wallpaper={wallpaper} />
+              ) : null}
               <span className="flex items-center gap-1" aria-hidden>
                 {previews.map((preview) => (
                   <ThemePreviewCircle
@@ -113,11 +119,17 @@ export function useCommandPaletteThemeItems() {
             </span>
           ),
           run: async () => {
+            const onlyMode = previews.length === 1 ? previews[0]!.mode : null;
             const saved =
-              previews.length === 1 && id !== null
-                ? setThemeHalf(previews[0]!.mode, id)
+              onlyMode !== null && id !== null
+                ? setThemeHalf(onlyMode, id)
                 : setTheme(id ?? appearanceMode);
             if (!saved) notifyThemeSaveFailure(messages);
+            else if (onlyMode !== null && onlyMode !== resolvedTheme) {
+              notifyThemeWaitsForMode(messages, label, onlyMode, () => {
+                if (!setAppearanceMode(onlyMode)) notifyThemeSaveFailure(messages);
+              });
+            }
           },
         })),
       },

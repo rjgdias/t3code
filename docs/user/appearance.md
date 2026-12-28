@@ -10,6 +10,8 @@ Customize T3 Code's theme, light/dark appearance, math rendering, motion, and cu
 - **Mobile**: Open **Settings → Appearance**. Mobile uses its own themes and text/code/terminal preferences and does not follow environment themes.
   - On Android 12+, **Material You** pulls colors from your wallpaper (configurable separately for light and dark), and **Material You Layout** controls Material You shapes and spacing independently of the theme.
 
+On web and desktop, **Ipanema**, **Vestígios**, **Fiorde**, **Crepúsculo**, and **Alvorada** put a landscape behind the conversation. Each covers one appearance, so picking one pairs it with light or dark mode and leaves the other mode as it was.
+
 To replace the desktop interface with your own build or try live edits, see [Custom frontends on desktop](./custom-frontends.md).
 
 ## Composer context
@@ -31,6 +33,14 @@ Sidebars, the right panel, and the terminal drawer open immediately by default. 
 ## Custom themes
 
 On web and desktop, choose **Create theme** in **Settings → Appearance** to edit a palette, import a T3 Code or VS Code theme, or export your theme as JSON. An imported VS Code theme also colors code with its syntax colors.
+
+### Your own background image
+
+In the theme editor, choose or drop a JPEG, PNG, or WebP (up to 16 MB) under **Background image**, then set its intensity and position. To put an image behind a built-in theme, **Duplicate** the theme first.
+
+- T3 Code limits how strongly the image shows and strengthens faint text over it, so text stays readable. Lowering **Contrast** in **Settings → Appearance** softens text again. At high contrast settings in your system, the image is hidden.
+- The image is stored on this device. It goes with the theme when you duplicate or export it, and is deleted when no theme uses it.
+- An exported image is not used when you [publish](#publish-a-theme) the file to a server. Put the image [next to the theme file](#background-image) instead.
 
 ### Custom CSS
 

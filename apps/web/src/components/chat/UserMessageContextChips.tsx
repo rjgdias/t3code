@@ -112,11 +112,14 @@ function FileQuoteCard(props: {
         >
           <span
             aria-hidden
-            className={cn(fileToolResultLineNumberClassName, "whitespace-pre opacity-80")}
+            className={cn(
+              fileToolResultLineNumberClassName,
+              "whitespace-pre opacity-80 wallpaper:opacity-100",
+            )}
           >
             {lines.map((line) => line.number).join("\n")}
           </span>
-          <span className="min-w-0 opacity-90 saturate-65 *:block *:min-h-lh *:truncate *:whitespace-pre">
+          <span className="min-w-0 opacity-90 saturate-65 wallpaper:opacity-100 *:block *:min-h-lh *:truncate *:whitespace-pre">
             {code && language !== "text" ? (
               <RenderErrorBoundary fallback={plain} resetKeys={[code, language, theme]}>
                 <Suspense fallback={plain}>

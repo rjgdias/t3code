@@ -24,6 +24,8 @@ import {
   truncateThemeName,
 } from "@t3tools/shared/vscodeThemeImport";
 import { isReservedThemeId } from "@t3tools/shared/themeFile";
+import { dropHeldThemeImages, storeHeldThemeImages } from "../../themeImageStore";
+import { importThemeWallpaper, splitWallpaperData } from "../../themeWallpaperFile";
 import { Alert } from "../ui/alert";
 import { Button } from "../ui/button";
 import { Dialog, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from "../ui/dialog";
@@ -36,16 +38,27 @@ import { type M, useMessages, msg, T, useGT } from "gt-react";
  * locks the UI for as long as that takes.
  */
 const MAX_THEME_FILE_BYTES = 256 * 1024;
+/** With the background image a file can carry, which is taken out before the rest is shown. */
+const MAX_THEME_FILE_WITH_IMAGE_BYTES = 9 * 1024 * 1024;
 
 /** Highlighting rebuilds markup per keystroke; fall back to plain text for oversized pastes. */
 const MAX_HIGHLIGHTED_JSON_LENGTH = 20_000;
 
-function describeOversizedThemeFile(bytes: number, m: M): string | null {
-  if (bytes <= MAX_THEME_FILE_BYTES) return null;
+function describeOversizedThemeFile(
+  bytes: number,
+  m: M,
+  limit: number = MAX_THEME_FILE_BYTES,
+): string | null {
+  if (bytes <= limit) return null;
   return m(
-    msg`That file is ${{ size: formatBytes(bytes) }}. Theme files are only a few KB, so this one was not read (limit ${{ limit: formatBytes(MAX_THEME_FILE_BYTES) }}).`,
+    msg`That file is ${{ size: formatBytes(bytes) }}. Theme files are only a few KB, so this one was not read (limit ${{ limit: formatBytes(limit) }}).`,
   );
 }
+
+const jsonBytes = (json: string) => new TextEncoder().encode(json).byteLength;
+
+/** Every image a dialog session held, so closing it frees the ones no theme took. */
+const heldImage = (theme: ThemeDefinition) => (theme.wallpaper ? [theme.wallpaper.image] : []);
 
 function isThemeIdTaken(themeId: string): boolean {
   return getCustomThemes().some((existing) => existing.id === themeId);
@@ -247,16 +260,26 @@ function ThemeImportBody({
   const [error, setError] = useState<string | null>(null);
   const [isReading, setIsReading] = useState(false);
   const [isDropTarget, setIsDropTarget] = useState(false);
+  const [isInstalling, setIsInstalling] = useState(false);
   const [conflicts, setConflicts] = useState<ReadonlyArray<ThemeDefinition> | null>(null);
   const [conflictFileName, setConflictFileName] = useState<string | null>(null);
   // A new file selection supersedes a pending import even if the selection is rejected.
   const importRequestRef = useRef(0);
+  const [wallpaperData, setWallpaperData] = useState<string | null>(null);
+
+  const importTheme = async (source: string, data: string | null): Promise<ThemeDefinition> => {
+    const theme = await importThemeWallpaper(parseThemeImport(source, m), data);
+    const images = heldImage(theme);
+    if (signal.aborted) dropHeldThemeImages(images);
+    else signal.addEventListener("abort", () => dropHeldThemeImages(images), { once: true });
+    return theme;
+  };
   const isCurrentRequest = (requestId: number) =>
     requestId === importRequestRef.current && !signal.aborted;
 
   const readThemeFile = async (file: ImportableThemeFile) => {
     const requestId = ++importRequestRef.current;
-    const oversized = describeOversizedThemeFile(file.size, m);
+    const oversized = describeOversizedThemeFile(file.size, m, MAX_THEME_FILE_WITH_IMAGE_BYTES);
     if (oversized) {
       setIsReading(false);
       setError(oversized);
@@ -271,7 +294,14 @@ function ThemeImportBody({
       setError(gt`Could not read that file. Paste the JSON below instead.`);
       return;
     }
-    setJson(fileText.value);
+    const { json: fileJson, data } = splitWallpaperData(fileText.value);
+    const oversizedJson = describeOversizedThemeFile(jsonBytes(fileJson), m);
+    if (oversizedJson) {
+      setError(oversizedJson);
+      return;
+    }
+    setJson(fileJson);
+    setWallpaperData(data);
     setFileName(file.name);
     setError(null);
   };
@@ -291,16 +321,18 @@ function ThemeImportBody({
     const failures: string[] = [];
     const parsed: Array<{ theme: ThemeDefinition; sourceName: string }> = [];
     for (const file of files) {
-      const oversized = describeOversizedThemeFile(file.size, m);
+      const oversized = describeOversizedThemeFile(file.size, m, MAX_THEME_FILE_WITH_IMAGE_BYTES);
       if (oversized) {
         failures.push(`${file.name}: ${oversized}`);
         continue;
       }
       try {
-        parsed.push({
-          sourceName: file.name,
-          theme: parseThemeImport(await file.text(), m),
-        });
+        const { json: fileJson, data } = splitWallpaperData(await file.text());
+        const oversizedJson = describeOversizedThemeFile(jsonBytes(fileJson), m);
+        if (oversizedJson) failures.push(`${file.name}: ${oversizedJson}`);
+        else {
+          parsed.push({ sourceName: file.name, theme: await importTheme(fileJson, data) });
+        }
       } catch (cause) {
         failures.push(
           `${file.name}: ${cause instanceof Error ? (thrownErrorMessage(cause, m) ?? cause.message) : gt`not a theme file`}`,
@@ -318,6 +350,7 @@ function ThemeImportBody({
         continue;
       }
       try {
+        await storeHeldThemeImages(heldImage(theme));
         installed.push(installCustomTheme(theme));
       } catch (cause) {
         failures.push(
@@ -394,8 +427,9 @@ function ThemeImportBody({
     throw new Error(m(msg`Too many copies of "${{ label: theme.label }}".`));
   };
 
-  const resolveConflicts = (mode: "update" | "copy") => {
-    if (!conflicts) return;
+  const resolveConflicts = async (mode: "update" | "copy") => {
+    if (!conflicts || isInstalling) return;
+    setIsInstalling(true);
     const resolved: ThemeDefinition[] = [];
     const failures: string[] = [];
     const preferredName =
@@ -411,6 +445,7 @@ function ThemeImportBody({
         const themeToUpdate = existingTheme?.collection
           ? { ...theme, collection: existingTheme.collection }
           : theme;
+        await storeHeldThemeImages(heldImage(theme));
         resolved.push(
           mode === "update"
             ? updateCustomTheme(themeToUpdate)
@@ -422,6 +457,7 @@ function ThemeImportBody({
         );
       }
     }
+    setIsInstalling(false);
     if (resolved.length > 0) onImportedMany(resolved, { updated: mode === "update" });
     setConflicts(null);
     if (failures.length > 0) setError([error, ...failures].filter(Boolean).join("; "));
@@ -429,24 +465,36 @@ function ThemeImportBody({
   };
 
   const handleJsonChange = (nextJson: string) => {
-    setJson(nextJson);
+    const { json: shownJson, data } = splitWallpaperData(nextJson);
+    setJson(shownJson);
+    if (data !== null) setWallpaperData(data);
     setError(null);
   };
 
-  const handleSubmit = () => {
-    const oversized = describeOversizedThemeFile(new TextEncoder().encode(json).byteLength, m);
+  const handleSubmit = async () => {
+    if (isInstalling) return;
+    const oversized = describeOversizedThemeFile(jsonBytes(json), m);
     if (oversized) {
       setError(oversized);
       return;
     }
+    setIsInstalling(true);
+    await installFromEditor();
+    setIsInstalling(false);
+  };
+
+  const installFromEditor = async () => {
     try {
-      const theme = withInstalledThemeId(parseThemeImport(json, m), getCustomThemes());
+      const theme = withInstalledThemeId(await importTheme(json, wallpaperData), getCustomThemes());
+      if (signal.aborted) return;
       if (isThemeIdTaken(theme.id)) {
         setError(null);
         setConflictFileName(fileName);
         setConflicts([theme]);
         return;
       }
+      await storeHeldThemeImages(heldImage(theme));
+      if (signal.aborted) return;
       const installedTheme = installCustomTheme(theme);
       if (!onImported(installedTheme)) {
         try {
@@ -538,10 +586,19 @@ function ThemeImportBody({
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <Button size="sm" onClick={() => resolveConflicts("update")}>
+                <Button
+                  size="sm"
+                  disabled={isInstalling}
+                  onClick={() => void resolveConflicts("update")}
+                >
                   <T>Update existing</T>
                 </Button>
-                <Button size="sm" variant="outline" onClick={() => resolveConflicts("copy")}>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={isInstalling}
+                  onClick={() => void resolveConflicts("copy")}
+                >
                   <T>Keep both</T>
                 </Button>
                 <Button size="sm" variant="ghost" onClick={() => setConflicts(null)}>
@@ -579,7 +636,10 @@ function ThemeImportBody({
               <Button variant="ghost" onClick={() => onClose()}>
                 <T>Cancel</T>
               </Button>
-              <Button disabled={!json.trim() || isReading} onClick={handleSubmit}>
+              <Button
+                disabled={!json.trim() || isReading || isInstalling}
+                onClick={() => void handleSubmit()}
+              >
                 <PlusIcon />
                 <T>Add theme</T>
               </Button>

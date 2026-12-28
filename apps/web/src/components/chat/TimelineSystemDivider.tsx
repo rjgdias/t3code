@@ -41,7 +41,7 @@ export function TimelineSystemDivider(props: {
       {props.detail ? (
         <span
           className={cn(
-            "min-w-0 opacity-70",
+            "min-w-0 opacity-70 wallpaper:opacity-100",
             inlineDetail ? "inline-flex items-center" : "truncate",
           )}
         >

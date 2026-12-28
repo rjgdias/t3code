@@ -1,5 +1,14 @@
 export const BUILT_IN_THEME_IDS = ["t3-chat", "grove", "ocean", "ember", "iris"] as const;
 
+/** Themes with a background image, which only web and desktop paint; mobile keeps `BUILT_IN_THEME_IDS`. */
+export const LANDSCAPE_THEME_IDS = [
+  "landscape-rio",
+  "landscape-ruins",
+  "landscape-fjord",
+  "landscape-dusk",
+  "landscape-dawn",
+] as const;
+
 export const MOBILE_DEFAULT_THEME_ID = "t3-code";
 
 export const MOBILE_THEME_IDS = [MOBILE_DEFAULT_THEME_ID, ...BUILT_IN_THEME_IDS] as const;
@@ -10,6 +19,7 @@ export const RESERVED_THEME_IDS: ReadonlySet<string> = new Set([
   "light",
   "dark",
   ...BUILT_IN_THEME_IDS,
+  ...LANDSCAPE_THEME_IDS,
   "t3-chat-dark",
   "t3-grove",
   "t3-ocean",
@@ -24,6 +34,7 @@ export const UNPUBLISHABLE_THEME_IDS: ReadonlySet<string> = new Set([
 ]);
 
 export type BuiltInThemeId = (typeof BUILT_IN_THEME_IDS)[number];
+export type LandscapeThemeId = (typeof LANDSCAPE_THEME_IDS)[number];
 export type MobileThemeId = (typeof MOBILE_THEME_IDS)[number];
 export type ThemeAppearance = "light" | "dark";
 
@@ -101,6 +112,18 @@ export type ThemeSyntax = Readonly<
     Readonly<{ color?: string; font_style?: "italic" | "normal"; font_weight?: 400 | 700 }>
   >
 >;
+/** Background image behind the conversation, painted by web and desktop. */
+export type ThemeWallpaper = Readonly<{
+  /** `builtin:<theme id>`, the id of an image stored on this device, or `embedded` inside a file. */
+  image: string;
+  /** 0 hides the image; 100 is the strongest it may be with text still readable over it. */
+  intensity: number;
+  positionX: number;
+  positionY: number;
+  /** Per-channel extremes of the image, so legibility is solved without decoding it. */
+  darkest: string;
+  lightest: string;
+}>;
 export type ThemeDefinition = Readonly<{
   id: string;
   label: string;
@@ -113,6 +136,7 @@ export type ThemeDefinition = Readonly<{
   managed?: boolean;
   /** Custom styles for web and desktop. */
   css?: string;
+  wallpaper?: ThemeWallpaper;
 }>;
 
 export const T3_CODE_LIGHT_THEME_COLORS: ThemeColors = {

@@ -2333,7 +2333,7 @@ function ContextCompactionTimelineRow({
         label
       )}
       {row.failure ? (
-        <span className="opacity-80">
+        <span className="opacity-80 wallpaper:opacity-100">
           {" · "}
           <span className="select-text!">{row.failure}</span>
         </span>

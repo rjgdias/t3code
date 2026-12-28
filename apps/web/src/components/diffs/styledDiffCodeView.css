@@ -116,14 +116,22 @@
 }
 
 :is([data-separator="line-info"], [data-separator="line-info-basic"]) [data-separator-content] {
-  color: color-mix(in srgb, var(--code-foreground) 50%, var(--code-background)) !important;
+  color: color-mix(
+    in srgb,
+    var(--code-foreground) var(--diff-separator-text, 50%),
+    var(--code-background)
+  ) !important;
   font-family: var(--font-sans) !important;
   font-size: 11px !important;
   text-decoration: none !important;
 }
 
 :is([data-separator="line-info"], [data-separator="line-info-basic"]) [data-expand-button] {
-  color: color-mix(in srgb, var(--code-foreground) 50%, var(--code-background)) !important;
+  color: color-mix(
+    in srgb,
+    var(--code-foreground) var(--diff-separator-text, 50%),
+    var(--code-background)
+  ) !important;
 }
 
 :is([data-separator="line-info"], [data-separator="line-info-basic"])[data-expand-index]

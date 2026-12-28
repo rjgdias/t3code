@@ -16,7 +16,9 @@ import {
   type ThemeColors,
   type ThemeDefinition,
   type ThemeSyntax,
+  type ThemeWallpaper,
 } from "./themePalettes.ts";
+import { parseThemeWallpaper } from "./themeWallpaper.ts";
 
 export const THEME_FILE_VERSION = 1 as const;
 
@@ -35,6 +37,9 @@ export type ThemeFile = Readonly<{
   managed?: boolean;
   css?: string;
   syntax?: ThemeDefinition["syntax"];
+  wallpaper?: ThemeWallpaper;
+  /** The image itself, as a data URL, when `wallpaper.image` is `embedded`. */
+  wallpaperData?: string;
 }>;
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
@@ -259,6 +264,10 @@ export function parseThemeFile(value: unknown, resolve: M = mSource): ThemeDefin
     }
   }
   const syntax = parseThemeSyntax(value.syntax);
+  const wallpaper = parseThemeWallpaper(value.wallpaper);
+  if (value.wallpaper !== undefined && !wallpaper) {
+    throw localizedError(resolve, msg("The theme's background image settings are invalid."));
+  }
 
   return {
     id,
@@ -270,6 +279,7 @@ export function parseThemeFile(value: unknown, resolve: M = mSource): ThemeDefin
     ...(collection ? { collection } : {}),
     ...(value.managed === true ? { managed: true } : {}),
     ...(value.css ? { css: value.css } : {}),
+    ...(wallpaper ? { wallpaper } : {}),
   };
 }
 
@@ -289,6 +299,7 @@ export function renameTheme(
       ...(theme.managed ? { managed: true } : {}),
       ...(theme.css ? { css: theme.css } : {}),
       ...(theme.syntax ? { syntax: theme.syntax } : {}),
+      ...(theme.wallpaper ? { wallpaper: theme.wallpaper } : {}),
     },
     resolve,
   );

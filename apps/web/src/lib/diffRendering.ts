@@ -15,10 +15,11 @@ import { useSyncExternalStore } from "react";
 import type { MessageResolver } from "../i18n/messages";
 import {
   getAppliedThemeSyntax,
+  isThemeWallpaperApplied,
   notifyThemeSyntaxListeners,
   subscribeToThemeSyntax,
 } from "../themePalette";
-import { READABLE_LIGHT_THEME_NAME } from "./readableSyntaxTheme";
+import { READABLE_DARK_THEME_NAME, READABLE_LIGHT_THEME_NAME } from "./readableSyntaxTheme";
 
 // Light mode uses a darker pierre-light so syntax stays readable on every code surface.
 export const DIFF_THEME_NAMES = {
@@ -27,6 +28,12 @@ export const DIFF_THEME_NAMES = {
 } as const;
 
 export type DiffThemeName = string;
+
+function builtInDiffThemeName(theme: "light" | "dark"): DiffThemeName {
+  return theme === "dark" && isThemeWallpaperApplied()
+    ? READABLE_DARK_THEME_NAME
+    : DIFF_THEME_NAMES[theme];
+}
 
 const syntaxThemeNames = new WeakMap<ThemeSyntax, string>();
 const registeredSyntaxThemes = new Set<string>();
@@ -45,7 +52,7 @@ function syntaxThemeName(theme: "light" | "dark", syntax: ThemeSyntax): string {
 // Imported syntax colors become a Highlights palette once it resolves; until then code keeps Pierre.
 export function resolveDiffThemeName(theme: "light" | "dark"): DiffThemeName {
   const syntax = getAppliedThemeSyntax(theme);
-  if (!syntax) return DIFF_THEME_NAMES[theme];
+  if (!syntax) return builtInDiffThemeName(theme);
   const name = syntaxThemeName(theme, syntax);
   if (hasResolvedThemes([name], "highlights")) return name;
   if (!registeredSyntaxThemes.has(name)) {
@@ -78,7 +85,7 @@ export function resolveDiffThemeName(theme: "light" | "dark"): DiffThemeName {
       )
       .finally(() => loadingSyntaxThemes.delete(name));
   }
-  return DIFF_THEME_NAMES[theme];
+  return builtInDiffThemeName(theme);
 }
 
 export function useDiffThemeName(theme: "light" | "dark"): DiffThemeName {

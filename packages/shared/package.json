@@ -20,6 +20,8 @@
     "./socketFrameParts": "./src/socketFrameParts.ts",
     "./composerPullRequestMatches": "./src/composerPullRequestMatches.ts",
     "./themePalettes": "./src/themePalettes.ts",
+    "./landscapeThemes": "./src/landscapeThemes.ts",
+    "./themeWallpaper": "./src/themeWallpaper.ts",
     "./themeColors": "./src/themeColors.ts",
     "./themeFile": "./src/themeFile.ts",
     "./vscodeThemeImport": "./src/vscodeThemeImport.ts",

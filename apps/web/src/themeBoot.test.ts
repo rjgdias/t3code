@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 
+import { LANDSCAPE_THEMES } from "@t3tools/shared/landscapeThemes";
+
 import indexHtml from "../index.html?raw";
 import {
   CUSTOM_THEMES_STORAGE_KEY,
@@ -202,15 +204,26 @@ describe("index.html boot script", () => {
   it("keeps every built-in boot splash in sync with the real palettes", () => {
     for (const theme of [T3_CHAT_THEME, GROVE_THEME, OCEAN_THEME, EMBER_THEME, IRIS_THEME]) {
       expect(theme.appearance).toBe("light");
-      for (const mode of ["light", "dark"] as const) {
+      expect(getThemeColorsForMode(theme, "dark")).not.toBeNull();
+    }
+    for (const theme of [
+      T3_CHAT_THEME,
+      GROVE_THEME,
+      OCEAN_THEME,
+      EMBER_THEME,
+      IRIS_THEME,
+      ...LANDSCAPE_THEMES,
+    ]) {
+      for (const wanted of ["light", "dark"] as const) {
+        // A theme with one appearance keeps it, whichever mode is asked for.
+        const mode = getThemeColorsForMode(theme, wanted) ? wanted : theme.appearance;
         const colors = getThemeColorsForMode(theme, mode);
-        expect(colors).not.toBeNull();
         const boot = runBootScript({
           storage: {
             [THEME_STORAGE_KEY]: theme.id,
-            [THEME_APPEARANCE_MODE_STORAGE_KEY]: mode,
+            [THEME_APPEARANCE_MODE_STORAGE_KEY]: wanted,
           },
-          prefersDark: mode === "dark",
+          prefersDark: wanted === "dark",
         });
         expect(boot.themeId).toBe(theme.id);
         expect(boot.isDark).toBe(mode === "dark");

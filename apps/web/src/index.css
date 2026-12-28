@@ -36,6 +36,14 @@
 
 @custom-variant dark (&:is(.dark, .dark *));
 @custom-variant light (&:not(.dark, .dark *));
+/* Directly over a theme's background image, where faded or mid-tone text is hard to read. */
+@custom-variant wallpaper {
+  @media (forced-colors: none) and (not (prefers-contrast: more)) {
+    :root[data-theme-wallpaper] [data-theme-wallpaper-area] & {
+      @slot;
+    }
+  }
+}
 /* Window Controls Overlay: active when Electron exposes native titlebar control geometry. */
 @custom-variant wco (&:is(.wco, .wco *));
 
@@ -2672,6 +2680,131 @@ code {
 
 :root[data-chat-width="full"] {
   --chat-content-max-width: 100%;
+}
+
+/* Themes with an image tint their code surfaces, which leaves less room for diff tints. */
+:root[data-theme-wallpaper] {
+  --diff-light-line-code: 80%;
+  --diff-dark-line-code: 85%;
+  --diff-light-word-tint: 10%;
+  --diff-dark-word-tint: 15%;
+  --diff-separator-text: 80%;
+  --diffs-fg-number-override: color-mix(
+    in srgb,
+    var(--code-foreground) 80%,
+    var(--code-background)
+  );
+  --diffs-fg-number-addition-override: var(--theme-wallpaper-success);
+  --diffs-fg-number-deletion-override: var(--error-foreground);
+}
+
+:root[data-theme-wallpaper][data-diff-color-scheme="blue-orange"] {
+  --diffs-fg-number-addition-override: var(--theme-wallpaper-info);
+  --diffs-fg-number-deletion-override: var(--theme-wallpaper-orange);
+}
+
+/* A theme's background image, under a veil of the canvas color. themePalette.ts solves how opaque
+   the veil must be for text to stay readable; it only thins out beside the chat column. */
+@media (forced-colors: none) and (not (prefers-contrast: more)) {
+  :root[data-theme-wallpaper] [data-theme-wallpaper-area] {
+    --info-foreground: var(--theme-wallpaper-info);
+    --success-foreground: var(--theme-wallpaper-success);
+    --guest-foreground: var(--theme-wallpaper-guest);
+    --diff-addition-foreground: var(--theme-wallpaper-success);
+    --diff-deletion-foreground: var(--error-foreground);
+    --wallpaper-text-veil: color-mix(
+      in srgb,
+      var(--background) var(--theme-wallpaper-text-scrim),
+      transparent
+    );
+    --wallpaper-edge-veil: color-mix(
+      in srgb,
+      var(--background) var(--theme-wallpaper-edge-scrim),
+      transparent
+    );
+    --wallpaper-text-half: calc(
+      var(--chat-content-max-width) / 2 + 2.5rem +
+        max(var(--chat-lane-inset-start, 0px), var(--chat-lane-inset-end, 0px)) / 2
+    );
+    background-image:
+      linear-gradient(to bottom, var(--background), transparent 35%),
+      linear-gradient(
+        to right,
+        var(--wallpaper-edge-veil) calc(50% - var(--wallpaper-text-half) - 8rem),
+        var(--wallpaper-text-veil) calc(50% - var(--wallpaper-text-half)),
+        var(--wallpaper-text-veil) calc(50% + var(--wallpaper-text-half)),
+        var(--wallpaper-edge-veil) calc(50% + var(--wallpaper-text-half) + 8rem)
+      ),
+      var(--theme-background-image, none);
+    background-position:
+      0 0,
+      0 0,
+      var(--theme-wallpaper-position);
+    background-repeat: no-repeat;
+    background-size: auto, auto, cover;
+  }
+
+  :root[data-theme-wallpaper][data-diff-color-scheme="blue-orange"] [data-theme-wallpaper-area] {
+    --diff-addition-foreground: var(--theme-wallpaper-info);
+    --diff-deletion-foreground: var(--theme-wallpaper-orange);
+  }
+
+  /* Fill colors are too dark or bright to read over an image, so text and icons use their text
+     versions. The variables stay, since buttons and badges fill with them. */
+  :root[data-theme-wallpaper] [data-theme-wallpaper-area] {
+    & :is(.text-destructive, .text-destructive\/80, .text-destructive\/90) {
+      color: var(--error-foreground);
+    }
+
+    & .text-tool-error-icon\/40 {
+      color: color-mix(in srgb, var(--error-foreground) 75%, transparent);
+    }
+
+    & .text-warning {
+      color: var(--warning-foreground);
+    }
+
+    & .text-success {
+      color: var(--theme-wallpaper-success);
+    }
+
+    & .text-info {
+      color: var(--theme-wallpaper-info);
+    }
+
+    & .text-primary {
+      color: var(--theme-wallpaper-primary);
+    }
+
+    /* Faded text would blend with the image instead of the canvas it was tuned on. */
+    &
+      :is(
+        .text-muted-foreground\/45,
+        .text-muted-foreground\/50,
+        .text-muted-foreground\/60,
+        .text-muted-foreground\/70,
+        .text-muted-foreground\/75,
+        .text-muted-foreground\/80,
+        .text-muted-foreground\/85
+      ):not([class*="hover:text-"]:hover) {
+      color: var(--color-muted-foreground);
+    }
+
+    & .text-secondary-label\/70 {
+      color: var(--color-secondary-label);
+    }
+
+    &
+      :is(
+        .text-foreground\/70,
+        .text-foreground\/75,
+        .text-foreground\/80,
+        .text-foreground\/85,
+        .text-foreground\/90
+      ) {
+      color: var(--color-foreground);
+    }
+  }
 }
 
 /* HTML preview width setting. ChatCanvas measures this and never lays a

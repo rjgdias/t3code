@@ -575,11 +575,14 @@ export function pairVsCodeThemes(
   for (const [key, group] of groups) {
     const light = group.find((entry) => entry.theme.appearance === "light")?.theme;
     const dark = group.find((entry) => entry.theme.appearance === "dark")?.theme;
-    // A theme carries one stylesheet for both modes, so conflicting CSS stays as two themes.
+    // A theme carries one stylesheet and one background image for both modes, so conflicting CSS and
+    // themes with an image stay as two.
     if (
       light &&
       dark &&
       group.length === 2 &&
+      !light.wallpaper &&
+      !dark.wallpaper &&
       (!light.css || !dark.css || light.css === dark.css)
     ) {
       try {

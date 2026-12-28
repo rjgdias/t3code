@@ -5553,6 +5553,7 @@
   "2824b01c94cdc642": "As variantes do tema precisam ser um objeto.",
   "cae547f9f04e2b93": "As variantes do tema só podem se chamar \"light\" ou \"dark\".",
   "52655ea85f8fb5ab": ["As variantes do tema não podem repetir a aparência base \"", ["appearance"], "\"."],
+  "fade5beb20b5841a": "As configurações da imagem de fundo do tema são inválidas.",
   "c6fd2848c9e031cd": ["A entrada de licença ", ["number"], " não é um objeto."],
   "2b05c9878fcc5d2a": ["A entrada de licença ", ["number"], " tem um formato inválido."],
   "16cb762620e33d30": "O manifesto de licenças de código aberto tem um formato não suportado.",

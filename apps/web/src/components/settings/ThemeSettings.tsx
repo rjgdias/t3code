@@ -13,13 +13,13 @@ import { useState, type ReactElement } from "react";
 import { useEnvironmentThemeDefinitions } from "../../hooks/useEnvironmentTheme";
 import { readThemeHalvesRaw } from "../../hooks/useTheme";
 import { cn } from "../../lib/utils";
+import { LANDSCAPE_THEMES } from "@t3tools/shared/landscapeThemes";
 import { textDirection } from "../../textDirection";
 import {
   getThemeDefinition,
   singleAppearanceOf,
   getThemeModes,
   removeCustomThemes,
-  serializeThemeFile,
   type ThemeAppearance,
   type ThemeDefinition,
   type ThemeHalves,
@@ -41,6 +41,7 @@ import {
 import { Button } from "../ui/button";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { exportThemeFile } from "../../themeWallpaperFile";
 import { ThemeImportDialog } from "./ThemeImportDialog";
 import { useSearchableSetting } from "./settingsSearch";
 import { useThemeEditorStore } from "./themeEditorStore";
@@ -53,8 +54,10 @@ import {
   type ThemeCardDefinition,
   type ThemeMode,
 } from "./ThemePreviewCircles";
+import { notifyThemeWaitsForMode } from "./themeModeToast";
+import { ThemeWallpaperThumbnail } from "./ThemeWallpaperImage";
 import { ThemeWireframe } from "./ThemeWireframe";
-import { T, useGT, plural, part } from "gt-react";
+import { T, useGT, useMessages, plural, part } from "gt-react";
 
 const MAINTAINER_THEMES: ReadonlyArray<ThemeDefinition> = [
   T3_CHAT_THEME,
@@ -62,6 +65,7 @@ const MAINTAINER_THEMES: ReadonlyArray<ThemeDefinition> = [
   OCEAN_THEME,
   EMBER_THEME,
   IRIS_THEME,
+  ...LANDSCAPE_THEMES,
 ];
 
 function collectionVariantLabels(themes: ReadonlyArray<ThemeDefinition>): ReadonlyArray<string> {
@@ -320,12 +324,20 @@ function ThemeLibraryCard({
                 })}
               </div>
             ) : (
-              <ThemePreviewCircles
-                label={theme.label}
-                activeModes={activeModes}
-                onSelectMode={onUseMode}
-                previews={theme.previews}
-              />
+              <>
+                {theme.wallpaper ? (
+                  <ThemeWallpaperThumbnail
+                    className="absolute inset-0 size-full"
+                    wallpaper={theme.wallpaper}
+                  />
+                ) : null}
+                <ThemePreviewCircles
+                  label={theme.label}
+                  activeModes={activeModes}
+                  onSelectMode={onUseMode}
+                  previews={theme.previews}
+                />
+              </>
             )}
           </div>
           <div className="flex items-center gap-2 px-3 pb-3 pt-2">
@@ -352,6 +364,11 @@ function ThemeLibraryCard({
                 >
                   {variantNavigation?.collectionLabel ?? theme.label}
                 </button>
+                {theme.wallpaper && !variantNavigation && !onEdit && cardModes.length === 1 ? (
+                  <span className="shrink-0 text-xs text-muted-foreground">
+                    {cardModes[0] === "light" ? gt`For light mode` : gt`For dark mode`}
+                  </span>
+                ) : null}
               </div>
             </div>
             {onEdit || onDuplicate || onDownload || onRemove ? (
@@ -568,6 +585,7 @@ export function ThemeLibrary({
 }) {
   const setting = useSearchableSetting();
   const gt = useGT();
+  const messages = useMessages();
   const openThemeEditor = useThemeEditorStore((store) => store.openThemeEditor);
   const environmentThemes = useEnvironmentThemeDefinitions();
   const [themeRemovalTarget, setThemeRemovalTarget] = useState<{
@@ -667,6 +685,18 @@ export function ThemeLibrary({
     }
     if (!setThemeHalf(appearance, cardId)) {
       notifyThemeSaveFailure();
+    }
+  };
+
+  const pickMaintainerTheme = (definition: ThemeDefinition) => {
+    const half = singleAppearanceOf(definition);
+    if (half === null) {
+      persistTheme(definition.id);
+      return;
+    }
+    assignHalf(half, definition.id);
+    if (half !== initialAppearance) {
+      notifyThemeWaitsForMode(messages, definition.label, half, () => setMode(half));
     }
   };
 
@@ -771,6 +801,20 @@ export function ThemeLibrary({
       .entries(),
   ];
 
+  const downloadTheme = (customTheme: ThemeDefinition) => {
+    void exportThemeFile(customTheme).then(({ contents, missingImage }) => {
+      downloadThemeFile(`${customTheme.id}.json`, contents);
+      if (!missingImage) return;
+      toastManager.add(
+        stackedThreadToast({
+          type: "warning",
+          title: gt`${{ label: customTheme.label }} was exported without its background image`,
+          description: gt`The image is no longer on this device.`,
+        }),
+      );
+    });
+  };
+
   const renderPairGrid = () => (
     <div
       className="grid w-full gap-2"
@@ -809,7 +853,7 @@ export function ThemeLibrary({
                 initialAppearance,
               })
             }
-            onUse={() => persistTheme(maintainerTheme.id)}
+            onUse={() => pickMaintainerTheme(maintainerTheme)}
             onUseMode={handlePairPick(maintainerTheme.id)}
             theme={card}
           />
@@ -846,9 +890,7 @@ export function ThemeLibrary({
         <CustomThemeCollectionCard
           activeModesFor={pickedModesFor}
           key={collectionId}
-          onDownload={(customTheme) =>
-            downloadThemeFile(`${customTheme.id}.json`, serializeThemeFile(customTheme))
-          }
+          onDownload={downloadTheme}
           onDuplicate={(customTheme) =>
             openThemeEditor({
               editingThemeId: null,

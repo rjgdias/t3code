@@ -1,36 +1,40 @@
 import { resolveAssetUrl } from "@t3tools/client-runtime/state/assets";
 import { executeAtomQuery } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { storedWallpaperId } from "@t3tools/shared/themeWallpaper";
 
 import { appAtomRegistry, subscribeAtomChanges } from "./rpc/atomRegistry";
 import { assetEnvironment } from "./state/assets";
 import { localEnvironmentIdAtom } from "./state/primaryEnvironment";
 import { themeServerEnvironmentThemesAtom } from "./state/server";
 import { environmentSession } from "./state/session";
+import { readThemeImage } from "./themeImageStore";
 import { getCustomThemes } from "./themePalette";
+import { builtInWallpaperUrl } from "./themeWallpaperAssets";
 
 const THEME_BACKGROUND_VARIABLE = "--theme-background-image";
 const RETRY_DELAYS_MS = [1_000, 2_000, 4_000, 8_000];
 
 // The editor's draft preview replaces the root's theme id, so retries track this instead.
 let appliedThemeId: string | undefined;
+let appliedImage: string | undefined;
 let shownKey: string | null = null;
 let loading: AbortController | null = null;
-let objectUrl: string | null = null;
+let shownUrl: string | null = null;
 
 function show(nextUrl: string | null): void {
   const root = document.documentElement;
   if (nextUrl === null) root.style.removeProperty(THEME_BACKGROUND_VARIABLE);
   else root.style.setProperty(THEME_BACKGROUND_VARIABLE, `url("${nextUrl}")`);
-  if (objectUrl !== null) URL.revokeObjectURL(objectUrl);
-  objectUrl = nextUrl;
+  if (shownUrl?.startsWith("blob:")) URL.revokeObjectURL(shownUrl);
+  shownUrl = nextUrl;
 }
 
 async function loadBackground(
   environmentId: EnvironmentId,
   themeId: string,
   signal: AbortSignal,
-): Promise<string | null> {
+): Promise<Blob | null> {
   const minted = await executeAtomQuery(
     appAtomRegistry,
     assetEnvironment.createUrl({
@@ -48,16 +52,57 @@ async function loadBackground(
   const response = await fetch(url, { signal });
   if (!response.ok) return null;
   const image = await response.blob();
-  return image.type.startsWith("image/") ? URL.createObjectURL(image) : null;
+  return image.type.startsWith("image/") ? image : null;
+}
+
+/** The image published beside a server's theme, for a copy of that theme to keep. */
+export async function readPublishedThemeImage(
+  themeId: string,
+  signal: AbortSignal,
+): Promise<Blob | null> {
+  const environmentId = appAtomRegistry.get(localEnvironmentIdAtom);
+  const published = appAtomRegistry
+    .get(themeServerEnvironmentThemesAtom)
+    ?.some((theme) => theme.id === themeId && theme.background !== undefined);
+  return environmentId === null || !published
+    ? null
+    : loadBackground(environmentId, themeId, signal);
+}
+
+/** An image that is gone from this device stays gone, so unlike a download it is not retried. */
+function applyWallpaperImage(image: string): void {
+  const key = `wallpaper:${image}`;
+  if (key === shownKey) return;
+  shownKey = key;
+  loading?.abort();
+  loading = null;
+  show(null);
+  const builtIn = builtInWallpaperUrl(image, "image");
+  if (builtIn !== null) {
+    // Pop-out windows copy the variable, and their own URL is not the app's.
+    show(new URL(builtIn, window.location.href).href);
+    return;
+  }
+  const storedId = storedWallpaperId(image);
+  if (storedId === null) return;
+  void readThemeImage(storedId).then((stored) => {
+    if (stored !== null && shownKey === key) show(URL.createObjectURL(stored.blob));
+  });
 }
 
 /**
- * Sets `--theme-background-image` to the image published beside `themeId`, or clears it.
- * The image is copied into a blob URL once per revision, so the signed URL may expire.
+ * Sets `--theme-background-image` to the theme's own wallpaper or the image published beside
+ * `themeId`, or clears it. A published image is copied into a blob URL once per revision, so the
+ * signed URL may expire.
  */
-export function applyThemeBackground(themeId: string | undefined): void {
+export function applyThemeBackground(themeId: string | undefined, image?: string): void {
   if (typeof document === "undefined") return;
   appliedThemeId = themeId;
+  appliedImage = image;
+  if (image !== undefined) {
+    applyWallpaperImage(image);
+    return;
+  }
   const environmentId = appAtomRegistry.get(localEnvironmentIdAtom);
   // A saved theme wins its id over a published one, so the published image is not its.
   const revision =
@@ -93,15 +138,12 @@ export function applyThemeBackground(themeId: string | undefined): void {
     shownKey = null;
   };
   const load = () => {
-    loadBackground(environmentId, themeId, controller.signal).then((url) => {
-      if (controller.signal.aborted) {
-        if (url !== null) URL.revokeObjectURL(url);
-        return;
-      }
-      if (url === null) failed();
+    loadBackground(environmentId, themeId, controller.signal).then((image) => {
+      if (controller.signal.aborted) return;
+      if (image === null) failed();
       else {
         loading = null;
-        show(url);
+        show(URL.createObjectURL(image));
       }
     }, failed);
   };
@@ -113,7 +155,7 @@ export function applyThemeBackground(themeId: string | undefined): void {
  * Coming back online retries a download that failed; a shown image is left alone.
  */
 export function startThemeBackground(): () => void {
-  const reapply = () => applyThemeBackground(appliedThemeId);
+  const reapply = () => applyThemeBackground(appliedThemeId, appliedImage);
   const unsubscribe = subscribeAtomChanges(themeServerEnvironmentThemesAtom, reapply);
   window.addEventListener("online", reapply);
   return () => {

@@ -83,7 +83,7 @@ function stageRowClassName(status: WorktreeSetupStage["status"]): string {
     case "warning":
       return "text-warning-foreground";
     case "pending":
-      return "text-secondary-label opacity-40";
+      return "text-secondary-label opacity-40 wallpaper:opacity-100";
     case "running":
     case "skipped":
     case "done":
@@ -196,7 +196,12 @@ function StageRow({
       data-worktree-setup-stage={stage.id}
       data-worktree-setup-status={stage.status}
       icon={
-        <span className={cn("text-icon-muted", stage.status === "pending" && "opacity-40")}>
+        <span
+          className={cn(
+            "text-icon-muted",
+            stage.status === "pending" && "opacity-40 wallpaper:opacity-100",
+          )}
+        >
           <StageIcon status={stage.status} />
         </span>
       }

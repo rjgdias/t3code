@@ -5729,6 +5729,7 @@
   "2824b01c94cdc642": "Design-Varianten müssen ein Objekt sein.",
   "cae547f9f04e2b93": "Design-Varianten dürfen nur „light“ oder „dark“ heißen.",
   "52655ea85f8fb5ab": ["Design-Varianten dürfen die Basisdarstellung „", ["appearance"], "“ nicht wiederholen."],
+  "fade5beb20b5841a": "Die Einstellungen für das Hintergrundbild des Themes sind ungültig.",
   "c6fd2848c9e031cd": ["Lizenzeintrag ", ["number"], " ist kein Objekt."],
   "2b05c9878fcc5d2a": ["Lizenzeintrag ", ["number"], " hat eine ungültige Struktur."],
   "16cb762620e33d30": "Das Manifest der Open-Source-Lizenzen hat ein nicht unterstütztes Format.",

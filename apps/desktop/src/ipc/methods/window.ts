@@ -687,7 +687,8 @@ export const syncHtmlFullscreen = DesktopIpc.makeIpcMethod({
   }),
 });
 
-const PICKED_THEME_FILE_MAX_BYTES = 256 * 1024;
+// A theme file can carry its background image; ThemeImportDialog has the same limit.
+const PICKED_THEME_FILE_MAX_BYTES = 9 * 1024 * 1024;
 
 export const pickThemeFiles = DesktopIpc.makeIpcMethod({
   channel: IpcChannels.PICK_THEME_FILES_CHANNEL,
