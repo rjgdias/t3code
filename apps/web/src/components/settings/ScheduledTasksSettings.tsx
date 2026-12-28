@@ -100,6 +100,8 @@ import { getCustomModelOptionsByInstance, selectsPlanAgent } from "../../modelSe
 import { providerInstanceEntriesFor } from "../../providerInstances";
 import { usePrimaryCloudLinkState } from "../../cloud/cloudLinkState";
 import { requestConfirmDialog } from "../../confirmDialog";
+import { isTeammateEventTask, teammateEventInstructions } from "@t3tools/contracts/teammateEvents";
+import { useTeammates } from "../../state/teammates";
 import { webhookAddress } from "@t3tools/client-runtime/webhook-address";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
@@ -191,6 +193,8 @@ import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../
 import { Switch } from "../ui/switch";
 import { Textarea } from "../ui/textarea";
 import { stackedThreadToast, toastManager } from "../ui/toast";
+import { RoutineEventStateLabel } from "../teammates/RoutineEventStatus";
+import { openTeammateDialog } from "../teammates/teammateDialogStore";
 import { useSearchableSetting } from "./settingsSearch";
 import {
   SettingsPageContainer,
@@ -437,6 +441,8 @@ function statusVariant(status: ScheduledTask["lastRunStatus"]) {
 export function ScheduledTasksSettings(target: {
   readonly environmentId?: EnvironmentId | undefined;
   readonly taskId?: ScheduledTaskId | undefined;
+  /** Opens a new webhook task that continues this teammate's conversation. */
+  readonly webhookThreadId?: ThreadId | undefined;
 }) {
   const setting = useSearchableSetting();
   const section = setting("scheduled-tasks");
@@ -477,7 +483,9 @@ export function ScheduledTasksSettings(target: {
   if (target.taskId === undefined && openedLinkTaskId !== undefined) {
     setOpenedLinkTaskId(undefined);
   }
-  if (linkedTask && linkedEnvironmentId !== undefined && openedLinkTaskId !== target.taskId) {
+  // An event routine is edited with its teammate, so a link to one only shows its row.
+  const linkedEditable = linkedTask && !isTeammateEventTask(linkedTask);
+  if (linkedEditable && linkedEnvironmentId !== undefined && openedLinkTaskId !== target.taskId) {
     setOpenedLinkTaskId(target.taskId);
     if (editor === null) {
       const actionsId = taskActionsId(linkedEnvironmentId, linkedTask.id);
@@ -497,12 +505,37 @@ export function ScheduledTasksSettings(target: {
       });
     }
   }
+  const webhookThread = useTeammates().find(
+    ({ environmentId, mainThread }) =>
+      environmentId === linkedEnvironmentId && mainThread?.id === target.webhookThreadId,
+  )?.mainThread;
+  const [openedWebhookThreadId, setOpenedWebhookThreadId] = useState<ThreadId | undefined>();
+  if (target.webhookThreadId === undefined && openedWebhookThreadId !== undefined) {
+    setOpenedWebhookThreadId(undefined);
+  }
+  if (webhookThread && openedWebhookThreadId !== webhookThread.id && editor === null) {
+    setOpenedWebhookThreadId(webhookThread.id);
+    setEditor({
+      environmentId: webhookThread.environmentId,
+      task: null,
+      template: {
+        scheduleMode: "webhook",
+        prompt: DEFAULT_WEBHOOK_PROMPT,
+        projectId: webhookThread.projectId,
+        threadId: webhookThread.id,
+        threadMode: "continue",
+        workspaceMode: "root",
+        modelSelection: webhookThread.modelSelection,
+        runtimeMode: webhookThread.runtimeMode,
+      },
+    });
+  }
   const navigate = useNavigate({ from: "/settings/scheduled-tasks" });
   const closeEditor = async () => {
-    if (target.taskId !== undefined) {
+    if (target.taskId !== undefined || target.webhookThreadId !== undefined) {
       await navigate({
         to: "/settings/scheduled-tasks",
-        search: ({ taskId: _closed, ...rest }) => rest,
+        search: ({ taskId: _task, webhookThreadId: _thread, ...rest }) => rest,
         replace: true,
       });
     }
@@ -988,6 +1021,15 @@ function ScheduledTaskRow({
   const [busy, setBusy] = useState(false);
   const [deliveriesOpen, setDeliveriesOpen] = useState(false);
   const isWebhook = task.schedule.type === "webhook";
+  const isEvent = isTeammateEventTask(task);
+  const teammate = useTeammates().find(
+    (entry) =>
+      entry.environmentId === environmentId && entry.teammate.mainThreadId === task.threadId,
+  );
+  const openRoutine = (kind: "edit" | "history") => {
+    if (teammate !== undefined)
+      openTeammateDialog({ kind: "routines", key: teammate.key, start: { kind, taskId: task.id } });
+  };
   const runStatus = reportedScheduledRunStatus(task);
   const toggle = useAtomCommand(serverEnvironment.setScheduledTaskEnabled, {
     label: "scheduled task enabled",
@@ -1030,7 +1072,7 @@ function ScheduledTaskRow({
       title={<span dir={textDirection(task.title)}>{task.title}</span>}
       description={
         <span dir="auto" className="line-clamp-2">
-          {task.prompt}
+          {isEvent ? (teammateEventInstructions(task.prompt) ?? task.prompt) : task.prompt}
         </span>
       }
       status={
@@ -1047,6 +1089,8 @@ function ScheduledTaskRow({
             ·{" "}
             {task.blockedByPolicy !== undefined ? (
               task.blockedByPolicy
+            ) : isEvent ? (
+              <RoutineEventStateLabel environmentId={environmentId} taskId={task.id} />
             ) : !task.enabled ? (
               gt`Paused`
             ) : isWebhook ? (
@@ -1111,11 +1155,19 @@ function ScheduledTaskRow({
               <MoreHorizontalIcon className="size-4" />
             </MenuTrigger>
             <MenuPopup align="end">
-              <MenuItem onClick={onEdit}>
+              <MenuItem
+                disabled={isEvent && teammate === undefined}
+                onClick={isEvent ? () => openRoutine("edit") : onEdit}
+              >
                 <PencilIcon />
                 <T>Edit</T>
               </MenuItem>
-              {isWebhook ? (
+              {isEvent ? (
+                <MenuItem disabled={teammate === undefined} onClick={() => openRoutine("history")}>
+                  <InboxIcon />
+                  <T>Event history</T>
+                </MenuItem>
+              ) : isWebhook ? (
                 <MenuItem onClick={() => setDeliveriesOpen(true)}>
                   <InboxIcon />
                   <T>Deliveries</T>
@@ -1744,7 +1796,7 @@ function ScheduledTaskEditorForm({
       : {
           ...EMPTY_DRAFT,
           ...template,
-          projectId: defaultScheduledTaskProjectId(scopedProjects, scope),
+          projectId: template?.projectId ?? defaultScheduledTaskProjectId(scopedProjects, scope),
         },
   );
   // Pinned first. The chosen project stays listed after it is archived.

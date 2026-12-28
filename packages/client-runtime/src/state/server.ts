@@ -1870,6 +1870,14 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:server:teammates:live",
       tag: WS_METHODS.teammatesSubscribe,
     }),
+    teammateEventsLive: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+      label: "environment-data:server:teammate-events:live",
+      tag: WS_METHODS.teammateEventsSubscribe,
+    }),
+    teammateEventHistory: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:server:teammate-events:history",
+      tag: WS_METHODS.teammateEventsHistory,
+    }),
     // A cold transcript scan is measured in seconds, so persist settled daily summaries
     // locally and keep results warm across window switches and revisits. Automatic reads
     // allow the server to reuse a recent superset scan; explicit Refresh forces a fresh scan.
@@ -2298,6 +2306,22 @@ export function createServerEnvironmentAtoms<R, E>(
     setTeammateTeamThread: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:teammate:set-team-thread",
       tag: WS_METHODS.teammatesSetTeamThread,
+      scheduler: configScheduler,
+      concurrency: configConcurrency,
+    }),
+    saveTeammateEvent: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:teammate-events:save",
+      tag: WS_METHODS.teammateEventsSave,
+      scheduler: configScheduler,
+      concurrency: configConcurrency,
+    }),
+    previewTeammateEvent: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:teammate-events:preview",
+      tag: WS_METHODS.teammateEventsPreview,
+    }),
+    testTeammateEvent: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:teammate-events:test",
+      tag: WS_METHODS.teammateEventsTest,
       scheduler: configScheduler,
       concurrency: configConcurrency,
     }),

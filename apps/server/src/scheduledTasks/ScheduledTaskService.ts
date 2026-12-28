@@ -38,6 +38,7 @@ import {
   type ScheduledTaskThreadMode,
   type ScheduledTaskUpsertInput,
 } from "@t3tools/contracts/scheduledTask";
+import { isTeammateEventTask } from "@t3tools/contracts/teammateEvents";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
@@ -199,6 +200,14 @@ export interface WebhookTriggerRequest extends WebhookRequest {
   readonly relayDeliveryId?: string;
   readonly receivedAt?: string;
 }
+
+export type EventDeliveryResult =
+  | { readonly _tag: "started"; readonly threadId: ThreadId }
+  | {
+      readonly _tag: "failed";
+      readonly reason: "paused" | "message-too-long" | "run-failed";
+      readonly message: string;
+    };
 
 export type WebhookDeliveryOutcome =
   | "accepted"
@@ -369,6 +378,15 @@ export class ScheduledTaskService extends Context.Service<
     readonly triggerWebhook: (
       request: WebhookTriggerRequest,
     ) => Effect.Effect<WebhookTriggerResult, ScheduledTaskError>;
+    /**
+     * Runs an event routine's task with an event this server read itself, and waits until its
+     * message is sent. The same `deliveryId` never sends twice, also after a restart.
+     */
+    readonly deliverEvent: (input: {
+      readonly taskId: ScheduledTaskId;
+      readonly deliveryId: string;
+      readonly request: WebhookRequest;
+    }) => Effect.Effect<EventDeliveryResult, ScheduledTaskError>;
   }
 >()("t3/scheduledTasks/ScheduledTaskService") {}
 
@@ -3671,6 +3689,68 @@ export const layer = Layer.effect(
     });
     yield* scheduler.register("webhook-coalescing", dispatchPending());
 
+    const deliverEvent: ScheduledTaskService["Service"]["deliverEvent"] = Effect.fn(
+      "ScheduledTaskService.deliverEvent",
+    )(function* ({ taskId, deliveryId, request }) {
+      const failed = (
+        reason: Extract<EventDeliveryResult, { _tag: "failed" }>["reason"],
+        message: string,
+      ) => ({ _tag: "failed" as const, reason, message });
+      const readStarted = sql<{ aggregate_id: ThreadId }>`
+        SELECT aggregate_id FROM orchestration_command_receipts
+        WHERE command_id = ${`scheduled-task:${taskId}:webhook:${deliveryId}`}
+          AND status = 'accepted'
+      `.pipe(
+        Effect.map(([receipt]) =>
+          receipt === undefined
+            ? null
+            : { _tag: "started" as const, threadId: receipt.aggregate_id },
+        ),
+        Effect.mapError((cause) =>
+          taskError("Could not check the event's delivery.", { taskId, cause }),
+        ),
+      );
+      const permit = yield* webhookPermit(taskId);
+      return yield* permit.withPermits(1)(
+        Effect.gen(function* () {
+          const sent = yield* readStarted;
+          if (sent !== null) return sent;
+          const task = yield* findTask(taskId);
+          if (task === null) return failed("run-failed", "The routine was deleted.");
+          if (webhookPolicyBlock !== undefined) return failed("run-failed", webhookPolicyBlock);
+          if (!isTeammateEventTask(task)) {
+            return failed("run-failed", "The routine no longer runs on events.");
+          }
+          if (!task.enabled) return failed("paused", "The routine is paused.");
+          const frameId = yield* random.randomBytes(6).pipe(
+            Effect.map((bytes) => Buffer.from(bytes).toString("hex")),
+            Effect.mapError((cause) => taskError("Could not generate frame id.", { cause })),
+          );
+          const rendered = renderWebhookPrompt(task.prompt, request, frameId);
+          const tooLong = rendered.prompt.trim().length > PROVIDER_SEND_TURN_MAX_INPUT_CHARS;
+          yield* recordDelivery({
+            id: deliveryId,
+            taskId,
+            receivedAt: iso(yield* localNow),
+            request: {
+              ...request,
+              hookId: taskId,
+              token: "",
+              body: new TextEncoder().encode(request.bodyText),
+            },
+            outcome: tooLong ? "dispatch_failed" : "accepted",
+            signatureVerified: false,
+            missing: rendered.missing,
+            renderedPrompt: rendered.prompt,
+            ...(tooLong ? { error: PROMPT_TOO_LONG } : {}),
+          });
+          if (tooLong) return failed("message-too-long", PROMPT_TOO_LONG);
+          yield* runWebhookDelivery(task, deliveryId, rendered.prompt);
+          return (yield* readStarted) ?? failed("run-failed", "The run failed to start.");
+        }),
+      );
+    }, Effect.uninterruptible);
+
     return ScheduledTaskService.of({
       list,
       find: findTask,
@@ -3686,6 +3766,7 @@ export const layer = Layer.effect(
       listWebhookDeliveries,
       getWebhookDelivery,
       triggerWebhook,
+      deliverEvent,
     });
   }),
 );

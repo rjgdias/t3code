@@ -297,6 +297,8 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   issueTrackerAccounts: Schema.optionalKey(Schema.Boolean),
   /** Keeps teammates: named agents with a main thread, a team of threads and routines. */
   teammates: Schema.optionalKey(Schema.Boolean),
+  /** Starts teammate routines when something happens in the project's repository. */
+  teammateEvents: Schema.optionalKey(Schema.Boolean),
   /** Follows the relay's signed mint key manifests; older servers trust only the key pinned at link. */
   cloudMintKeyManifests: Schema.optionalKey(Schema.Boolean),
   /** Max count-windowed stream chunks a single WebSocket Ack releases when `?ackWindow=<n>` is set. */

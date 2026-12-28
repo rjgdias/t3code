@@ -579,6 +579,19 @@ import {
   ThreadImagesListResult,
 } from "./threadImages.ts";
 import {
+  TeammateEventError,
+  TeammateEventHistoryInput,
+  TeammateEventHistoryResult,
+  TeammateEventListResult,
+  TeammateEventPreviewInput,
+  TeammateEventPreviewResult,
+  TeammateEventSaveInput,
+  TeammateEventSaveResult,
+  TeammateEventSubscribeInput,
+  TeammateEventTestInput,
+  TeammateEventTestResult,
+} from "./teammateEvents.ts";
+import {
   SecretRequestAnswerInput,
   SecretRequestError,
   SecretStorePastedInput,
@@ -834,6 +847,11 @@ export const WS_METHODS = {
   teammatesDelete: "teammates.delete",
   teammatesSetTeamThread: "teammates.setTeamThread",
   teammatesOpenConversation: "teammates.openConversation",
+  teammateEventsSubscribe: "teammateEvents.subscribe",
+  teammateEventsSave: "teammateEvents.save",
+  teammateEventsPreview: "teammateEvents.preview",
+  teammateEventsTest: "teammateEvents.test",
+  teammateEventsHistory: "teammateEvents.history",
   scheduledTasksUpsert: "scheduledTasks.upsert",
   scheduledTasksSetEnabled: "scheduledTasks.setEnabled",
   scheduledTasksDelete: "scheduledTasks.delete",
@@ -3062,6 +3080,37 @@ const WsTeammatesOpenConversationRpc = Rpc.make(WS_METHODS.teammatesOpenConversa
   error: Schema.Union([TeammateError, EnvironmentAuthorizationError]),
 });
 
+const WsTeammateEventsSubscribeRpc = Rpc.make(WS_METHODS.teammateEventsSubscribe, {
+  payload: TeammateEventSubscribeInput,
+  success: TeammateEventListResult,
+  error: Schema.Union([TeammateEventError, EnvironmentAuthorizationError]),
+  stream: true,
+});
+
+const WsTeammateEventsSaveRpc = Rpc.make(WS_METHODS.teammateEventsSave, {
+  payload: TeammateEventSaveInput,
+  success: TeammateEventSaveResult,
+  error: Schema.Union([TeammateEventError, EnvironmentAuthorizationError]),
+});
+
+const WsTeammateEventsPreviewRpc = Rpc.make(WS_METHODS.teammateEventsPreview, {
+  payload: TeammateEventPreviewInput,
+  success: TeammateEventPreviewResult,
+  error: Schema.Union([TeammateEventError, EnvironmentAuthorizationError]),
+});
+
+const WsTeammateEventsTestRpc = Rpc.make(WS_METHODS.teammateEventsTest, {
+  payload: TeammateEventTestInput,
+  success: TeammateEventTestResult,
+  error: Schema.Union([TeammateEventError, EnvironmentAuthorizationError]),
+});
+
+const WsTeammateEventsHistoryRpc = Rpc.make(WS_METHODS.teammateEventsHistory, {
+  payload: TeammateEventHistoryInput,
+  success: TeammateEventHistoryResult,
+  error: Schema.Union([TeammateEventError, EnvironmentAuthorizationError]),
+});
+
 const WsGuestShareCreateRpc = Rpc.make(WS_METHODS.guestShareCreate, {
   payload: GuestShareCreateInput,
   success: GuestShareCreateResult,
@@ -3271,6 +3320,11 @@ export const WsRpcGroup = RpcGroup.make(
   WsTeammatesDeleteRpc,
   WsTeammatesSetTeamThreadRpc,
   WsTeammatesOpenConversationRpc,
+  WsTeammateEventsSubscribeRpc,
+  WsTeammateEventsSaveRpc,
+  WsTeammateEventsPreviewRpc,
+  WsTeammateEventsTestRpc,
+  WsTeammateEventsHistoryRpc,
   WsScheduledTasksUpsertRpc,
   WsScheduledTasksSetEnabledRpc,
   WsScheduledTasksDeleteRpc,

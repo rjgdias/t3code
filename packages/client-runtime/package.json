@@ -114,6 +114,8 @@
     "./scheduled-task-send-mode": "./src/scheduledTaskSendMode.ts",
     "./scheduled-task-templates": "./src/scheduledTaskTemplates.ts",
     "./teammate-templates": "./src/teammateTemplates.ts",
+    "./teammate-event-templates": "./src/teammateEventTemplates.ts",
+    "./teammate-event-draft": "./src/teammateEventDraft.ts",
     "./scheduled-task-time-zone": "./src/scheduledTaskTimeZone.ts",
     "./scheduled-task-model": "./src/scheduledTaskModel.ts",
     "./scheduled-task-worktree": "./src/scheduledTaskWorktree.ts",

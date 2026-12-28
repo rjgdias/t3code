@@ -184,6 +184,7 @@ import * as ServerConfig from "./config.ts";
 import * as EnvironmentTheme from "./environmentTheme.ts";
 import * as HomeWidgets from "./homeWidgets.ts";
 import * as SecondBrain from "./secondBrain/SecondBrain.ts";
+import * as TeammateEventService from "./teammates/TeammateEventService.ts";
 import * as TeammateService from "./teammates/TeammateService.ts";
 import * as TeammateStore from "./teammates/TeammateStore.ts";
 import * as ThreadActivity from "./threadActivity/ThreadActivity.ts";
@@ -3502,6 +3503,7 @@ const layerWsRpc = (
         const teammateStore = yield* TeammateStore.TeammateStore;
         const threadActivity = yield* ThreadActivity.ThreadActivity;
         const threadImages = yield* ThreadImages.ThreadImages;
+        const teammateEvents = yield* TeammateEventService.TeammateEventService;
         const workflows = yield* Workflows.Workflows;
         const workflowDefinitions = yield* WorkflowRuntime.WorkflowDefinitions;
         // The service's messages are built from its own attributes, so they are safe to send.
@@ -4128,6 +4130,11 @@ const layerWsRpc = (
           [WS_METHODS.teammatesDelete]: (input) => teammates.delete(input),
           [WS_METHODS.teammatesSetTeamThread]: (input) => teammates.setTeamThread(input),
           [WS_METHODS.teammatesOpenConversation]: (input) => teammates.openConversation(input),
+          [WS_METHODS.teammateEventsSubscribe]: (_input) => teammateEvents.changes,
+          [WS_METHODS.teammateEventsSave]: (input) => teammateEvents.save(input),
+          [WS_METHODS.teammateEventsPreview]: (input) => teammateEvents.preview(input),
+          [WS_METHODS.teammateEventsTest]: (input) => teammateEvents.test(input),
+          [WS_METHODS.teammateEventsHistory]: (input) => teammateEvents.history(input),
           [WS_METHODS.homeWidgetsDelete]: (input) =>
             Effect.annotateCurrentSpan({ "home_widget.id": input.id }).pipe(
               Effect.andThen(homeWidgets.delete(input.id)),

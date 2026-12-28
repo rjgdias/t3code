@@ -1,3 +1,8 @@
+import {
+  EMPTY_TEAMMATE_EVENT_DRAFT,
+  type TeammateEventDraft,
+  teammateEventSettings,
+} from "@t3tools/client-runtime/teammate-event-draft";
 import type { TeammateEntry } from "@t3tools/client-runtime/state/teammates";
 import type { ProjectId } from "@t3tools/contracts/baseSchemas";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
@@ -15,24 +20,31 @@ export interface TeammateDraft {
 }
 
 export interface RoutineDraft {
+  /** `webhook` is set up in Settings, so nothing else here applies to it. */
+  readonly kind: "time" | "event" | "webhook";
   readonly title: string;
   readonly prompt: string;
   readonly timeOfDay: string;
   readonly weekdays: ReadonlyArray<number>;
+  readonly event: TeammateEventDraft;
 }
 
 export const EMPTY_ROUTINE: RoutineDraft = {
+  kind: "time",
   title: "",
   prompt: "",
   timeOfDay: "09:00",
   weekdays: [1, 2, 3, 4, 5],
+  event: EMPTY_TEAMMATE_EVENT_DRAFT,
 };
 
-export const routineIsComplete = (draft: RoutineDraft) =>
-  draft.title.trim() !== "" &&
-  draft.prompt.trim() !== "" &&
-  draft.timeOfDay !== "" &&
-  draft.weekdays.length > 0;
+export function routineIsComplete(draft: RoutineDraft): boolean {
+  if (draft.kind === "webhook") return true;
+  if (draft.title.trim() === "") return false;
+  return draft.kind === "event"
+    ? teammateEventSettings(draft.event) !== null
+    : draft.prompt.trim() !== "" && draft.timeOfDay !== "" && draft.weekdays.length > 0;
+}
 
 export const projectKeyOf = (project: { readonly environmentId: string; readonly id: string }) =>
   `${project.environmentId}:${project.id}`;

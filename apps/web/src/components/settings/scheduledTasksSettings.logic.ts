@@ -1,6 +1,11 @@
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { EnvironmentId, ScheduledTaskId, type ProjectId } from "@t3tools/contracts/baseSchemas";
+import {
+  EnvironmentId,
+  ScheduledTaskId,
+  ThreadId,
+  type ProjectId,
+} from "@t3tools/contracts/baseSchemas";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import type { RuntimeMode, ProviderInteractionMode } from "@t3tools/contracts/providerPolicy";
 import {
@@ -13,6 +18,7 @@ import {
   type ScheduledTaskSendMode,
   type ScheduledTaskUpsertSchedule,
 } from "@t3tools/contracts/scheduledTask";
+import { isTeammateEventTask } from "@t3tools/contracts/teammateEvents";
 import {
   parseMaxDeliveryAge,
   parseWebhookFilterDrafts,
@@ -47,7 +53,11 @@ export function scheduleLabel(
   resolve: MessageResolver = mSource,
   locale: string = getLocale(),
 ): string {
-  if (schedule.type === "webhook") return resolve(msg("On webhook"));
+  if (schedule.type === "webhook") {
+    return resolve(
+      isTeammateEventTask({ schedule }) ? msg("When something happens") : msg("On webhook"),
+    );
+  }
   if (schedule.type === "once") {
     return resolve(
       msg`Once, ${{ time: formatDateTimeTimestamp(schedule.runAt, timestampFormat) }}`,
@@ -96,10 +106,12 @@ export function matchesScheduledTaskScope(
 
 const decodeEnvironmentId = Schema.decodeUnknownOption(EnvironmentId);
 const decodeScheduledTaskId = Schema.decodeUnknownOption(ScheduledTaskId);
+const decodeThreadId = Schema.decodeUnknownOption(ThreadId);
 
 export function validateScheduledTasksSearch(raw: Record<string, unknown>): {
   environmentId?: EnvironmentId | undefined;
   taskId?: ScheduledTaskId | undefined;
+  webhookThreadId?: ThreadId | undefined;
 } {
   // A present but invalid key decodes to explicit undefined so the router's search merge cannot
   // keep the raw value; an absent key stays absent so retainSettingsScope still carries the scope.
@@ -109,6 +121,9 @@ export function validateScheduledTasksSearch(raw: Record<string, unknown>): {
       : {}),
     ...(Object.hasOwn(raw, "taskId")
       ? { taskId: Option.getOrUndefined(decodeScheduledTaskId(raw.taskId)) }
+      : {}),
+    ...(Object.hasOwn(raw, "webhookThreadId")
+      ? { webhookThreadId: Option.getOrUndefined(decodeThreadId(raw.webhookThreadId)) }
       : {}),
   };
 }

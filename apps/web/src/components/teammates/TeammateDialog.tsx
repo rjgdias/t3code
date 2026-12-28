@@ -1,14 +1,12 @@
 import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { scheduledTaskDefaultModel } from "@t3tools/client-runtime/scheduled-task-model";
-import {
-  atomCommandFailureMessage,
-  isAtomCommandInterrupted,
-} from "@t3tools/client-runtime/state/runtime";
-import type { TeammateEntry } from "@t3tools/client-runtime/state/teammates";
+import { isAtomCommandInterrupted } from "@t3tools/client-runtime/state/runtime";
+import { teammateKey, type TeammateEntry } from "@t3tools/client-runtime/state/teammates";
 import { TEAMMATE_TEMPLATES } from "@t3tools/client-runtime/teammate-templates";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/models";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import { CommandId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedProjectRef } from "@t3tools/contracts/environment";
 import { clampManagedRuntimeMode } from "@t3tools/contracts/managedPolicy";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
@@ -37,7 +35,7 @@ import { useManagedPolicy } from "../../state/managedPolicy";
 import { useEnvironmentQuery } from "../../state/query";
 import { providersIgnoringCheckedAtAtom, serverEnvironment } from "../../state/server";
 import { useEnvironmentsWithScope } from "../../state/session";
-import { useTeammate, useTeammateEnvironments } from "../../state/teammates";
+import { useTeammate, useTeammateEnvironments, useTeammateEvents } from "../../state/teammates";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { textDirection } from "../../textDirection";
 import { buildThreadRouteParams } from "../../threadRoutes";
@@ -70,9 +68,11 @@ import {
   projectKeyOf,
   type RoutineDraft,
   routineIsComplete,
-  routineTask,
   type TeammateDraft,
 } from "./teammateDraft";
+import { openTeammateDialog } from "./teammateDialogStore";
+import { routineFailureMessage } from "./teammateEventText";
+import { useSaveRoutine } from "./useSaveRoutine";
 import { teammateFailureMessage, teammateFailureReason } from "./useTeammateActions";
 
 export function TeammateDialog(props: {
@@ -189,9 +189,8 @@ function TeammateForm({
   const [newId] = useState(() => TeammateId.make(randomUUID()));
   const submitting = useRef(false);
   const saveTeammate = useAtomCommand(serverEnvironment.saveTeammate, { reportFailure: false });
-  const upsertTask = useAtomCommand(serverEnvironment.upsertScheduledTask, {
-    reportFailure: false,
-  });
+  const saveRoutine = useSaveRoutine();
+  const [routineCommandId] = useState(() => CommandId.make(randomUUID()));
 
   const change = (next: Partial<TeammateDraft>) => setDraft((current) => ({ ...current, ...next }));
   const jobBytes = teammateJobBytes(draft.job.trim());
@@ -261,29 +260,45 @@ function TeammateForm({
       return;
     }
     const { teammate } = result.value;
-    if (routine !== null) {
-      const added = await upsertTask({
+    if (routine !== null && routine.kind !== "webhook") {
+      const added = await saveRoutine({
         environmentId,
-        input: routineTask(routine, {
+        teammateId: teammate.id,
+        draft: routine,
+        target: {
           threadId: teammate.mainThreadId,
           projectId: project.id,
           modelSelection: setup.modelSelection,
           runtimeMode: setup.runtimeMode,
-        }),
+        },
+        commandId: routineCommandId,
       });
       if (added._tag === "Failure") {
         toastManager.add(
           stackedThreadToast({
             type: "warning",
             title: gt`${{ name }} was created without the routine`,
-            description: atomCommandFailureMessage(added, m),
+            description: routineFailureMessage(added, m),
           }),
         );
+        release();
+        // The teammate stays; only the routine is left to try again.
+        openTeammateDialog({
+          kind: "routines",
+          key: teammateKey(environmentId, teammate.id),
+          start: { kind: "new", draft: routine, commandId: routineCommandId },
+        });
+        return;
       }
     }
     release();
     onClose();
-    if (base === null) {
+    if (routine?.kind === "webhook") {
+      await router.navigate({
+        to: "/settings/scheduled-tasks",
+        search: { environmentId, webhookThreadId: teammate.mainThreadId },
+      });
+    } else if (base === null) {
       await router.navigate({
         to: "/$environmentId/$threadId",
         params: buildThreadRouteParams(scopeThreadRef(environmentId, teammate.mainThreadId)),
@@ -597,6 +612,13 @@ function TeammateForm({
                     <RoutineFields
                       draft={routine}
                       timeZone={setup.timeZone}
+                      offersEvents={setup.offersEvents}
+                      webhookNote={
+                        <T>
+                          After the teammate is created, Scheduled tasks opens with its conversation
+                          already chosen. There you get the address the other service calls.
+                        </T>
+                      }
                       onChange={(next) => setRoutine({ ...routine, ...next })}
                     />
                   ) : null}
@@ -640,6 +662,7 @@ interface TeammateSetup {
   readonly modelSelection: ModelSelection | null;
   readonly runtimeMode: RuntimeMode;
   readonly timeZone: string | undefined;
+  readonly offersEvents: boolean;
   readonly fields: ReactNode;
 }
 
@@ -663,6 +686,7 @@ function TeammateSetupFields(props: {
     serverEnvironment.scheduledTasksLive({ environmentId, input: {} }),
     m,
   );
+  const events = useTeammateEvents(environmentId);
   const instanceEntries = providerInstanceEntriesFor(providers, settings, project.id);
   const modelSelection =
     props.modelSelection ??
@@ -682,6 +706,7 @@ function TeammateSetupFields(props: {
     modelSelection,
     runtimeMode,
     timeZone: tasks.data?.timeZone,
+    offersEvents: events.supported,
     fields: (
       <>
         <div className="space-y-1.5">

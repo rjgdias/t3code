@@ -17,6 +17,7 @@ import * as GitHubAgentEnvironment from "./gitHubAgentEnvironment.ts";
 import * as GitHubAppAccess from "./GitHubAppAccess.ts";
 import * as GitHubAppSignIn from "./GitHubAppSignIn.ts";
 import * as GitHubMediaFetch from "./gitHubMediaFetch.ts";
+import * as GitHubRepositoryEvents from "./gitHubRepositoryEvents.ts";
 import * as GitHubPullRequestApi from "./GitHubPullRequestApi.ts";
 import * as GitHubPullRequestProvider from "./GitHubPullRequestProvider.ts";
 import * as GitHubRest from "./GitHubRest.ts";
@@ -114,6 +115,7 @@ const makeInstance = Effect.gen(function* () {
         Effect.provideService(HttpClient.HttpClient, mediaHttpClient),
       ),
       signIn: makeSignIn,
+      repositoryEvents: GitHubRepositoryEvents.make,
       isRepositoryStarred: makeIsRepositoryStarred,
       starRepository: makeStarRepository,
       agentEnvironment: GitHubAgentEnvironment.make,

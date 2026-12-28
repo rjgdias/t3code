@@ -1,0 +1,76 @@
+# The state of the checks on the main branch and on the pull requests changed last. REST needs two
+# requests per commit for the same answer. It costs one point.
+fragment EventCommit on Commit {
+  oid
+  committedDate
+  url
+  author {
+    user {
+      login
+    }
+  }
+  statusCheckRollup {
+    state
+    contexts(first: 50) {
+      pageInfo {
+        hasNextPage
+      }
+      nodes {
+        ... on CheckRun {
+          name
+          conclusion
+          completedAt
+          detailsUrl
+        }
+        ... on StatusContext {
+          context
+          state
+          createdAt
+          targetUrl
+        }
+      }
+    }
+  }
+}
+
+query RepositoryEventChecks(
+  $owner: String!
+  $name: String!
+  $mainBranch: Boolean!
+  $pullRequests: Boolean!
+) {
+  repository(owner: $owner, name: $name) {
+    defaultBranchRef @include(if: $mainBranch) {
+      name
+      target {
+        ... on Commit {
+          ...EventCommit
+        }
+      }
+    }
+    pullRequests(first: 50, states: OPEN, orderBy: { field: UPDATED_AT, direction: DESC })
+      @include(if: $pullRequests) {
+      nodes {
+        number
+        title
+        url
+        baseRefName
+        author {
+          login
+        }
+        labels(first: 20) {
+          nodes {
+            name
+          }
+        }
+        commits(last: 1) {
+          nodes {
+            commit {
+              ...EventCommit
+            }
+          }
+        }
+      }
+    }
+  }
+}

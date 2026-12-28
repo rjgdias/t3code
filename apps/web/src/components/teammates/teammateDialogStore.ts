@@ -1,12 +1,21 @@
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import type { ScopedProjectRef } from "@t3tools/contracts/environment";
+import type { CommandId, ScheduledTaskId } from "@t3tools/contracts/baseSchemas";
 import { create } from "zustand";
+
+import type { RoutineDraft } from "./teammateDraft";
+
+/** Where the routines dialog opens. Without one it shows the list. */
+export type RoutinesStart =
+  | { readonly kind: "edit" | "history"; readonly taskId: ScheduledTaskId }
+  /** A routine that could not be saved with its new teammate. */
+  | { readonly kind: "new"; readonly draft: RoutineDraft; readonly commandId: CommandId };
 
 export type TeammateDialogRequest =
   | { readonly kind: "create"; readonly project?: ScopedProjectRef }
   | { readonly kind: "edit"; readonly key: string }
-  | { readonly kind: "routines"; readonly key: string };
+  | { readonly kind: "routines"; readonly key: string; readonly start?: RoutinesStart };
 
 export const useTeammateDialog = create<{ readonly request: TeammateDialogRequest | null }>(() => ({
   request: null,
@@ -27,3 +36,6 @@ export const projectOfThread = (
   thread: Pick<EnvironmentThreadShell, "environmentId" | "projectId"> | null | undefined,
 ): { readonly project?: ScopedProjectRef } =>
   thread ? { project: scopeProjectRef(thread.environmentId, thread.projectId) } : {};
+
+/** For a link inside the dialog that leads away from it. */
+export const closeOpenTeammateDialog = () => useTeammateDialog.setState({ request: null });

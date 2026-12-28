@@ -10,6 +10,7 @@ import { textDirection } from "~/textDirection";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { type ScheduledTask, reportedScheduledRunStatus } from "@t3tools/contracts/scheduledTask";
+import { isTeammateEventTask } from "@t3tools/contracts/teammateEvents";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import {
   isAtomCommandInterrupted,
@@ -23,7 +24,10 @@ import { ScheduledRelativeLabel } from "../settings/ScheduledRelativeLabel";
 import { scheduleLabel } from "../settings/scheduledTasksSettings.logic";
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
+import { useTeammates } from "../../state/teammates";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { RoutineEventStateLabel } from "../teammates/RoutineEventStatus";
+import { openTeammateDialog } from "../teammates/teammateDialogStore";
 
 import { readEnvironmentScope } from "../../state/session";
 import { Switch } from "../ui/switch";
@@ -44,6 +48,7 @@ const STATUS_DOT_CLASS: Record<ReturnType<typeof reportedScheduledRunStatus>, st
 
 function taskScheduleLine(
   task: ScheduledTask,
+  environmentId: EnvironmentId,
   timestampFormat: TimestampFormat,
   timeZone: string | undefined,
   resolve: MessageResolver,
@@ -53,6 +58,11 @@ function taskScheduleLine(
       {scheduleLabel(task.schedule, timestampFormat, timeZone, task.nextRunAt, resolve)}
       {task.blockedByPolicy !== undefined ? (
         ` · ${task.blockedByPolicy}`
+      ) : isTeammateEventTask(task) ? (
+        <>
+          {" · "}
+          <RoutineEventStateLabel environmentId={environmentId} taskId={task.id} />
+        </>
       ) : task.enabled && task.nextRunAt !== null ? (
         <>
           {" · "}
@@ -90,6 +100,10 @@ export function ThreadAutomationsPanel(props: {
     label: "thread automation run now",
   });
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
+  const teammate = useTeammates().find(
+    ({ environmentId, teammate: { mainThreadId } }) =>
+      environmentId === props.environmentId && mainThreadId === props.threadId,
+  );
   const navigate = useNavigate();
   const gt = useGT();
   const m = useMessages();
@@ -203,7 +217,13 @@ export function ThreadAutomationsPanel(props: {
                     {task.title}
                   </p>
                   <p className="text-muted-foreground">
-                    {taskScheduleLine(task, timestampFormat, tasksQuery.data?.timeZone, m)}
+                    {taskScheduleLine(
+                      task,
+                      props.environmentId,
+                      timestampFormat,
+                      tasksQuery.data?.timeZone,
+                      m,
+                    )}
                   </p>
                 </>
               }
@@ -216,7 +236,13 @@ export function ThreadAutomationsPanel(props: {
                 {task.title}
               </span>
               <p className="truncate text-2xs text-muted-foreground">
-                {taskScheduleLine(task, timestampFormat, tasksQuery.data?.timeZone, m)}
+                {taskScheduleLine(
+                  task,
+                  props.environmentId,
+                  timestampFormat,
+                  tasksQuery.data?.timeZone,
+                  m,
+                )}
               </p>
             </SharedTooltipTrigger>
             <SharedTooltipTrigger
@@ -226,12 +252,20 @@ export function ThreadAutomationsPanel(props: {
                   variant="ghost"
                   part="icon"
                   aria-label={gt`Edit ${{ title: task.title }}`}
-                  onClick={() =>
+                  onClick={() => {
+                    if (teammate !== undefined && isTeammateEventTask(task)) {
+                      openTeammateDialog({
+                        kind: "routines",
+                        key: teammate.key,
+                        start: { kind: "edit", taskId: task.id },
+                      });
+                      return;
+                    }
                     void navigate({
                       to: "/settings/scheduled-tasks",
                       search: { environmentId: props.environmentId, taskId: task.id },
-                    })
-                  }
+                    });
+                  }}
                 >
                   <PencilIcon className="size-3.5" />
                 </ThreadDetailsControl>

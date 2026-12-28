@@ -10,6 +10,7 @@ import {
 } from "@t3tools/client-runtime/state/teammates";
 import { ThreadId, type EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { TeammateStorageProblem } from "@t3tools/contracts/teammate";
+import { useMessages } from "gt-react";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import * as Schema from "effect/Schema";
@@ -18,6 +19,7 @@ import { environmentCatalog } from "../connection/catalog";
 import { readLocalStorageValue, writeLocalStorageValue } from "../hooks/useLocalStorage";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { environmentPresentations } from "./presentation";
+import { useEnvironmentQuery } from "./query";
 import { environmentServerConfigsAtom, serverEnvironment } from "./server";
 import { environmentShell } from "./shell";
 import { environmentThreadShells } from "./threads";
@@ -165,4 +167,17 @@ export function useTeammateThreadKeys(): ReadonlySet<string> {
 /** The conversations of visible teammates, which their faces open. */
 export function useTeammateMainThreadKeys(): ReadonlySet<string> {
   return useAtomValue(teammateMainThreadKeysAtom);
+}
+
+/** The event side of the environment's routines. An older server has none and cannot make one. */
+export function useTeammateEvents(environmentId: EnvironmentId) {
+  const supported = useAtomValue(
+    environmentServerConfigsAtom,
+    (configs) => configs.get(environmentId)?.environment.capabilities.teammateEvents === true,
+  );
+  const query = useEnvironmentQuery(
+    supported ? serverEnvironment.teammateEventsLive({ environmentId, input: {} }) : null,
+    useMessages(),
+  );
+  return { supported, list: query.data, error: query.error };
 }

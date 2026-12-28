@@ -76,8 +76,15 @@ describe("RPC authorization scopes", () => {
     expect(requiredScopeForRpcMethod(WS_METHODS.teammatesSubscribe)).toBe(
       AuthOrchestrationReadScope,
     );
+    expect(requiredScopeForRpcMethod(WS_METHODS.teammateEventsSubscribe)).toBe(
+      AuthOrchestrationReadScope,
+    );
     for (const method of [
       WS_METHODS.teammatesSave,
+      WS_METHODS.teammateEventsSave,
+      WS_METHODS.teammateEventsPreview,
+      WS_METHODS.teammateEventsTest,
+      WS_METHODS.teammateEventsHistory,
       WS_METHODS.teammatesDelete,
       WS_METHODS.teammatesSetTeamThread,
       WS_METHODS.teammatesOpenConversation,

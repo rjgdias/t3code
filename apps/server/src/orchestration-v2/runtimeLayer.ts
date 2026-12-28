@@ -22,6 +22,8 @@ import * as ProjectSetupScriptRunner from "../project/ProjectSetupScriptRunner.t
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as ThreadWorkspaceService from "../project/ThreadWorkspaceService.ts";
 import * as TeammateService from "../teammates/TeammateService.ts";
+import * as TeammateEventService from "../teammates/TeammateEventService.ts";
+import * as TeammateEventStore from "../teammates/TeammateEventStore.ts";
 import * as TeammateStore from "../teammates/TeammateStore.ts";
 import * as BackgroundCompactionService from "./BackgroundCompactionService.ts";
 import * as CheckpointCaptureService from "./CheckpointCaptureService.ts";
@@ -361,6 +363,17 @@ const layerTeammatesProvided = TeammateService.layer.pipe(
   // Layers memoize by reference, so runtime policy and the MCP tools read this same store.
   Layer.provideMerge(TeammateStore.layer),
 );
+const layerTeammateEventsProvided = TeammateEventService.layer.pipe(
+  Layer.provide(
+    Layer.mergeAll(
+      layerThreadManagementProvided,
+      layerScheduledTaskProvided,
+      layerProjectService,
+      TeammateStore.layer,
+      TeammateEventStore.layer,
+    ),
+  ),
+);
 const layerProviderContinuationWorkerProvided = ProviderContinuationService.layer.pipe(
   Layer.provide(
     Layer.mergeAll(layerThreadManagementProvided, IdAllocator.layer, EffectOutbox.layer),
@@ -470,6 +483,7 @@ export const layerProduction = Layer.mergeAll(
   layerWorkflowsProvided,
   layerThreadWorkspaceServiceProvided,
   layerTeammatesProvided,
+  layerTeammateEventsProvided,
   layerSecretRequestsProvided,
   layerFeedbackStoreProvided,
   GuestShareService.layer.pipe(Layer.provide(layerOrchestratorProvided)),

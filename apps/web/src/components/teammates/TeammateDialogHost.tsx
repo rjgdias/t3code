@@ -19,7 +19,12 @@ export function TeammateDialogHost() {
     <DialogWindow onWindowClosed={close}>
       <Suspense fallback={null}>
         {request.kind === "routines" ? (
-          <TeammateRoutinesDialog key={request.key} teammateKey={request.key} onClose={close} />
+          <TeammateRoutinesDialog
+            key={request.key}
+            teammateKey={request.key}
+            start={request.start}
+            onClose={close}
+          />
         ) : (
           <TeammateDialog
             key={request.kind === "edit" ? request.key : "create"}
