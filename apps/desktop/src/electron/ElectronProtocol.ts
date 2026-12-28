@@ -11,12 +11,14 @@ import * as Scope from "effect/Scope";
 
 import * as Electron from "electron";
 
+import { FORK_URL_SCHEME } from "@t3tools/shared/forkIdentity";
+
 import type { CustomFrontendSource } from "../app/DesktopCustomFrontend.ts";
 import { unavailableHtml } from "../window/DesktopFrontendPages.ts";
 import { proxyRequest } from "./FrontendServer.ts";
 
 export const DESKTOP_HOST = "app";
-const DESKTOP_PRODUCTION_SCHEME = "t3code";
+const DESKTOP_PRODUCTION_SCHEME = FORK_URL_SCHEME;
 const DESKTOP_DEVELOPMENT_SCHEME = "t3code-dev";
 
 export function getDesktopScheme(isDevelopment: boolean): string {

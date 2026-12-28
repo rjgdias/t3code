@@ -173,7 +173,9 @@ export default defineConfig({
       entry: ["src/boot.ts", "src/compileCache.ts", "src/serverCompileCache.ts"],
       clean: false,
       deps: {
-        neverBundle: (id) => id === "./main.cjs" || id === "./compileCache.cjs",
+        alwaysBundle: (id) => id.startsWith("@t3tools/"),
+        neverBundle: (id) =>
+          id === "./main.cjs" || id === "./compileCache.cjs" || id === "electron",
       },
     },
     {
