@@ -39,7 +39,10 @@ export class TeammateService extends Context.Service<
   {
     /** Creates the teammate with an empty main thread, or changes one. Starts no turn. */
     readonly save: (input: TeammateSaveInput) => Effect.Effect<TeammateSaveResult, TeammateError>;
-    /** Pauses its routines and forgets the teammate. Its threads and notes stay. */
+    /**
+     * Pauses its routines and forgets the teammate. Its notes stay, and so do its threads except
+     * to undo a creation.
+     */
     readonly delete: (
       input: TeammateDeleteInput,
     ) => Effect.Effect<TeammateDeleteResult, TeammateError>;
@@ -145,6 +148,17 @@ const make = Effect.gen(function* () {
         message: `There are already ${MAX_TEAMMATES} teammates here. Delete one first.`,
       });
     }
+    if (
+      input.role !== undefined &&
+      (yield* store.list).some(
+        ({ role, projectId }) => role === input.role && projectId === input.projectId,
+      )
+    ) {
+      return yield* new TeammateError({
+        reason: "role-taken",
+        message: "This project's team already has someone for this.",
+      });
+    }
     const memoryFolder = yield* memory.folderForNew(input);
     const mainThreadId = yield* createMainThread(input, input.runtimeMode);
     const now = yield* nowIso;
@@ -159,6 +173,7 @@ const make = Effect.gen(function* () {
       modelSelection: input.modelSelection,
       mainThreadId,
       memoryFolder,
+      ...(input.role === undefined ? {} : { role: input.role }),
       teamThreadIds: [],
       createdAt: now,
       updatedAt: now,
@@ -267,7 +282,7 @@ const make = Effect.gen(function* () {
   );
 
   const remove: TeammateService["Service"]["delete"] = Effect.fn("TeammateService.delete")(
-    function* ({ id }) {
+    function* ({ id, onlyIfUntouched }) {
       const teammate = yield* findTeammate(yield* store.list, id);
       const routineError = (cause: unknown) =>
         new TeammateError({
@@ -279,6 +294,36 @@ const make = Effect.gen(function* () {
       const routines = tasks.filter(
         (task) => task.enabled && task.threadId === teammate.mainThreadId,
       );
+      if (onlyIfUntouched !== undefined) {
+        const inUse = (cause?: unknown) =>
+          new TeammateError({
+            reason: "in-use",
+            message: `${teammate.name} was changed or used since, so it was kept.`,
+            cause,
+          });
+        if (
+          teammate.updatedAt !== onlyIfUntouched.updatedAt ||
+          teammate.teamThreadIds.length > 0 ||
+          tasks.some((task) => task.threadId === teammate.mainThreadId)
+        ) {
+          return yield* inUse();
+        }
+        const thread = yield* readThread(teammate.mainThreadId);
+        if (thread !== null && thread.deletedAt === null) {
+          yield* threads
+            .dispatch({
+              type: "thread.delete",
+              commandId: yield* commandId("undo"),
+              threadId: teammate.mainThreadId,
+              onlyIfUnused: true,
+            })
+            .pipe(
+              Effect.mapError(inUse),
+              // A conversation used meanwhile is left alone, without an error.
+              Effect.filterOrFail(({ storedEvents }) => storedEvents.length > 0, inUse),
+            );
+        }
+      }
       yield* Effect.forEach(
         routines,
         (task) => scheduledTasks.setEnabled({ id: task.id, enabled: false }),

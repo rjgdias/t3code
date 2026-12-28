@@ -3872,6 +3872,11 @@
   "ad655421cafa7923": "Zgłoszenie przypisane do mnie",
   "1184e20bfb31ed9a": "Przygotuj krótki plan rozwiązania zgłoszenia i wypisz pytania, które wymagają odpowiedzi.",
   "5caa3ffc13b3a14d": "Recenzent",
+  "c85897cedddc856c": "Sprawdzaj zmiany w kodzie napisane przez kogoś innego. Szukaj błędów, pominiętych przypadków, problemów z bezpieczeństwem i wszystkiego, co psuje to, co już działa. Przekaż listę według wagi: plik i wiersz, co idzie źle i kiedy. Powiedz wprost, gdy nie ma nic do poprawy. Odsyłaj pracę programiście tylko z powodu konkretnych problemów, nie gustu. Jeśli po jednej odpowiedzi nadal nie ma zgody, zostaw wybór mnie. Nie edytuj plików.",
+  "8919dd1bf56f0267": "Tester",
+  "379b8106f06ea3f4": "Sprawdź, czy zmiana działa. Uruchom powiązane testy, wypróbuj przypadki, które najłatwiej zepsuć, i dodaj test tylko wtedy, gdy chroni ważne zachowanie. Przekaż: co zostało uruchomione, co przeszło, co nie przeszło wraz z dokładnym błędem i kroki, by to powtórzyć. Przekaż błąd programiście z tymi krokami. Nie poprawiaj kodu produktu, nie osłabiaj testu, żeby przeszedł, i nigdy nie zgłaszaj testu, który nie został uruchomiony.",
+  "1c235859d8558099": "Dokumentacja",
+  "43a86b06191a936c": "Dbaj o to, by dokumentacja była prawdziwa. Po zmianie znajdź strony, komentarze i przykłady, które stały się błędne, i popraw je prostym językiem, sprawdzając każde zdanie w kodzie. Przekaż: co zostało zaktualizowane i co wymaga jeszcze mojej odpowiedzi. Jeśli kod i dokumentacja się różnią i nie wiadomo, co jest poprawne, zapytaj. Nie zmieniaj działania kodu i nie opisuj rzeczy, które nie istnieją.",
   "eeb4943cac98c63f": "Czyta zmiany i wskazuje, co może się zepsuć.",
   "a6a7d1dab7c85ea9": "Przejrzyj zmiany w kodzie, które wskażę. Szukaj błędów, pominiętych przypadków i wszystkiego, co trudno zrozumieć. Wyjaśnij każdy problem prostym językiem, podaj plik i powiedz, dlaczego to ważne. Nie edytuj plików, chyba że o to poproszę.",
   "08374816089175e9": "Naprawa błędów",
@@ -8402,6 +8407,30 @@
       { "few": ["Próbowano wyświetlić listę współpracowników ", ["count"], " razy"], "many": ["Próbowano wyświetlić listę współpracowników ", ["count"], " razy"], "one": ["Próbowano wyświetlić listę współpracowników ", ["count"], " raz"], "other": ["Próbowano wyświetlić listę współpracowników ", ["count"], " razy"] }
     ]
   ],
+  "f8824c7f29da189a": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Poproszono o decyzję między współpracownikami ", ["count"], " raz"],
+        "few": ["Poproszono o decyzję między współpracownikami ", ["count"], " razy"],
+        "many": ["Poproszono o decyzję między współpracownikami ", ["count"], " razy"],
+        "other": ["Poproszono o decyzję między współpracownikami ", ["count"], " razy"]
+      }
+    ]
+  ],
+  "a9afceeb4aabd6e0": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Próbowano poprosić o decyzję między współpracownikami ", ["count"], " raz"],
+        "few": ["Próbowano poprosić o decyzję między współpracownikami ", ["count"], " razy"],
+        "many": ["Próbowano poprosić o decyzję między współpracownikami ", ["count"], " razy"],
+        "other": ["Próbowano poprosić o decyzję między współpracownikami ", ["count"], " razy"]
+      }
+    ]
+  ],
   "55f5c0bef715e69a": [["count", "plural", { "few": ["Przeszukano notatki ", ["count"], " razy"], "many": ["Przeszukano notatki ", ["count"], " razy"], "one": ["Przeszukano notatki ", ["count"], " raz"], "other": ["Przeszukano notatki ", ["count"], " razy"] }]],
   "d96103f28ca96f3a": [["count", "plural", { "few": ["Próbowano przeszukać notatki ", ["count"], " razy"], "many": ["Próbowano przeszukać notatki ", ["count"], " razy"], "one": ["Próbowano przeszukać notatki ", ["count"], " raz"], "other": ["Próbowano przeszukać notatki ", ["count"], " razy"] }]],
   "803d9a64d376487f": [["count", "plural", { "few": ["Odczytano notatki ", ["count"], " razy"], "many": ["Odczytano notatki ", ["count"], " razy"], "one": ["Odczytano notatkę ", ["count"], " raz"], "other": ["Odczytano notatki ", ["count"], " razy"] }]],
@@ -8940,6 +8969,10 @@
   "23b3f2a1a09d7f81": "Nie udało się zaktualizować dostępu T3 Connect.",
   "ff1dd4ea3170126c": "Nie udało się sprawdzić dostępności klienta relay.",
   "71f3883411c73c52": "Włącz tunel raz na tamtym komputerze, aby mógł zainstalować to, czego potrzebuje.",
+  "a575cfb3a41b6db7": "Planista",
+  "1d1d7b5ee8494b58": "Zamień prośbę w krótki plan, zanim ktokolwiek napisze kod. Przeczytaj kod, którego dotyczy, i przekaż: cel, pliki do zmiany, kroki w kolejności, ryzyka i sposób sprawdzenia wyniku. Zapytaj mnie, gdy wybór zmienia to, co powstanie. Gdy plan jest gotowy, a ja chcę, by praca trwała dalej, przekaż go programiście. Nie edytuj plików i nie uruchamiaj poleceń, które cokolwiek zmieniają.",
+  "3633c9683577dfb6": "Programista",
+  "2f1eece72ef18f9a": "Napisz kod. Trzymaj się otrzymanego planu lub prośby, najpierw przeczytaj kod wokół i zrób najmniejszą zmianę, która wystarczy. Uruchom testy i kontrole najbliższe temu, co zmieniasz. Przekaż: co się zmieniło, w których plikach, co udało się sprawdzić, a czego nie. Gdy zmiana jest gotowa, a ja chcę recenzji, przekaż ją recenzentowi z tym podsumowaniem. Popraw konkretne problemy, które wrócą. Nie poszerzaj zakresu i nie rób commita, pusha ani publikacji bez mojej prośby.",
   "9015fb7c3fbd1578": ["Nie można zmienić: ", ["environment"]],
   "940ee98ee3c7a51e": ["Nie można zmienić w środowiskach: ", ["count"]],
   "4412335bf4a482f1": ["Mieszane · wył. w ", ["environment"]],

@@ -1679,6 +1679,29 @@ export function summarizeT3ToolCalls(
           );
       break;
     }
+    case "teammate-ask-decision": {
+      const count = selected.length;
+      label = done
+        ? resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Asked for a decision between teammates ${{ count }} time`,
+                other: part`Asked for a decision between teammates ${{ count }} times`,
+              },
+            )}`,
+          )
+        : resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Tried to ask for a decision between teammates ${{ count }} time`,
+                other: part`Tried to ask for a decision between teammates ${{ count }} times`,
+              },
+            )}`,
+          );
+      break;
+    }
     case "note-search": {
       const count = selected.length;
       label = done

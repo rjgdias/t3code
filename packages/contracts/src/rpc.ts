@@ -595,6 +595,16 @@ import {
   TeammateEventTestResult,
 } from "./teammateEvents.ts";
 import {
+  TeammateMentionSendInput,
+  TeammateMentionSendResult,
+  TeammateRequestActionInput,
+  TeammateRequestDecideInput,
+  TeammateRequestError,
+  TeammateRequestListResult,
+  TeammateRequestResult,
+  TeammateRequestSubscribeInput,
+} from "./teammateRequest.ts";
+import {
   SecretRequestAnswerInput,
   SecretRequestError,
   SecretStorePastedInput,
@@ -857,6 +867,11 @@ export const WS_METHODS = {
   teammateEventsHistory: "teammateEvents.history",
   teammatesMemory: "teammates.memory",
   teammatesSetMemoryArchived: "teammates.setMemoryArchived",
+  teammateRequestsSubscribe: "teammateRequests.subscribe",
+  teammateRequestsSend: "teammateRequests.send",
+  teammateRequestsRetry: "teammateRequests.retry",
+  teammateRequestsStop: "teammateRequests.stop",
+  teammateRequestsDecide: "teammateRequests.decide",
   scheduledTasksUpsert: "scheduledTasks.upsert",
   scheduledTasksSetEnabled: "scheduledTasks.setEnabled",
   scheduledTasksDelete: "scheduledTasks.delete",
@@ -3128,6 +3143,37 @@ const WsTeammatesSetMemoryArchivedRpc = Rpc.make(WS_METHODS.teammatesSetMemoryAr
   error: Schema.Union([TeammateError, SecondBrainError, EnvironmentAuthorizationError]),
 });
 
+const WsTeammateRequestsSubscribeRpc = Rpc.make(WS_METHODS.teammateRequestsSubscribe, {
+  payload: TeammateRequestSubscribeInput,
+  success: TeammateRequestListResult,
+  error: Schema.Union([TeammateRequestError, EnvironmentAuthorizationError]),
+  stream: true,
+});
+
+const WsTeammateRequestsSendRpc = Rpc.make(WS_METHODS.teammateRequestsSend, {
+  payload: TeammateMentionSendInput,
+  success: TeammateMentionSendResult,
+  error: Schema.Union([TeammateRequestError, EnvironmentAuthorizationError]),
+});
+
+const WsTeammateRequestsRetryRpc = Rpc.make(WS_METHODS.teammateRequestsRetry, {
+  payload: TeammateRequestActionInput,
+  success: TeammateRequestResult,
+  error: Schema.Union([TeammateRequestError, EnvironmentAuthorizationError]),
+});
+
+const WsTeammateRequestsStopRpc = Rpc.make(WS_METHODS.teammateRequestsStop, {
+  payload: TeammateRequestActionInput,
+  success: TeammateRequestResult,
+  error: Schema.Union([TeammateRequestError, EnvironmentAuthorizationError]),
+});
+
+const WsTeammateRequestsDecideRpc = Rpc.make(WS_METHODS.teammateRequestsDecide, {
+  payload: TeammateRequestDecideInput,
+  success: TeammateRequestResult,
+  error: Schema.Union([TeammateRequestError, EnvironmentAuthorizationError]),
+});
+
 const WsGuestShareCreateRpc = Rpc.make(WS_METHODS.guestShareCreate, {
   payload: GuestShareCreateInput,
   success: GuestShareCreateResult,
@@ -3344,6 +3390,11 @@ export const WsRpcGroup = RpcGroup.make(
   WsTeammateEventsHistoryRpc,
   WsTeammatesMemoryRpc,
   WsTeammatesSetMemoryArchivedRpc,
+  WsTeammateRequestsSubscribeRpc,
+  WsTeammateRequestsSendRpc,
+  WsTeammateRequestsRetryRpc,
+  WsTeammateRequestsStopRpc,
+  WsTeammateRequestsDecideRpc,
   WsScheduledTasksUpsertRpc,
   WsScheduledTasksSetEnabledRpc,
   WsScheduledTasksDeleteRpc,

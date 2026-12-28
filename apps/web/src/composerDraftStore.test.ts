@@ -40,6 +40,7 @@ import {
   ProviderInstanceId,
 } from "@t3tools/contracts/providerInstance";
 import type { ServerProvider } from "@t3tools/contracts/server";
+import { TeammateId } from "@t3tools/contracts/teammate";
 import { createModelSelection } from "@t3tools/shared/model";
 
 const CODEX_INSTANCE = ProviderInstanceId.make("codex");
@@ -957,6 +958,56 @@ describe("composerDraftStore thread contexts", () => {
       attached,
     ]);
     expect(hydrated.draftsByThreadKey[scopedThreadKey(threadRef)]?.prompt).toBe(draft?.prompt);
+  });
+});
+
+describe("composerDraftStore teammate mentions", () => {
+  const threadId = ThreadId.make("thread-with-mention");
+  const threadRef = scopeThreadRef(TEST_ENVIRONMENT_ID, threadId);
+  const revisor = { teammateId: TeammateId.make("revisor"), token: "Revisor", start: 0 };
+  const mentions = () => draftFor(threadId, TEST_ENVIRONMENT_ID)?.teammateMentions;
+
+  beforeEach(resetComposerDraftStore);
+
+  it("follows a mention when another action rewrites the prompt, and through a reload", () => {
+    const store = useComposerDraftStore.getState();
+    const attached = threadContextRecord(
+      scopeThreadRef(TEST_ENVIRONMENT_ID, ThreadId.make("attached-thread")),
+      "Fix login",
+    );
+    store.addThreadContexts(threadRef, [attached]);
+    const start = draftFor(threadId, TEST_ENVIRONMENT_ID)!.prompt.length;
+    store.setPrompt(threadRef, `${draftFor(threadId, TEST_ENVIRONMENT_ID)!.prompt}@"Revisor" veja`);
+    store.addTeammateMentions(threadRef, [{ ...revisor, start }]);
+    expect(mentions()).toEqual([{ ...revisor, start }]);
+    store.setThreadContexts(threadRef, []);
+    const { prompt } = draftFor(threadId, TEST_ENVIRONMENT_ID)!;
+    expect(mentions()).toEqual([{ ...revisor, start: prompt.indexOf("@") }]);
+
+    const hydrated = useComposerDraftStore.persist.getOptions().merge!(
+      JSON.parse(
+        JSON.stringify(partializeComposerDraftStoreState(useComposerDraftStore.getState())),
+      ),
+      useComposerDraftStore.getInitialState(),
+    );
+    expect(hydrated.draftsByThreadKey[scopedThreadKey(threadRef)]?.teammateMentions).toEqual(
+      mentions(),
+    );
+  });
+
+  it("drops the mention when the editor lost its chip, even with the same text", () => {
+    const store = useComposerDraftStore.getState();
+    const call = () => {
+      store.setPrompt(threadRef, `@"Revisor" tarefa A`);
+      store.addTeammateMentions(threadRef, [revisor]);
+      expect(mentions()).toEqual([revisor]);
+    };
+    call();
+    store.setPrompt(threadRef, `@"Revisor" tarefa B`, []);
+    expect(mentions()).toEqual([]);
+    call();
+    store.setPrompt(threadRef, `@"Revisor" tarefa A`, []);
+    expect(mentions()).toEqual([]);
   });
 });
 

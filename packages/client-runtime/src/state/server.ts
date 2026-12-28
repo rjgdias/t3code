@@ -9,6 +9,10 @@ import {
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import type { DesktopUpdateChannel } from "@t3tools/contracts/ipc";
 import { WS_METHODS } from "@t3tools/contracts/rpc";
+import type {
+  TeammateRequest,
+  TeammateRequestListResult,
+} from "@t3tools/contracts/teammateRequest";
 import {
   type ServerConfig,
   type ServerFeatureFlags,
@@ -67,6 +71,7 @@ import {
 import * as EnvironmentRegistry from "../connection/registry.ts";
 import * as EnvironmentSupervisor from "../connection/supervisor.ts";
 import { safeErrorLogAttributes } from "../errors/safeLog.ts";
+import { foldTeammateRequests } from "../teammateRequests.ts";
 import * as Persistence from "../platform/persistence.ts";
 import { persistQuery, type QueryPersistence } from "./queryPersistence.ts";
 import { sameData } from "./sameData.ts";
@@ -1874,6 +1879,19 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:server:teammate-events:live",
       tag: WS_METHODS.teammateEventsSubscribe,
     }),
+    teammateRequestsLive: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+      label: "environment-data:server:teammate-requests:live",
+      tag: WS_METHODS.teammateRequestsSubscribe,
+      transform: (changes) =>
+        changes.pipe(
+          Stream.scan<ReadonlyArray<TeammateRequest>, TeammateRequestListResult>(
+            () => [],
+            foldTeammateRequests,
+          ),
+          // The empty start is not an answer from the server.
+          Stream.drop(1),
+        ),
+    }),
     teammateEventHistory: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:server:teammate-events:history",
       tag: WS_METHODS.teammateEventsHistory,
@@ -2324,6 +2342,22 @@ export function createServerEnvironmentAtoms<R, E>(
       tag: WS_METHODS.teammateEventsTest,
       scheduler: configScheduler,
       concurrency: configConcurrency,
+    }),
+    sendToTeammates: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:teammate-requests:send",
+      tag: WS_METHODS.teammateRequestsSend,
+    }),
+    retryTeammateRequest: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:teammate-requests:retry",
+      tag: WS_METHODS.teammateRequestsRetry,
+    }),
+    stopTeammateRequest: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:teammate-requests:stop",
+      tag: WS_METHODS.teammateRequestsStop,
+    }),
+    decideTeammateRequest: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:teammate-requests:decide",
+      tag: WS_METHODS.teammateRequestsDecide,
     }),
     openTeammateConversation: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:teammate:open-conversation",

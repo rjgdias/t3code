@@ -1,4 +1,5 @@
 import { formatProviderSkillDisplayName } from "@t3tools/shared/inlineSkills";
+import type { ComposerTeammateItem } from "@t3tools/client-runtime/teammate-mentions";
 import type { ComposerPathSearchTarget } from "@t3tools/client-runtime/state/threads";
 import {
   resolveProviderSkillSourceKind,
@@ -7,6 +8,7 @@ import {
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { PullRequestContextMetadata } from "@t3tools/contracts/composerContext";
 import type { EnvironmentMachineKind, ScopedThreadRef } from "@t3tools/contracts/environment";
+import { MAX_TEAMMATE_MENTIONS } from "@t3tools/contracts/teammateRequest";
 import type { ProjectEntry } from "@t3tools/contracts/project";
 import type { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { ServerProviderSkill, ServerProviderSlashCommand } from "@t3tools/contracts/server";
@@ -22,6 +24,7 @@ import {
 import { LegendList } from "@legendapp/list/react";
 import { msg, useGT, useMessages, type Msg } from "gt-react";
 import {
+  Fragment,
   memo,
   useEffect,
   useEffectEvent,
@@ -40,10 +43,12 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import { PierreEntryIcon } from "./PierreEntryIcon";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
+import { TeammateFace } from "../teammates/TeammateFace";
 import { ComposerBanner } from "./ComposerBanner";
 import { resolvePullRequestState } from "../pullRequest/pullRequestPresentation";
 
 export type ComposerCommandItem =
+  | ComposerTeammateItem
   | {
       id: string;
       type: "path";
@@ -229,22 +234,34 @@ export const ComposerCommandMenu = memo(function ComposerCommandMenu(props: {
       // Badges make skill rows taller. One measured skill row gives the list the height of the rest.
       props.items.findIndex((item) => item.type === "skill"),
     ].filter((index) => index >= 0);
+  const groupHeading = (index: number) => {
+    const isTeammate = props.items[index]?.type === "teammate";
+    if (isTeammate === (props.items[index - 1]?.type === "teammate")) return null;
+    return (
+      // Not an option, so arrow keys and the row count leave it out. Rows say their own kind.
+      <div aria-hidden="true" className="px-2 pt-1.5 pb-1 text-secondary-label text-xs">
+        {isTeammate ? gt`Teammates` : gt`Files, threads and more`}
+      </div>
+    );
+  };
   const renderRow = ({ item, index }: { item: ComposerCommandItem; index: number }) => (
-    <ComposerCommandMenuItem
-      key={item.id}
-      index={index}
-      itemCount={props.items.length}
-      optionId={composerSuggestionOptionId(props.listId, item.id)}
-      item={item}
-      triggerKind={props.triggerKind}
-      resolvedTheme={props.resolvedTheme}
-      isActive={props.activeItemId === item.id}
-      descriptionDismissed={props.activeItemId === item.id && descriptionDismissed}
-      onDescriptionDismissedChange={setDescriptionDismissed}
-      onHighlighted={onRowHighlighted}
-      onPointerHighlight={onPointerHighlight}
-      onSelect={props.onSelect}
-    />
+    <Fragment key={item.id}>
+      {groupHeading(index)}
+      <ComposerCommandMenuItem
+        index={index}
+        itemCount={props.items.length}
+        optionId={composerSuggestionOptionId(props.listId, item.id)}
+        item={item}
+        triggerKind={props.triggerKind}
+        resolvedTheme={props.resolvedTheme}
+        isActive={props.activeItemId === item.id}
+        descriptionDismissed={props.activeItemId === item.id && descriptionDismissed}
+        onDescriptionDismissedChange={setDescriptionDismissed}
+        onHighlighted={onRowHighlighted}
+        onPointerHighlight={onPointerHighlight}
+        onSelect={props.onSelect}
+      />
+    </Fragment>
   );
 
   return (
@@ -349,6 +366,7 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
   onPointerHighlight: (itemId: string) => void;
   onSelect: (item: ComposerCommandItem) => void;
 }) {
+  const gt = useGT();
   const m = useMessages();
   const skillSourceKind =
     props.item.type === "skill" ? resolveProviderSkillSourceKind(props.item.skill) : null;
@@ -389,6 +407,7 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
       aria-posinset={props.index + 1}
       aria-setsize={props.itemCount}
       aria-selected={props.isActive}
+      aria-disabled={(props.item.type === "teammate" && props.item.full) || undefined}
       value={props.item.id}
       data-composer-item-id={props.item.id}
       active={props.isActive}
@@ -408,6 +427,13 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
         props.onSelect(props.item);
       }}
     >
+      {props.item.type === "teammate" ? (
+        <TeammateFace
+          face={props.item.entry.teammate.face}
+          color={props.item.entry.teammate.color}
+          className="size-4 rounded-sm"
+        />
+      ) : null}
       {props.item.type === "path" ? (
         <PierreEntryIcon
           pathValue={props.item.path}
@@ -452,6 +478,14 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
           ) : (
             props.item.label
           )}
+          {props.item.type === "teammate" ? (
+            <span className="sr-only">, {gt`teammate`}</span>
+          ) : null}
+          {props.item.type === "teammate" && props.item.otherProject !== null ? (
+            <span className="ms-1.5 text-secondary-label text-xs">
+              {gt`in ${{ project: props.item.otherProject }}`}
+            </span>
+          ) : null}
         </span>
         <Tooltip open={descriptionTruncated && !props.descriptionDismissed}>
           <TooltipTrigger
@@ -475,6 +509,15 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
             kind={skillSourceKind}
             showSkillSuffix={props.triggerKind === "skill"}
           />
+        ) : null}
+        {props.item.type === "teammate" && props.item.full ? (
+          <span className="shrink-0 text-secondary-label text-xs">
+            {gt`Up to ${{ count: MAX_TEAMMATE_MENTIONS }} teammates per message`}
+          </span>
+        ) : props.item.type === "teammate" && props.item.entry.state === "working" ? (
+          <Badge className="ms-auto" variant="secondary">
+            {gt({ context: "a teammate that is already working on something" })`Busy`}
+          </Badge>
         ) : null}
       </span>
     </CommandItem>

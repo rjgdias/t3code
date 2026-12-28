@@ -938,6 +938,41 @@ export const setThreadGroup = Effect.fn("EnvironmentCommands.setThreadGroup")(fu
 // it when manualContinuationOfRunId is set.
 const MANUAL_CONTINUATION_FALLBACK_TEXT = "Continue where you left off.";
 
+export interface CreateEmptyThreadInput extends ThreadCommandInput {
+  readonly projectId: ProjectId;
+  readonly title: string;
+  readonly modelSelection: ModelSelection;
+  readonly runtimeMode: RuntimeMode;
+  readonly interactionMode: ProviderInteractionMode;
+  readonly branch: string | null;
+  readonly worktreePath: string | null;
+  readonly group?: ThreadGroup;
+}
+
+/** Creates a thread nothing runs in yet, such as one whose first message goes to teammates. */
+export const createEmptyThread = Effect.fn("EnvironmentCommands.createEmptyThread")(function* (
+  input: CreateEmptyThreadInput,
+) {
+  const branch = input.branch === null ? {} : { branch: input.branch };
+  return yield* resendAfterSocketLoss(
+    request(ORCHESTRATION_V2_WS_METHODS.launchThread, {
+      commandId: yield* allocateCommandId(input),
+      creationSource: input.creationSource ?? "web",
+      threadId: input.threadId,
+      projectId: input.projectId,
+      title: input.title,
+      modelSelection: input.modelSelection,
+      runtimeMode: input.runtimeMode,
+      interactionMode: input.interactionMode,
+      workspaceStrategy:
+        input.worktreePath === null
+          ? { type: "root", ...branch }
+          : { type: "existing_worktree", worktreePath: input.worktreePath, ...branch },
+      ...(input.group === undefined ? {} : { group: input.group }),
+    }),
+  );
+});
+
 export const startThreadTurn = Effect.fn("EnvironmentCommands.startThreadTurn")(function* (
   input: StartThreadTurnInput,
 ) {

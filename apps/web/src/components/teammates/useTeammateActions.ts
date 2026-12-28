@@ -30,6 +30,8 @@ const REASON_MESSAGES: Partial<Record<TeammateError["reason"], string>> = {
   "changed-elsewhere": msg("This teammate changed since you opened it."),
   "too-many": msg("There is no room for another teammate. Delete one first."),
   "thread-not-allowed": msg("This thread cannot join a team."),
+  "role-taken": msg("The project's team already has someone in this role."),
+  "in-use": msg("This teammate was edited or used since it was created."),
   routines: msg("The routines could not be paused, so nothing was deleted."),
   storage: msg("The teammates file could not be saved."),
 };

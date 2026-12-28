@@ -24,6 +24,7 @@ it("detects draft edits during upload preparation without treating upload metada
   };
   const draft: ComposerThreadDraftState = {
     prompt: "before",
+    teammateMentions: [],
     images: [image],
     files: [
       {

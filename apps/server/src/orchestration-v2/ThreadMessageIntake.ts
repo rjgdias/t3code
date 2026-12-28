@@ -331,7 +331,7 @@ class AttachmentSendConflictError extends Schema.TaggedError<AttachmentSendConfl
   }
 }
 
-const sendToThread = Effect.fn("ThreadMessageIntake.sendToThread")(function* (
+export const sendToThread = Effect.fn("ThreadMessageIntake.sendToThread")(function* (
   input: ThreadManagement.ThreadManagementSendInput,
 ) {
   const threads = yield* ThreadManagement.ThreadManagementService;
@@ -342,14 +342,19 @@ const sendToThread = Effect.fn("ThreadMessageIntake.sendToThread")(function* (
     return yield* claim.failure;
   }
   const claimed = claim.success;
-  return yield* threads.sendToThread({ ...input, attachments: claimed.attachments }).pipe(
-    Effect.tap((result) => releaseUnusedClaims(claimed.claimedPaths, result.message.attachments)),
-    Effect.tapError((error) =>
-      dispatchWasNotAccepted(error)
-        ? AttachmentClaims.releaseClaimedAttachments(claimed.claimedPaths)
-        : Effect.void,
-    ),
-  );
+  const context =
+    input.context &&
+    remapComposerContextAttachments(input.context, input.attachments, claimed.attachments);
+  return yield* threads
+    .sendToThread({ ...input, ...(context && { context }), attachments: claimed.attachments })
+    .pipe(
+      Effect.tap((result) => releaseUnusedClaims(claimed.claimedPaths, result.message.attachments)),
+      Effect.tapError((error) =>
+        dispatchWasNotAccepted(error)
+          ? AttachmentClaims.releaseClaimedAttachments(claimed.claimedPaths)
+          : Effect.void,
+      ),
+    );
 });
 
 export const makeAttachmentSender = Effect.gen(function* () {

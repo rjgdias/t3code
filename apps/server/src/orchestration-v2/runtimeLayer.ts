@@ -25,6 +25,8 @@ import * as TeammateMemory from "../teammates/TeammateMemory.ts";
 import * as TeammateService from "../teammates/TeammateService.ts";
 import * as TeammateEventService from "../teammates/TeammateEventService.ts";
 import * as TeammateEventStore from "../teammates/TeammateEventStore.ts";
+import * as TeammateRequestService from "../teammates/TeammateRequestService.ts";
+import * as TeammateRequestStore from "../teammates/TeammateRequestStore.ts";
 import * as TeammateStore from "../teammates/TeammateStore.ts";
 import * as BackgroundCompactionService from "./BackgroundCompactionService.ts";
 import * as CheckpointCaptureService from "./CheckpointCaptureService.ts";
@@ -368,6 +370,16 @@ const layerTeammatesProvided = TeammateService.layer.pipe(
   // Layers memoize by reference, so runtime policy and the MCP tools read this same store.
   Layer.provideMerge(Layer.merge(TeammateStore.layer, layerTeammateMemoryProvided)),
 );
+const layerTeammateRequestsProvided = TeammateRequestService.layer.pipe(
+  Layer.provide(
+    Layer.mergeAll(
+      layerTeammatesProvided,
+      layerThreadManagementProvided,
+      layerProjectService,
+      TeammateRequestStore.layer,
+    ),
+  ),
+);
 const layerTeammateEventsProvided = TeammateEventService.layer.pipe(
   Layer.provide(
     Layer.mergeAll(
@@ -489,6 +501,7 @@ export const layerProduction = Layer.mergeAll(
   layerThreadWorkspaceServiceProvided,
   layerTeammatesProvided,
   layerTeammateEventsProvided,
+  layerTeammateRequestsProvided,
   layerSecretRequestsProvided,
   layerFeedbackStoreProvided,
   GuestShareService.layer.pipe(Layer.provide(layerOrchestratorProvided)),

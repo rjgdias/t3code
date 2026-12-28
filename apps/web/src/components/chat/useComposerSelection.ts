@@ -7,12 +7,11 @@ import type { ServerProvider } from "@t3tools/contracts/server";
 import type { UnifiedSettings } from "@t3tools/contracts/settings";
 import { createModelSelection, normalizeSelectionOptions } from "@t3tools/shared/model";
 import { useMessages } from "gt-react";
-import type { Dispatch } from "react";
 import type { ComposerThreadTarget, DraftSessionState } from "../../composerDraftStore";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { useApplyThreadModelPick } from "./useApplyThreadModelPick";
 import type { deriveThreadStructureRuntime } from "@t3tools/client-runtime/state/thread-execution";
-import { type SetStateAction } from "react";
+import type { EmptyThreadWorkspace } from "./emptyThreadWorkspace";
 import { useNavigate } from "@tanstack/react-router";
 import { toastManager } from "../ui/toast";
 import { resolveAppModelSelectionForInstance } from "../../modelSelection";
@@ -50,12 +49,7 @@ interface ComposerSelectionInput {
   readonly runtimeMode: RuntimeMode;
   readonly isLocalDraftThread: boolean;
   readonly canOverrideServerThreadEnvMode: boolean;
-  readonly setPendingServerThreadEnvModeEntry: Dispatch<
-    SetStateAction<{ readonly threadId: ThreadId; readonly mode: DraftThreadEnvMode } | null>
-  >;
-  readonly setPendingServerThreadStartFromOriginByThreadId: Dispatch<
-    SetStateAction<Record<string, boolean>>
-  >;
+  readonly setEmptyThreadWorkspace: (threadId: ThreadId, choice: EmptyThreadWorkspace) => void;
   readonly scheduleComposerFocus: () => void;
 }
 
@@ -83,8 +77,7 @@ export function useComposerSelection(input: ComposerSelectionInput) {
     runtimeMode,
     isLocalDraftThread,
     canOverrideServerThreadEnvMode,
-    setPendingServerThreadEnvModeEntry,
-    setPendingServerThreadStartFromOriginByThreadId,
+    setEmptyThreadWorkspace,
     scheduleComposerFocus,
   } = input;
   const messages = useMessages();
@@ -255,7 +248,7 @@ export function useComposerSelection(input: ComposerSelectionInput) {
     if (multipleModelSelections !== null) return;
     cancelHeldComposerSend(composerTargetKey(composerDraftTarget));
     if (canOverrideServerThreadEnvMode) {
-      if (activeThread) setPendingServerThreadEnvModeEntry({ threadId: activeThread.id, mode });
+      if (activeThread) setEmptyThreadWorkspace(activeThread.id, { mode });
       scheduleComposerFocus();
       return;
     }
@@ -280,11 +273,7 @@ export function useComposerSelection(input: ComposerSelectionInput) {
   const onStartFromOriginChange = (nextStartFromOrigin: boolean) => {
     cancelHeldComposerSend(composerTargetKey(composerDraftTarget));
     if (canOverrideServerThreadEnvMode && activeThreadId !== undefined) {
-      setPendingServerThreadStartFromOriginByThreadId((current) =>
-        current[activeThreadId] === nextStartFromOrigin
-          ? current
-          : { ...current, [activeThreadId]: nextStartFromOrigin },
-      );
+      setEmptyThreadWorkspace(activeThreadId, { startFromOrigin: nextStartFromOrigin });
       return;
     }
     if (isLocalDraftThread) {

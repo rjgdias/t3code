@@ -243,6 +243,7 @@ export const make = Effect.gen(function* () {
       teammateMemory: true,
       secondBrainGraph: true,
       teammateEvents: true,
+      teammateMentions: true,
       linkedThreadRefreshes: true,
       issueLinkedThreads: true,
       guestShareList: true,

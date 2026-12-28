@@ -3,6 +3,7 @@ import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import * as Effect from "effect/Effect";
 
 import * as TeammateMemory from "../../../teammates/TeammateMemory.ts";
+import * as TeammateRequestService from "../../../teammates/TeammateRequestService.ts";
 import * as TeammateStore from "../../../teammates/TeammateStore.ts";
 import { assertNotLinked } from "../../linkOrigin.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
@@ -76,6 +77,28 @@ export const layer = McpToolAccess.toLayer(TeammateToolkit, {
         suggestionId: id,
         status: "Waiting for the user on this teammate's page. It is not remembered yet.",
       };
+    }),
+  ),
+  t3_teammate_ask_decision: McpToolAccess.writes(({ summary }) =>
+    Effect.gen(function* () {
+      const caller = yield* loadCaller();
+      yield* assertNotLinked(caller, "pause this environment's teammates");
+      const senderThreadId = caller.scope.thread?.threadId;
+      if (senderThreadId === undefined) {
+        return yield* new OrchestratorMcpFailure({
+          code: "capability_denied",
+          message: "Only a teammate's own agent can call this.",
+        });
+      }
+      const requests = yield* TeammateRequestService.TeammateRequestService;
+      yield* requests
+        .askDecision({ senderThreadId, summary })
+        .pipe(
+          Effect.mapError(
+            ({ message }) => new OrchestratorMcpFailure({ code: "invalid_request", message }),
+          ),
+        );
+      return { next: "The user was asked. Say where the work stands and end your turn." };
     }),
   ),
 });

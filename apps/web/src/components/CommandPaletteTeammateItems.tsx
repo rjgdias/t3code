@@ -40,6 +40,14 @@ export function useCommandPaletteTeammateItems(
             run: async () =>
               openTeammateDialog({ kind: "create", ...projectOfThread(activeThread) }),
           },
+          {
+            kind: "action" as const,
+            value: "action:create-code-team",
+            searchTerms: ["create code team", "planner", "reviewer", "tester", "agents"],
+            title: gt`Create a code team`,
+            icon: <UsersRoundIcon className={ITEM_ICON_CLASS} />,
+            run: async () => openTeammateDialog({ kind: "team", ...projectOfThread(activeThread) }),
+          },
         ]),
     {
       kind: "action",

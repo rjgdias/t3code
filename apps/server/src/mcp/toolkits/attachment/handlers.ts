@@ -12,6 +12,7 @@ import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as Upload from "../../../assets/AttachmentUpload.ts";
 import * as Claims from "../../../orchestration-v2/AttachmentClaims.ts";
 import * as ThreadMessageIntake from "../../../orchestration-v2/ThreadMessageIntake.ts";
+import * as TeammateRequestService from "../../../teammates/TeammateRequestService.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import {
   isThreadManagementError,
@@ -142,41 +143,51 @@ export const layer = McpToolAccess.toLayer(
               projection.thread.id,
               input,
             );
-            const result = yield* sendToThread({
-              retryable: input.clientRequestId !== undefined,
-              projectId: projection.thread.projectId,
-              threadId: projection.thread.id,
-              commandId,
-              messageId,
-              ...(caller === undefined ? {} : { senderThreadId: caller.id }),
-              // A linked environment's agent has no thread here; the link names it.
-              ...(caller === undefined && scope.client?.senderThread !== undefined
-                ? { linkedSender: scope.client.senderThread }
-                : {}),
-              text: input.message ?? "",
-              attachments,
-              mode: "auto",
-              createdBy: "agent",
-              creationSource: "mcp",
-            }).pipe(
-              Effect.mapError((error) => {
-                switch (error._tag) {
-                  case "AttachmentSendConflictError":
-                    return new OrchestratorMcpFailure({
-                      code: "invalid_request",
-                      message: error.message,
-                    });
-                  case "AttachmentClaimError":
-                    return new OrchestratorMcpFailure({
-                      code: "orchestration_error",
-                      message: error.message,
-                    });
-                  default:
-                    return isThreadManagementError(error)
-                      ? threadManagementFailure(error)
-                      : dispatchFailure(error);
-                }
-              }),
+            const result = yield* TeammateRequestService.sendAsPass(
+              {
+                senderThreadId: caller?.id,
+                targetThreadId: projection.thread.id,
+                messageId,
+                onRefused: (message) =>
+                  new OrchestratorMcpFailure({ code: "thread_not_sendable", message }),
+              },
+              ({ queue }) =>
+                sendToThread({
+                  retryable: input.clientRequestId !== undefined,
+                  projectId: projection.thread.projectId,
+                  threadId: projection.thread.id,
+                  commandId,
+                  messageId,
+                  ...(caller === undefined ? {} : { senderThreadId: caller.id }),
+                  // A linked environment's agent has no thread here; the link names it.
+                  ...(caller === undefined && scope.client?.senderThread !== undefined
+                    ? { linkedSender: scope.client.senderThread }
+                    : {}),
+                  text: input.message ?? "",
+                  attachments,
+                  mode: queue ? "queue" : "auto",
+                  createdBy: "agent",
+                  creationSource: "mcp",
+                }).pipe(
+                  Effect.mapError((error) => {
+                    switch (error._tag) {
+                      case "AttachmentSendConflictError":
+                        return new OrchestratorMcpFailure({
+                          code: "invalid_request",
+                          message: error.message,
+                        });
+                      case "AttachmentClaimError":
+                        return new OrchestratorMcpFailure({
+                          code: "orchestration_error",
+                          message: error.message,
+                        });
+                      default:
+                        return isThreadManagementError(error)
+                          ? threadManagementFailure(error)
+                          : dispatchFailure(error);
+                    }
+                  }),
+                ),
             );
             return {
               threadId: projection.thread.id,

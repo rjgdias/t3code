@@ -11,7 +11,9 @@ import {
   type TeammateEntry,
 } from "@t3tools/client-runtime/state/teammates";
 import { ThreadId, type EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { TeammateStorageProblem } from "@t3tools/contracts/teammate";
+import type { TeammateRequest } from "@t3tools/contracts/teammateRequest";
 import { useMessages } from "gt-react";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
@@ -192,6 +194,35 @@ export function useTeammateThreadKeys(): ReadonlySet<string> {
 /** The conversations of visible teammates, which their faces open. */
 export function useTeammateMainThreadKeys(): ReadonlySet<string> {
   return useAtomValue(teammateMainThreadKeysAtom);
+}
+
+const NO_REQUESTS: ReadonlyArray<TeammateRequest> = [];
+
+/** Whether the environment takes messages for its teammates. An older server does not. */
+export function useTeammateMentionsSupported(environmentId: EnvironmentId | null): boolean {
+  return useAtomValue(
+    environmentServerConfigsAtom,
+    (configs) =>
+      environmentId !== null &&
+      configs.get(environmentId)?.environment.capabilities.teammateMentions === true,
+  );
+}
+
+/** The requests a thread made to teammates, or takes part in as a teammate's conversation. */
+export function useTeammateRequests(
+  thread: ScopedThreadRef | null,
+): ReadonlyArray<TeammateRequest> {
+  const supported = useTeammateMentionsSupported(thread?.environmentId ?? null);
+  const query = useEnvironmentQuery(
+    thread !== null && supported
+      ? serverEnvironment.teammateRequestsLive({
+          environmentId: thread.environmentId,
+          input: { threadId: thread.threadId },
+        })
+      : null,
+    useMessages(),
+  );
+  return query.data ?? NO_REQUESTS;
 }
 
 /** The event side of the environment's routines. An older server has none and cannot make one. */

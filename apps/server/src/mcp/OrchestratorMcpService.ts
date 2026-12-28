@@ -204,6 +204,7 @@ import {
 import { WITHHELD, withoutWebhookUrlToken } from "../scheduledTasks/webhookUrlToken.ts";
 import * as SecretRequests from "../secrets/SecretRequests.ts";
 import * as PeerForwarding from "../peer/PeerForwarding.ts";
+import * as TeammateRequestService from "../teammates/TeammateRequestService.ts";
 import * as TeammateStore from "../teammates/TeammateStore.ts";
 import * as RemoteDelegation from "../peer/RemoteDelegation.ts";
 
@@ -4646,49 +4647,57 @@ const make = Effect.gen(function* () {
       yield* assertTargetWithinLimits(limits, target.thread, scope.client);
       yield* assertSendableThread(target.thread, parent?.thread.id);
 
-      const mode = input.mode ?? "auto";
       const key = yield* requestKey(input.clientRequestId);
       const messageId = stableOperationMessageId({
         scope,
         requestKey: key,
         operation: "thread-send",
       });
-      const result = yield* threadManagement
-        .sendToThread({
-          projectId: target.thread.projectId,
-          commandId: stableCommandId({
-            scope,
-            requestKey: key,
-            operation: "thread-send",
-          }),
-          threadId: input.threadId,
-          ...(parent === undefined ? {} : { senderThreadId: parent.thread.id }),
-          // A linked environment's agent has no thread here; the link names it.
-          ...(parent === undefined && scope.client?.senderThread !== undefined
-            ? { linkedSender: scope.client.senderThread }
-            : {}),
+      const result = yield* TeammateRequestService.sendAsPass(
+        {
+          senderThreadId: parent?.thread.id,
+          targetThreadId: input.threadId,
           messageId,
-          text: input.message,
-          attachments: [],
-          mode,
-          ...(input.freshContext ? { freshContext: true } : {}),
-          ...(input.outputSchema === undefined ? {} : { outputSchema: input.outputSchema }),
-          createdBy: "agent",
-          creationSource: "mcp",
-        })
-        .pipe(
-          Effect.mapError((error) =>
-            isThreadManagementError(error)
-              ? threadManagementFailure(error)
-              : error._tag === "OrchestratorSteerBlockedByQuestionError" ||
-                  error._tag === "OrchestratorSubagentThreadReadOnlyError"
-                ? failure("thread_not_sendable", error.message)
-                : failure(
-                    "orchestration_error",
-                    `Unable to send to thread ${input.threadId}: ${userFacingDispatchErrorMessage(error) ?? errorMessage(error)}`,
-                  ),
-          ),
-        );
+          onRefused: (message) => failure("thread_not_sendable", message),
+        },
+        ({ queue }) =>
+          threadManagement
+            .sendToThread({
+              projectId: target.thread.projectId,
+              commandId: stableCommandId({
+                scope,
+                requestKey: key,
+                operation: "thread-send",
+              }),
+              threadId: input.threadId,
+              ...(parent === undefined ? {} : { senderThreadId: parent.thread.id }),
+              // A linked environment's agent has no thread here; the link names it.
+              ...(parent === undefined && scope.client?.senderThread !== undefined
+                ? { linkedSender: scope.client.senderThread }
+                : {}),
+              messageId,
+              text: input.message,
+              attachments: [],
+              mode: queue ? "queue" : (input.mode ?? "auto"),
+              ...(input.freshContext ? { freshContext: true } : {}),
+              ...(input.outputSchema === undefined ? {} : { outputSchema: input.outputSchema }),
+              createdBy: "agent",
+              creationSource: "mcp",
+            })
+            .pipe(
+              Effect.mapError((error) =>
+                isThreadManagementError(error)
+                  ? threadManagementFailure(error)
+                  : error._tag === "OrchestratorSteerBlockedByQuestionError" ||
+                      error._tag === "OrchestratorSubagentThreadReadOnlyError"
+                    ? failure("thread_not_sendable", error.message)
+                    : failure(
+                        "orchestration_error",
+                        `Unable to send to thread ${input.threadId}: ${userFacingDispatchErrorMessage(error) ?? errorMessage(error)}`,
+                      ),
+              ),
+            ),
+      );
       // The key alone names the send, so a replay under it would drop a different message unseen.
       // Compare with what the first send stored, not the message a user may since have edited;
       // with its events pruned, the replay stands.

@@ -67,6 +67,7 @@ export function composerCommandKeyHandler(input: {
   readonly setComposerDraftPrompt: (
     target: ChatComposerProps["composerDraftTarget"],
     prompt: string,
+    teammateMentions: readonly [],
   ) => void;
   readonly setComposerDraftThreadContexts: (
     target: ChatComposerProps["composerDraftTarget"],
@@ -147,7 +148,7 @@ export function composerCommandKeyHandler(input: {
     mentions: ComposerPromptHistoryMentions,
   ) => {
     promptRef.current = nextPrompt;
-    setComposerDraftPrompt(composerDraftTarget, nextPrompt);
+    setComposerDraftPrompt(composerDraftTarget, nextPrompt, []);
     setComposerDraftThreadContexts(composerDraftTarget, mentions.threadContexts);
     setComposerDraftEnvironmentContexts(composerDraftTarget, mentions.environmentContexts);
     setComposerCursor(collapseExpandedComposerCursor(nextPrompt, nextPrompt.length));

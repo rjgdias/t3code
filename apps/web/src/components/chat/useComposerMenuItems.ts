@@ -28,6 +28,11 @@ import {
 import { formatProviderSkillDisplayName } from "@t3tools/shared/inlineSkills";
 import { matchesPullRequestQuery } from "@t3tools/shared/pullRequestComposerTrigger";
 
+import {
+  matchComposerTeammates,
+  type TeammateMention,
+} from "@t3tools/client-runtime/teammate-mentions";
+import type { TeammateEntry } from "@t3tools/client-runtime/state/teammates";
 import type { ComposerTrigger } from "../../composer-logic";
 import type { DraftId } from "../../composerDraftStore";
 import { basenameOfPath } from "../../pierre-icons";
@@ -95,6 +100,7 @@ export function useComposerMenuItems({
   workspaceSkillsScanning,
   questionAttachmentTarget,
   modelMentions,
+  teammates,
 }: {
   readonly composerTrigger: ComposerTrigger | null;
   readonly environmentId: EnvironmentId;
@@ -121,6 +127,12 @@ export function useComposerMenuItems({
     readonly instanceEntries: ReadonlyArray<ProviderInstanceEntry>;
     readonly modelOptionsByInstance: ReadonlyMap<ProviderInstanceId, ReadonlyArray<ModelEsque>>;
   };
+  /** Null where a message cannot go to teammates. */
+  readonly teammates: {
+    readonly entries: ReadonlyArray<TeammateEntry>;
+    readonly mentions: ReadonlyArray<TeammateMention>;
+    readonly projectId: ProjectId | null;
+  } | null;
 }) {
   const gt = useGT();
   const messages = useMessages();
@@ -229,7 +241,18 @@ export function useComposerMenuItems({
   const results = ((): ComposerCommandItem[] => {
     if (!composerTrigger) return [];
     if (composerTrigger.kind === "path") {
+      const matched =
+        teammates === null
+          ? null
+          : matchComposerTeammates({
+              ...teammates,
+              environmentId,
+              threadId: activeThreadId,
+              projects,
+              query: pathTriggerQuery,
+            });
       return [
+        ...(matched?.placement === "first" ? matched.items : []),
         ...matchComposerThreadItems(
           {
             shells: environmentThreadShells,
@@ -279,6 +302,8 @@ export function useComposerMenuItems({
             .slice(0, Math.max(0, entry.path.lastIndexOf("/")))
             .normalize("NFC"),
         })),
+        // Held back while files load, or one of them would be the highlighted row until they come.
+        ...(matched?.placement === "last" && !workspaceEntries.isPending ? matched.items : []),
       ];
     }
     if (composerTrigger.kind === "slash-command") {

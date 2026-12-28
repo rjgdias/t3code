@@ -44,6 +44,7 @@ import {
   deleteThread,
   editQueuedRun,
   interruptThreadTurn,
+  createEmptyThread,
   forkSideChat,
   forkThreadFromRun,
   markThreadUnread,
@@ -364,6 +365,7 @@ export function createThreadEnvironmentAtoms<R, E>(
     revertCheckpoint: threadCommand("revert-checkpoint", revertThreadCheckpoint),
     stopSession: threadCommand("stop-session", stopThreadSession),
     forkFromRun: threadCommand("fork-from-run", forkThreadFromRun, (input) => input.sourceThreadId),
+    createEmpty: threadCommand("create-empty", createEmptyThread),
     forkSideChat: threadCommand("fork-side-chat", forkSideChat, (input) => input.sourceThreadId),
     mergeBack: createEnvironmentCommand(runtime, {
       label: "environment-data:commands:thread:merge-back",

@@ -2,7 +2,7 @@ import type { TeammateEntry } from "@t3tools/client-runtime/state/teammates";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import { Link } from "@tanstack/react-router";
 import { T, useGT, useMessages, Var } from "gt-react";
-import { MoreHorizontalIcon, PlusIcon } from "lucide-react";
+import { MoreHorizontalIcon, PlusIcon, UsersRoundIcon } from "lucide-react";
 
 import { useEnvironments } from "../../state/environments";
 import { useEnvironmentsWithScope } from "../../state/session";
@@ -87,15 +87,26 @@ export function TeammatesSettings() {
           </T>
         }
         headerAction={
-          <Button
-            size="xs"
-            variant="ghost-muted"
-            disabled={!canCreate}
-            onClick={() => openTeammateDialog({ kind: "create" })}
-          >
-            <PlusIcon />
-            <T>New teammate</T>
-          </Button>
+          <div className="flex flex-wrap justify-end gap-1">
+            <Button
+              size="xs"
+              variant="ghost-muted"
+              disabled={!canCreate}
+              onClick={() => openTeammateDialog({ kind: "team" })}
+            >
+              <UsersRoundIcon />
+              <T>Create a code team</T>
+            </Button>
+            <Button
+              size="xs"
+              variant="ghost-muted"
+              disabled={!canCreate}
+              onClick={() => openTeammateDialog({ kind: "create" })}
+            >
+              <PlusIcon />
+              <T>New teammate</T>
+            </Button>
+          </div>
         }
       >
         {supporting.length === 0 ? (

@@ -5,9 +5,15 @@ import {
 } from "@t3tools/client-runtime/teammate-event-draft";
 import type { TeammateEntry } from "@t3tools/client-runtime/state/teammates";
 import type { ProjectId } from "@t3tools/contracts/baseSchemas";
+import {
+  clampManagedRuntimeMode,
+  type ManagedPolicySummary,
+} from "@t3tools/contracts/managedPolicy";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import type { ScheduledTaskUpsertInput } from "@t3tools/contracts/scheduledTask";
+
+import { resolveCompatibleRuntimeMode } from "../chat/runtimeModeConfig";
 
 export interface TeammateDraft {
   readonly name: string;
@@ -81,6 +87,22 @@ export function draftOfTeammate({
     projectKey: projectKeyOf({ environmentId, id: mainThread?.projectId ?? teammate.projectId }),
     modelSelection: mainThread?.modelSelection ?? teammate.modelSelection,
   };
+}
+
+/**
+ * The permission mode a teammate starts in: `wanted`, as far as the policy and the provider allow
+ * it. The choice itself stays with the draft, so it counts again once a provider offers it.
+ */
+export function teammatePermission(input: {
+  readonly wanted: RuntimeMode;
+  readonly supportedModes: ReadonlyArray<RuntimeMode> | undefined;
+  readonly managedPolicy: ManagedPolicySummary | undefined;
+}) {
+  const { wanted, managedPolicy } = input;
+  return resolveCompatibleRuntimeMode(
+    clampManagedRuntimeMode(managedPolicy, wanted) ?? wanted,
+    input.supportedModes,
+  );
 }
 
 /** A routine is a scheduled task that continues the teammate's own conversation. */

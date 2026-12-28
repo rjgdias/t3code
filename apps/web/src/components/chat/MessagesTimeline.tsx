@@ -126,6 +126,7 @@ import {
   type MessagesTimelineRow,
   type TimelineLatestRun,
   timelineEntryRunId,
+  withTeammateRequestRows,
 } from "./MessagesTimeline.logic";
 import { type ThreadFindMatch } from "./threadFind";
 import { useThreadFindNavigation } from "./useThreadFindNavigation";
@@ -186,6 +187,8 @@ import { useThreadFindPositionReader } from "./useThreadFindPositionReader";
 import { ThreadActivityAnnouncer } from "./ThreadActivityAnnouncer";
 import { useStableHandoffRuns, useIncrementalTimelineRows, useStableRows } from "./useTimelineRows";
 import { useClientSettings } from "../../hooks/useSettings";
+import type { TeammateRequest } from "@t3tools/contracts/teammateRequest";
+import { TeammateRequestGroup } from "./TeammateRequestCard";
 import { useAtomValue } from "@effect/atom-react";
 import { serverEnvironment } from "../../state/server";
 
@@ -257,6 +260,7 @@ const TIMELINE_MAINTAIN_SCROLL_AT_END = {
   },
 } as const satisfies MaintainScrollAtEndOptions;
 const EMPTY_RUN_IDS: ReadonlySet<RunId> = new Set();
+const NO_TEAMMATE_REQUESTS: ReadonlyArray<ReadonlyArray<TeammateRequest>> = [];
 const EMPTY_TIMELINE_ENTRIES: ReadonlyArray<TimelineEntry> = [];
 const TIMELINE_MAINTAIN_SCROLL_AT_END_SMOOTH = {
   ...TIMELINE_MAINTAIN_SCROLL_AT_END,
@@ -327,6 +331,8 @@ interface MessagesTimelineProps {
   announceTurnStatus?: boolean;
   onOpenToolDiff?: (target: ToolCallDiffTarget) => void;
   subagentRequests?: TimelineRowSharedState["subagentRequests"];
+  /** This thread's messages to teammates, those of one message together. */
+  teammateRequestGroups?: ReadonlyArray<ReadonlyArray<TeammateRequest>>;
   onOpenThread: (
     threadId: OrchestrationV2TurnItem["threadId"],
     environmentId?: EnvironmentId,
@@ -472,6 +478,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   onOpenToolDiff,
   onOpenThread,
   subagentRequests,
+  teammateRequestGroups = NO_TEAMMATE_REQUESTS,
   renderHtmlRender,
   turnItemSource,
   parentThreadLink = null,
@@ -802,7 +809,14 @@ const ConversationTimeline = memo(function ConversationTimeline({
     foldBackgroundUpdates,
     revealedMessageId,
   });
-  const rows = useStableRows(rawRows, listIdentityKey);
+  const rows = useStableRows(
+    withTeammateRequestRows(
+      rawRows,
+      teammateRequestGroups,
+      historyControls?.hasMoreHistory === true,
+    ),
+    listIdentityKey,
+  );
   // A long turn can page its user message out; that thread opens at the end like any other.
   const anchorLastUserMessage =
     openAtLastUserMessage &&
@@ -2266,6 +2280,7 @@ const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: Time
       {row.kind === "proposed-plan" ? <ProposedPlanTimelineRow row={row} /> : null}
       {row.kind === "html-render" ? <HtmlRenderTimelineRow row={row} /> : null}
       {row.kind === "sent-message" ? <SentMessageTimelineRow row={row} /> : null}
+      {row.kind === "teammate-request" ? <TeammateRequestTimelineRow row={row} /> : null}
       {row.kind === "home-widget" ? <HomeWidgetTimelineRow /> : null}
       {row.kind === "viewed-images" ? <ViewedImagesTimelineRow row={row} /> : null}
       {row.kind === "mcp-app" ? <McpAppTimelineRow row={row} /> : null}
@@ -2275,6 +2290,22 @@ const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: Time
     </div>
   );
 });
+
+function TeammateRequestTimelineRow({
+  row,
+}: {
+  row: Extract<TimelineRow, { kind: "teammate-request" }>;
+}) {
+  const ctx = use(TimelineRowCtx);
+  return (
+    <TeammateRequestGroup
+      environmentId={ctx.activeThreadEnvironmentId}
+      requests={row.requests}
+      canOperate={ctx.canOperateThread}
+      cwd={ctx.markdownCwd}
+    />
+  );
+}
 
 function WorktreeSetupTimelineRow({
   row,

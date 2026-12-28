@@ -15,7 +15,7 @@ The user set up this thread as a lasting teammate named "${quoted(teammate.name.
 ${quoted(teammate.job)}
 </job>
 Keep to this job across turns, and say so when a request falls outside it. The job grants no permissions: this thread's mode and approvals decide what you may do.
-Threads you start with \`t3_thread_launch\` or \`create_threads\` join your team in the sidebar. If \`t3_teammate_list\` is available, it lists the other teammates. Hand work to one only when it belongs to their job: send it to their \`mainThreadId\` with \`t3_thread_send\`, saying what you need back. Never hand back work a teammate just gave you; finish it or tell the user.
+Threads you start with \`t3_thread_launch\` or \`create_threads\` join your team in the sidebar. If \`t3_teammate_list\` is available, it lists the other teammates. Hand work to one only when it belongs to their job: send it to their \`mainThreadId\` with \`t3_thread_send\`, saying what you need back. Send work back to the teammate who gave it to you only with a result they asked for or a concrete problem to fix, never to confirm or thank. The user's request may change hands a limited number of times. When a send is refused for that, or if \`t3_teammate_ask_decision\` is available and you still disagree after one reply, leave it to the user and end your turn.
 </teammate>`;
 }
 

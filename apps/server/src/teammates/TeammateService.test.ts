@@ -1,7 +1,7 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
-import { CommandId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { CommandId, MessageId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { TeammateId, type TeammateSaveInput } from "@t3tools/contracts/teammate";
 import * as Effect from "effect/Effect";
@@ -250,5 +250,40 @@ it.effect("keeps a thread in one team, and conversations in none", () =>
 
     yield* teammates.setTeamThread({ threadId, teammateId: null });
     assert.deepStrictEqual(yield* teams, [[], []]);
+  }).pipe(Effect.scoped, Effect.provide(layerTest)),
+);
+
+it.effect("undoes a creation only while nothing was edited or used", () =>
+  Effect.gen(function* () {
+    const { teammates, threads, store, thread } = yield* setup;
+    const lia = (yield* teammates.save(input({ role: "planner" }))).teammate;
+    const noa = (yield* teammates.save(input({ id: NOA, name: "Noa" }))).teammate;
+    const undo = ({ id, updatedAt }: typeof lia) =>
+      teammates.delete({ id, onlyIfUntouched: { updatedAt } });
+
+    const taken = yield* teammates
+      .save(input({ id: TeammateId.make("again"), role: "planner" }))
+      .pipe(Effect.flip);
+    assert.strictEqual(taken.reason, "role-taken");
+
+    yield* threads.sendToThread({
+      projectId,
+      commandId: CommandId.make("use"),
+      threadId: noa.mainThreadId,
+      messageId: MessageId.make("use"),
+      text: "Hello",
+      attachments: [],
+      mode: "auto",
+      createdBy: "user",
+      creationSource: "web",
+    });
+    assert.strictEqual((yield* undo(noa).pipe(Effect.flip)).reason, "in-use");
+    yield* undo(lia);
+    assert.deepStrictEqual(
+      (yield* store.list).map(({ id }) => id),
+      [NOA],
+    );
+    assert.isNotNull((yield* thread(lia.mainThreadId))?.deletedAt ?? "gone");
+    yield* teammates.save(input({ id: TeammateId.make("again"), role: "planner" }));
   }).pipe(Effect.scoped, Effect.provide(layerTest)),
 );

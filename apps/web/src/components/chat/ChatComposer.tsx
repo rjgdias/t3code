@@ -95,7 +95,11 @@ import {
   secretRequestFailureMessage,
   type PastedSecretSource,
 } from "@t3tools/client-runtime/secret-request";
-import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
+import {
+  scopedThreadKey,
+  scopeProjectRef,
+  scopeThreadRef,
+} from "@t3tools/client-runtime/environment";
 import { isTriggerAtPromptStart, serializeComposerFileLink } from "@t3tools/shared/composerTrigger";
 import {
   canFallbackLocalFileToPath,
@@ -255,6 +259,10 @@ import {
 } from "@t3tools/client-runtime/composer-editor/inline-context-references";
 import { endsWithDividerOrClosedCodeBlock } from "@t3tools/client-runtime/composer-editor/rich-text-doc";
 import {
+  followTeammateChips,
+  type TeammateChip,
+} from "@t3tools/client-runtime/composer-editor/teammate-chips";
+import {
   attachmentContextRecord,
   copyableAttachmentContextRecord,
   previewAnnotationContextId,
@@ -294,6 +302,14 @@ import {
   type ComposerStopHandle,
 } from "./ComposerPrimaryActions";
 import { ComposerFooterPrimaryActions } from "./ComposerFooterControls";
+import { useTeammateRecipients, useTeammateRecipientsBanner } from "./TeammateMentionBanner";
+import { useTeammateMentionsSupported, useTeammates } from "../../state/teammates";
+import {
+  newTeammateMention,
+  type TeammateMention,
+  teammateMentionSource,
+} from "@t3tools/client-runtime/teammate-mentions";
+import { MAX_TEAMMATE_MENTIONS } from "@t3tools/contracts/teammateRequest";
 import { FileLinkOpenerContext } from "../files/fileLinkOpener";
 import { openFileLinkFromChat } from "../files/FilePreviewDialog";
 import { ComposerPendingUserInputPanel } from "./ComposerPendingUserInputPanel";
@@ -684,6 +700,7 @@ const LazyComposerAddProviderDialog = lazy(() =>
   })),
 );
 
+const NO_TEAMMATE_MENTIONS: ReadonlyArray<TeammateMention> = [];
 const NO_PROVIDER_SKILLS: ServerProvider["skills"] = [];
 const NO_PROVIDER_SLASH_COMMANDS: ServerProvider["slashCommands"] = [];
 
@@ -1205,6 +1222,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           : null
       : null);
   const setComposerDraftPrompt = useComposerDraftStore((store) => store.setPrompt);
+  const addComposerDraftTeammateMentions = useComposerDraftStore(
+    (store) => store.addTeammateMentions,
+  );
   const addComposerDraftImages = useComposerDraftStore((store) => store.addImages);
   const removeComposerDraftImage = useComposerDraftStore((store) => store.removeImage);
   const replaceComposerDraftImageFile = useComposerDraftStore((store) => store.replaceImageFile);
@@ -1378,14 +1398,31 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     selectedModel,
     m,
   );
-  const sendDisabledReason =
-    externalSendDisabledReason ??
+  const threadSendDisabledReason =
     (multipleModelSelections?.length === 0 ? gt`Select at least one model.` : null) ??
     (activePendingProgress
       ? attachmentBlockReason
       : (attachmentBlockReason ??
         runtimeModeCeilingDenial ??
         (multipleModelSelections === null ? providerSendBlockReason : null)));
+  const teammateMentionsSupported = useTeammateMentionsSupported(environmentId);
+  const teammates = useTeammates();
+  const recipients = useTeammateRecipients({
+    environmentId,
+    mentions: isEditingQueuedMessage ? NO_TEAMMATE_MENTIONS : composerDraft.teammateMentions,
+    prompt,
+    multipleModels: multipleModelSelections !== null,
+    project: activeProjectId ? scopeProjectRef(environmentId, activeProjectId) : null,
+    folder: gitCwd,
+  });
+  const recipientsBanner = useTeammateRecipientsBanner(environmentId, recipients);
+  const sendsToTeammates = recipients !== null && !activePendingProgress;
+  // The thread's own model and permissions do not matter to a message its agent never gets.
+  const sendDisabledReason =
+    externalSendDisabledReason ??
+    (sendsToTeammates
+      ? (recipients.blockReason ?? attachmentBlockReason)
+      : threadSendDisabledReason);
   const isSendDisabled = sendDisabledReason !== null;
   const selectedProviderStatus = selectedProviderEntry?.snapshot ?? null;
   const selectedProviderSkills = selectedProviderStatus
@@ -1615,6 +1652,14 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     workspaceSkillsScanning,
     questionAttachmentTarget,
     modelMentions: { instanceEntries: providerInstanceEntries, modelOptionsByInstance },
+    teammates:
+      teammateMentionsSupported && !activePendingProgress && !isEditingQueuedMessage
+        ? {
+            entries: teammates,
+            mentions: composerDraft.teammateMentions,
+            projectId: activeProjectId,
+          }
+        : null,
   });
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- search results from the server decide whether text typed past a space is still a name
@@ -1866,7 +1911,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const saveComposerImageEditStable = useStableCallback(saveComposerImageEdit);
   // Stable after the callbacks it reads, so the compiler can cache the actions every chip reads.
   const expandImageStable = useStableCallback(expandComposerImage);
-  const composerContextActions = { ...composerContextActionsBase, expandImage: expandImageStable };
+  const composerContextActions = {
+    ...composerContextActionsBase,
+    expandImage: expandImageStable,
+    teammates: recipients?.chips,
+  };
   const buildContextClipboardFragmentStable = useStableCallback(buildContextClipboardFragment);
   const {
     loadThreadTranscript,
@@ -2110,6 +2159,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     contextIds: string[],
     textChanged: boolean,
     fromHistory = false,
+    teammateChips: ReadonlyArray<TeammateChip> = [],
   ) => {
     refreshWorkspaceSnapshotOnTyping();
     const updateTrigger = () => {
@@ -2136,7 +2186,18 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     if (textChanged) props.onPromptEdit();
     if (textChanged) pendingPromptHistoryRef.current = null;
     promptRef.current = nextPrompt;
-    setPrompt(nextPrompt);
+    if (textChanged) {
+      setComposerDraftPrompt(
+        composerDraftTarget,
+        nextPrompt,
+        followTeammateChips(
+          getComposerDraft(composerDraftTarget)?.teammateMentions ?? NO_TEAMMATE_MENTIONS,
+          teammateChips,
+        ),
+      );
+    } else {
+      setPrompt(nextPrompt);
+    }
     if (promptHistoryPositionRef.current?.position.recalled !== nextPrompt) {
       promptHistoryPositionRef.current = null;
     }
@@ -2523,7 +2584,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const submissionTarget = activePendingProgress ? "pending-user-input" : "provider-turn";
   const submissionBlocked = isComposerSubmissionBlocked({
     submissionTarget,
-    noProviderAvailable,
+    noProviderAvailable: noProviderAvailable && !sendsToTeammates,
     sendDisabledReason,
     attachmentBlockReason,
     environmentUnavailable: environmentUnavailable !== null,
@@ -2543,7 +2604,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     (speechInput.preparing ? gt`Preparing voice input` : null);
   const primaryActionEnvironmentUnavailable =
     environmentUnavailable !== null ||
-    (!activePendingProgress && (noProviderAvailable || projectSelectionRequired));
+    (!activePendingProgress &&
+      ((noProviderAvailable && !sendsToTeammates) || projectSelectionRequired));
   const composerSuggestionsVisible =
     composerMenuOpen && !hiddenThread && !speechInput.freezesEditor;
   const composerSuggestionListVisible = composerSuggestionsVisible && composerMenuItems.length > 0;
@@ -2897,6 +2959,32 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         addComposerDraftThreadContexts(attachmentDraftTarget, [record], {
           appendReference: false,
         });
+        setComposerHighlightedItemId(null);
+      }
+      return;
+    }
+    if (item.type === "teammate") {
+      if (trigger.kind !== "path") return;
+      if (item.full) {
+        toastManager.add({
+          type: "info",
+          title: gt`Up to ${{ count: MAX_TEAMMATE_MENTIONS }} teammates per message`,
+          description: gt`Remove one to add ${{ name: item.label }}.`,
+        });
+        return;
+      }
+      const mention = newTeammateMention(item.entry.teammate, snapshot.value, trigger.rangeStart);
+      const replacement = `${teammateMentionSource(mention.token)} `;
+      const replacementRangeEnd = extendReplacementRangeForTrailingSpace(
+        snapshot.value,
+        trigger.rangeEnd,
+        replacement,
+      );
+      const applied = applyPromptReplacement(trigger.rangeStart, replacementRangeEnd, replacement, {
+        expectedText: snapshot.value.slice(trigger.rangeStart, replacementRangeEnd),
+      });
+      if (applied) {
+        addComposerDraftTeammateMentions(composerDraftTarget, [mention]);
         setComposerHighlightedItemId(null);
       }
       return;
@@ -3617,34 +3705,36 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       ]
     : [];
   const bannerItems: readonly ComposerBannerStackItem[] =
-    runtimeModeCeilingDenial === undefined || activePendingProgress
-      ? [...props.bannerItems, ...replyBannerItems]
-      : [
-          ...props.bannerItems,
-          ...replyBannerItems,
-          {
-            id: "managed-runtime-mode",
-            variant: "warning",
-            icon: <BuildingIcon />,
-            title: runtimeModeCeilingDenial,
-            ...(runtimeModeCeilingFallback === undefined
-              ? {}
-              : {
-                  actions: (
-                    <Button
-                      size="xs"
-                      variant="ghost"
-                      onClick={() => handleRuntimeModeChange(runtimeModeCeilingFallback)}
-                    >
-                      <T>
-                        Switch to{" "}
-                        <Var>{m(runtimeModeConfig[runtimeModeCeilingFallback].label)}</Var>
-                      </T>
-                    </Button>
-                  ),
-                }),
-          },
-        ];
+    sendsToTeammates && recipientsBanner !== null
+      ? [...props.bannerItems, ...replyBannerItems, recipientsBanner.item]
+      : runtimeModeCeilingDenial === undefined || activePendingProgress
+        ? [...props.bannerItems, ...replyBannerItems]
+        : [
+            ...props.bannerItems,
+            ...replyBannerItems,
+            {
+              id: "managed-runtime-mode",
+              variant: "warning",
+              icon: <BuildingIcon />,
+              title: runtimeModeCeilingDenial,
+              ...(runtimeModeCeilingFallback === undefined
+                ? {}
+                : {
+                    actions: (
+                      <Button
+                        size="xs"
+                        variant="ghost"
+                        onClick={() => handleRuntimeModeChange(runtimeModeCeilingFallback)}
+                      >
+                        <T>
+                          Switch to{" "}
+                          <Var>{m(runtimeModeConfig[runtimeModeCeilingFallback].label)}</Var>
+                        </T>
+                      </Button>
+                    ),
+                  }),
+            },
+          ];
   const shelfItems = hasBlockingComposerTopDrawer
     ? bannerItems.filter(
         (item) =>
@@ -5402,6 +5492,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                         ? gt`Message ${{ title: activeThread.title }}`
                         : gt({ context: "noun, label of the message input" })`Message`
                     }
+                    teammateMentions={
+                      activePendingProgress || isEditingQueuedMessage
+                        ? NO_TEAMMATE_MENTIONS
+                        : composerDraft.teammateMentions
+                    }
+                    ariaDescribedBy={sendsToTeammates ? recipientsBanner?.describedBy : undefined}
                     suggestionListId={composerSuggestionListId}
                     activeSuggestionId={
                       composerSuggestionListVisible && activeComposerMenuItem
@@ -5581,7 +5677,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     compact={isComposerPrimaryActionsCompact}
                     canOperateThread={canOperateThread}
                     pendingAction={pendingPrimaryAction}
-                    isRunning={(phase === "running" || phase === "connecting") && !draftRunsLocally}
+                    isRunning={
+                      (phase === "running" || phase === "connecting") &&
+                      !draftRunsLocally &&
+                      !sendsToTeammates
+                    }
+                    sendLabel={sendsToTeammates ? recipients.sendLabel : undefined}
                     canInterrupt={canInterrupt}
                     runId={activeThread?.runtime?.activeRunId ?? null}
                     followUpBehavior={followUpBehavior}
@@ -5603,7 +5704,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     onPreviousPendingQuestion={onPreviousActivePendingUserInputQuestion}
                     onInterrupt={handleInterruptPrimaryActionStable}
                     stopRef={footerStopRef}
-                    compactBeforeSendTokens={props.resumeCompactionTokens}
+                    compactBeforeSendTokens={sendsToTeammates ? null : props.resumeCompactionTokens}
                     hideCompactToggle={false}
                     keepFullHistory={props.keepFullHistory}
                     onToggleKeepFullHistory={props.onToggleKeepFullHistory}

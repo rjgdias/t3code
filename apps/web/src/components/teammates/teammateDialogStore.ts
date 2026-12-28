@@ -22,6 +22,7 @@ export type RoutinesStart =
 
 export type TeammateDialogRequest =
   | { readonly kind: "create"; readonly project?: ScopedProjectRef }
+  | { readonly kind: "team"; readonly project?: ScopedProjectRef | undefined }
   | { readonly kind: "edit"; readonly key: string }
   | {
       readonly kind: "routines";

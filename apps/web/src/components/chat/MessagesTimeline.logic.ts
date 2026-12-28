@@ -27,6 +27,7 @@ import {
 } from "@t3tools/client-runtime/user-message";
 import type { CutOffRun } from "@t3tools/client-runtime/state/thread-history-merge";
 import type { HandoffTimelineRun } from "@t3tools/client-runtime/handoff";
+import type { TeammateRequest } from "@t3tools/contracts/teammateRequest";
 import { renderCodexDirectivesForCopy } from "~/markdown/markdownText";
 import {
   commandDisplayText,
@@ -765,6 +766,13 @@ type MessagesTimelineRowContent =
       text: string;
     }
   | {
+      /** One message to teammates. It is no part of the thread's own history. */
+      kind: "teammate-request";
+      id: string;
+      createdAt: string;
+      requests: ReadonlyArray<TeammateRequest>;
+    }
+  | {
       kind: "home-widget";
       id: string;
       createdAt: string;
@@ -783,6 +791,39 @@ type MessagesTimelineRowContent =
 export interface StableMessagesTimelineRowsState {
   byId: ReadonlyMap<string, number>;
   result: MessagesTimelineRow[];
+}
+
+/** Puts each message to teammates where it was sent, without splitting a work log in two. */
+export function withTeammateRequestRows(
+  rows: MessagesTimelineRow[],
+  groups: ReadonlyArray<ReadonlyArray<TeammateRequest>>,
+  hasMoreHistory: boolean,
+): MessagesTimelineRow[] {
+  // Older ones come with the history around them.
+  const oldest = hasMoreHistory ? rows.find((row) => row.createdAt)?.createdAt : undefined;
+  const shown = groups.filter(
+    ([first]) => first !== undefined && (!oldest || first.createdAt >= oldest),
+  );
+  if (shown.length === 0) return rows;
+  const result = [...rows];
+  for (const requests of shown) {
+    const { groupId, createdAt } = requests[0]!;
+    const row = {
+      kind: "teammate-request" as const,
+      id: `teammates:${groupId}`,
+      createdAt,
+      requests,
+    };
+    const next = result.findIndex(
+      (candidate) =>
+        candidate.kind === "working" ||
+        (!candidate.continuesWorkLog &&
+          candidate.createdAt !== null &&
+          candidate.createdAt > createdAt),
+    );
+    result.splice(next === -1 ? result.length : next, 0, row);
+  }
+  return result;
 }
 
 function workGroupId(timelineEntryId: string): string {
@@ -3500,6 +3541,14 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
       // Tool updates rebuild entries; preserve frames for unchanged pages.
       const bh = b as typeof a;
       return a.createdAt === bh.createdAt && htmlRenderReferencesEqual(a.htmlRender, bh.htmlRender);
+    }
+
+    case "teammate-request": {
+      const requests = (b as typeof a).requests;
+      return (
+        a.requests.length === requests.length &&
+        a.requests.every((request, index) => request === requests[index])
+      );
     }
 
     case "sent-message": {

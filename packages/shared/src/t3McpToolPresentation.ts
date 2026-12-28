@@ -60,6 +60,7 @@ export type T3McpToolSummaryAction =
   | "widget-set"
   | "widget-list"
   | "teammate-list"
+  | "teammate-ask-decision"
   | "widget-delete"
   | "note-search"
   | "note-read"
@@ -459,6 +460,10 @@ const T3_MCP_TOOL_DEFINITIONS = {
   t3_widget_set: tool(["Set", "Setting", "Set", "a Home Screen widget"], "widget-set"),
   t3_widget_list: tool(["List", "Listing", "Listed", "Home Screen widgets"], "widget-list"),
   t3_teammate_list: tool(["List", "Listing", "Listed", "teammates"], "teammate-list"),
+  t3_teammate_ask_decision: tool(
+    ["Ask for", "Asking for", "Asked for", "a decision between teammates"],
+    "teammate-ask-decision",
+  ),
   t3_widget_delete: tool(
     ["Delete", "Deleting", "Deleted", "a Home Screen widget"],
     "widget-delete",

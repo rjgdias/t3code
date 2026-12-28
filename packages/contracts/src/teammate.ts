@@ -36,6 +36,16 @@ const TeammateJob = TrimmedNonEmptyString.check(
   ),
 );
 
+/** The place a teammate was given in a code team, so creating the team again finds who is there. */
+export const TeammateRole = Schema.Literals([
+  "planner",
+  "programmer",
+  "reviewer",
+  "tester",
+  "docs",
+]);
+export type TeammateRole = typeof TeammateRole.Type;
+
 /** A named, lasting agent: one main thread, and the threads that belong to its team. */
 export const Teammate = Schema.Struct({
   id: TeammateId,
@@ -53,6 +63,8 @@ export const Teammate = Schema.Struct({
    * and waiting suggestions stay valid. The store fills it in for teammates from before it existed.
    */
   memoryFolder: Schema.optionalKey(TrimmedNonEmptyString),
+  /** A free string for the same reason as `face`. Unset for a teammate made one by one. */
+  role: Schema.optionalKey(TrimmedNonEmptyString),
   /** Newest first. */
   teamThreadIds: Schema.Array(ThreadId),
   createdAt: IsoDateTime,
@@ -91,13 +103,22 @@ export const TeammateSaveInput = Schema.Struct({
   modelSelection: ModelSelection,
   /** For the main thread of a new teammate. Later changes go through the thread, as for any other. */
   runtimeMode: RuntimeMode,
+  /** Only when creating: refused while another teammate of the project has this role. */
+  role: Schema.optionalKey(TeammateRole),
 });
 export type TeammateSaveInput = typeof TeammateSaveInput.Type;
 
 export const TeammateSaveResult = Schema.Struct({ teammate: Teammate });
 export type TeammateSaveResult = typeof TeammateSaveResult.Type;
 
-export const TeammateDeleteInput = Schema.Struct({ id: TeammateId });
+export const TeammateDeleteInput = Schema.Struct({
+  id: TeammateId,
+  /**
+   * Undoes a creation: deletes the teammate with its empty conversation, and only while neither was
+   * edited or used since this version. Otherwise it is refused with `in-use`.
+   */
+  onlyIfUntouched: Schema.optionalKey(Schema.Struct({ updatedAt: IsoDateTime })),
+});
 export type TeammateDeleteInput = typeof TeammateDeleteInput.Type;
 
 export const TeammateDeleteResult = Schema.Struct({
@@ -170,6 +191,10 @@ export class TeammateError extends Schema.TaggedError<TeammateError>()("Teammate
     "not-found",
     "changed-elsewhere",
     "too-many",
+    /** The project's team already has someone in this role. */
+    "role-taken",
+    /** An undo came too late: the teammate was edited or its conversation used. */
+    "in-use",
     "thread-not-allowed",
     /** The thread refused the change, such as while it is working. `message` says why. */
     "thread-refused",

@@ -1,3 +1,6 @@
+import { teammateRequestGroups } from "@t3tools/client-runtime/teammate-requests";
+import { useTeammateRequests } from "../state/teammates";
+import { teammateDecisionBannerItems } from "./chat/TeammateRequestCard";
 import {
   composerRequiresModifier,
   composerShortcutEmpty,
@@ -45,6 +48,7 @@ import { useThreadLifecycle } from "./chat/useThreadLifecycle";
 import { useRightPanelActions } from "./chat/useRightPanelActions";
 import { type TerminalLaunchContext, useChatTerminalActions } from "./chat/useChatTerminalActions";
 import { useComposerSend } from "./chat/useComposerSend";
+import { useEmptyThreadWorkspaces } from "./chat/emptyThreadWorkspace";
 import { useComposerResume } from "./chat/useComposerResume";
 import { ThreadFind, ThreadFindCanvas } from "./chat/ThreadFindProvider";
 import { closeThreadFindIn, openThreadFind, useThreadFindOpen } from "./chat/threadFindStore";
@@ -988,19 +992,7 @@ export default function ChatView(props: ChatViewProps) {
   const threadPanelPopoverAnchorRef = useRef<HTMLElement | null>(null);
   const [terminalUiLaunchContext, setTerminalUiLaunchContext] =
     useState<TerminalLaunchContext | null>(null);
-  // Overrides chosen before a server thread's first turn; they belong to that thread only.
-  const [pendingServerThreadEnvModeEntry, setPendingServerThreadEnvModeEntry] = useState<{
-    readonly threadId: ThreadId;
-    readonly mode: DraftThreadEnvMode;
-  } | null>(null);
-  const [pendingServerThreadBranchEntry, setPendingServerThreadBranchEntry] = useState<{
-    readonly threadId: ThreadId;
-    readonly branch: string | null;
-  } | null>(null);
-  const [
-    pendingServerThreadStartFromOriginByThreadId,
-    setPendingServerThreadStartFromOriginByThreadId,
-  ] = useState<Record<string, boolean>>({});
+  const [emptyThreadWorkspaces, setEmptyThreadWorkspace] = useEmptyThreadWorkspaces();
   const legendListRef = useRef<LegendListRef | null>(null);
   const conversationArea = workspaceAreaProps("conversation", 1, gt`Conversation`);
   const [composerOverlayElement, setComposerOverlayElement] = useState<HTMLDivElement | null>(null);
@@ -2701,42 +2693,29 @@ export default function ChatView(props: ChatViewProps) {
     activeThread.worktreePath === null &&
     !workspaceLocked,
   );
-  if (
-    !canOverrideServerThreadEnvMode &&
-    (pendingServerThreadEnvModeEntry !== null || pendingServerThreadBranchEntry !== null)
-  ) {
-    setPendingServerThreadEnvModeEntry(null);
-    setPendingServerThreadBranchEntry(null);
-  }
-  const pendingServerThreadEnvMode =
-    pendingServerThreadEnvModeEntry !== null &&
-    pendingServerThreadEnvModeEntry.threadId === activeThread?.id
-      ? pendingServerThreadEnvModeEntry.mode
-      : null;
-  const pendingServerThreadBranchEntryForThread =
-    pendingServerThreadBranchEntry?.threadId === activeThread?.id
-      ? pendingServerThreadBranchEntry
-      : null;
+  const emptyThreadWorkspace = canOverrideServerThreadEnvMode
+    ? emptyThreadWorkspaces[activeThread?.id ?? ""]
+    : undefined;
   // Read here so the compiler caches the setter on the id alone: activeThreadId sits behind hook calls and the
   // thread object changes with every update, either of which rebuilds the details panel and overlay hosts.
   // The closure, not a stable wrapper: a checkout resolving after a thread switch must write its own thread.
   const pendingBranchThreadId = activeThread?.id ?? null;
   const setPendingServerThreadBranch = (branch: string | null) => {
     if (pendingBranchThreadId !== null) {
-      setPendingServerThreadBranchEntry({ threadId: pendingBranchThreadId, branch });
+      setEmptyThreadWorkspace(pendingBranchThreadId, { branch });
     }
   };
   const envMode: DraftThreadEnvMode = canOverrideServerThreadEnvMode
-    ? (pendingServerThreadEnvMode ?? draftThread?.envMode ?? derivedEnvMode)
+    ? (emptyThreadWorkspace?.mode ?? draftThread?.envMode ?? derivedEnvMode)
     : derivedEnvMode;
   const activeThreadBranch =
-    canOverrideServerThreadEnvMode && pendingServerThreadBranchEntryForThread !== null
-      ? pendingServerThreadBranchEntryForThread.branch
+    emptyThreadWorkspace?.branch !== undefined
+      ? emptyThreadWorkspace.branch
       : (activeThread?.branch ?? null);
   const startFromOrigin = isLocalDraftThread
     ? (draftThread?.startFromOrigin ?? false)
     : canOverrideServerThreadEnvMode
-      ? (pendingServerThreadStartFromOriginByThreadId[activeThread?.id ?? ""] ??
+      ? (emptyThreadWorkspace?.startFromOrigin ??
         activeProjectSettings.settings.newWorktreesStartFromOrigin)
       : false;
   const worktreeRepositoryChoices = useWorktreeRepositoryChoices(activeProject, {
@@ -3219,6 +3198,15 @@ export default function ChatView(props: ChatViewProps) {
     messages,
   );
   const threadHandoffBannerItem = useThreadHandoffBannerItem(activeThreadShell);
+  const teammateRequests = useTeammateRequests(isServerThread ? displayedThreadRef : null);
+  const teammateDecisionItems = teammateDecisionBannerItems(
+    {
+      requests: teammateRequests,
+      thread: displayedThreadRef,
+      disabled: !canOperateThread || activeEnvironmentUnavailable,
+    },
+    messages,
+  );
   const composerBannerItems = (() => {
     const handoffItems = threadHandoffBannerItem === null ? [] : [threadHandoffBannerItem];
     const fallbackSelection = draftFallback?.selection;
@@ -3645,8 +3633,7 @@ export default function ChatView(props: ChatViewProps) {
     runtimeMode,
     isLocalDraftThread,
     canOverrideServerThreadEnvMode,
-    setPendingServerThreadEnvModeEntry,
-    setPendingServerThreadStartFromOriginByThreadId,
+    setEmptyThreadWorkspace,
     scheduleComposerFocus: scheduleComposerFocusStable,
   });
   const { onResume, isResuming } = useComposerResume({
@@ -3749,6 +3736,8 @@ export default function ChatView(props: ChatViewProps) {
     handleNewThreadInActiveProject,
     persistThreadSettingsForNextTurn,
     linkCheckoutPullRequest,
+    keepWorktreeChoice: (keptThreadId, branch) =>
+      setEmptyThreadWorkspace(keptThreadId, { mode: "worktree", branch, startFromOrigin }),
   });
 
   const onWorktreeSetupWorkLocally = () => {
@@ -4413,6 +4402,10 @@ export default function ChatView(props: ChatViewProps) {
                   {...(canForkInView ? { onForkFromRun: onForkFromRunStable } : {})}
                   onOpenThread={onOpenRelatedThreadStable}
                   subagentRequests={subagentRequests}
+                  teammateRequestGroups={teammateRequestGroups(
+                    teammateRequests,
+                    displayedThreadRef?.threadId ?? null,
+                  )}
                   parentThreadLink={timelineOriginLink}
                   workflowOpening={workflowOpening}
                   supportsConversationRollback={supportsConversationRollback}
@@ -4617,9 +4610,10 @@ export default function ChatView(props: ChatViewProps) {
                                 isPreparingWorktree={isPreparingWorktree && !sendQueuesBehindSetup}
                                 scrollToEndShown={showScrollToBottom && !isThreadFindActive}
                                 bannerItems={
-                                  isDraftHeroState || composerBannerItems.length === 0
+                                  isDraftHeroState ||
+                                  composerBannerItems.length + teammateDecisionItems.length === 0
                                     ? EMPTY_COMPOSER_BANNER_ITEMS
-                                    : composerBannerItems
+                                    : [...composerBannerItems, ...teammateDecisionItems]
                                 }
                                 resumeCompactionTokens={resumeCompactionTokens}
                                 keepFullHistory={keepFullHistory}

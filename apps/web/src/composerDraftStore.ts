@@ -9,6 +9,12 @@ import {
   forgetComposerDraftEditorState,
 } from "@t3tools/client-runtime/composer-editor/draft-history-cache";
 import {
+  survivingTeammateMentions,
+  type TeammateMention,
+  holdsTeammateMention,
+} from "@t3tools/client-runtime/teammate-mentions";
+import { TeammateId } from "@t3tools/contracts/teammate";
+import {
   clearPendingKeysWhere,
   hasPendingKeys,
   movePendingKeys,
@@ -420,6 +426,13 @@ const PersistedTerminalContextDraft = Schema.Struct({
 });
 type PersistedTerminalContextDraft = typeof PersistedTerminalContextDraft.Type;
 
+const PersistedTeammateMention = Schema.Struct({
+  teammateId: TeammateId,
+  token: Schema.String,
+  start: Schema.Number,
+});
+const isPersistedTeammateMention = Schema.is(PersistedTeammateMention);
+
 const PersistedComposerThreadDraftState = Schema.Struct({
   prompt: Schema.String,
   attachments: Schema.Array(PersistedComposerImageAttachment),
@@ -430,6 +443,7 @@ const PersistedComposerThreadDraftState = Schema.Struct({
   threadContexts: Schema.optionalKey(Schema.Array(ThreadContextRecord)),
   environmentContexts: Schema.optionalKey(Schema.Array(EnvironmentContextRecord)),
   replyTo: Schema.optionalKey(ResponseContextRecord),
+  teammateMentions: Schema.optionalKey(Schema.Array(PersistedTeammateMention)),
   modelSelectionByProvider: Schema.optionalKey(Schema.Record(ProviderInstanceId, ModelSelection)),
   activeProvider: Schema.optionalKey(Schema.NullOr(ProviderInstanceId)),
   modelSelectionExplicit: Schema.optionalKey(Schema.Boolean),
@@ -558,6 +572,8 @@ export interface ComposerThreadDraftState {
   environmentContexts: EnvironmentContextRecord[];
   /** The response this message replies to. It becomes a context record when the message is sent. */
   replyTo: ResponseContextRecord | null;
+  /** Teammates picked in the `@` menu. With any, the message goes to them and not to the thread's agent. */
+  teammateMentions: ReadonlyArray<TeammateMention>;
   modelSelectionByProvider: Partial<Record<ProviderInstanceId, ModelSelection>>;
   activeProvider: ProviderInstanceId | null;
   modelSelectionExplicit?: boolean;
@@ -749,7 +765,12 @@ interface ComposerDraftStoreState {
   finalizePromotedDraftThread: (threadRef: ComposerThreadTarget) => void;
   clearDraftThread: (threadRef: ComposerThreadTarget) => void;
   setStickyModelSelection: (modelSelection: ModelSelection | null | undefined) => void;
-  setPrompt: (threadRef: ComposerThreadTarget, prompt: string) => void;
+  /** Without `teammateMentions`, those the change left alone stay. */
+  setPrompt: (
+    threadRef: ComposerThreadTarget,
+    prompt: string,
+    teammateMentions?: ReadonlyArray<TeammateMention>,
+  ) => void;
   setTerminalContexts: (threadRef: ComposerThreadTarget, contexts: TerminalContextDraft[]) => void;
   setModelSelection: (
     threadRef: ComposerThreadTarget,
@@ -850,6 +871,11 @@ interface ComposerDraftStoreState {
   ) => void;
   removePreviewAnnotation: (threadRef: ComposerThreadTarget, annotationId: string) => void;
   setReplyTo: (threadRef: ComposerThreadTarget, response: ResponseContextRecord | null) => void;
+  /** Adds recipients whose text is already in the prompt. */
+  addTeammateMentions: (
+    threadRef: ComposerThreadTarget,
+    mentions: ReadonlyArray<TeammateMention>,
+  ) => void;
   addReviewComment: (
     threadRef: ComposerThreadTarget,
     comment: ReviewCommentContext,
@@ -1013,6 +1039,7 @@ Object.freeze(EMPTY_PREVIEW_ANNOTATIONS);
 Object.freeze(EMPTY_REVIEW_COMMENTS);
 Object.freeze(EMPTY_THREAD_CONTEXTS);
 Object.freeze(EMPTY_ENVIRONMENT_CONTEXTS);
+const EMPTY_TEAMMATE_MENTIONS: ReadonlyArray<TeammateMention> = Object.freeze([]);
 const EMPTY_MODEL_SELECTION_BY_PROVIDER: Partial<Record<ProviderDriverKind, ModelSelection>> =
   Object.freeze({});
 const EMPTY_COMPOSER_DRAFT_MODEL_STATE = Object.freeze<ComposerDraftModelState>({
@@ -1033,6 +1060,7 @@ const EMPTY_THREAD_DRAFT = Object.freeze<ComposerThreadDraftState>({
   threadContexts: EMPTY_THREAD_CONTEXTS,
   environmentContexts: EMPTY_ENVIRONMENT_CONTEXTS,
   replyTo: null,
+  teammateMentions: EMPTY_TEAMMATE_MENTIONS,
   modelSelectionByProvider: EMPTY_MODEL_SELECTION_BY_PROVIDER,
   activeProvider: null,
   runtimeMode: null,
@@ -1052,6 +1080,7 @@ function createEmptyThreadDraft(): ComposerThreadDraftState {
     threadContexts: EMPTY_THREAD_CONTEXTS,
     environmentContexts: EMPTY_ENVIRONMENT_CONTEXTS,
     replyTo: null,
+    teammateMentions: EMPTY_TEAMMATE_MENTIONS,
     modelSelectionByProvider: EMPTY_MODEL_SELECTION_BY_PROVIDER,
     activeProvider: null,
     runtimeMode: null,
@@ -2336,6 +2365,11 @@ function normalizePersistedDraftsByThreadId(
       ? draftCandidate.previewAnnotations.filter(isPreviewAnnotationPayload)
       : [];
     const replyTo = isResponseContextRecord(draftCandidate.replyTo) ? draftCandidate.replyTo : null;
+    const teammateMentions = Array.isArray(draftCandidate.teammateMentions)
+      ? draftCandidate.teammateMentions
+          .filter(isPersistedTeammateMention)
+          .filter((mention) => holdsTeammateMention(promptCandidate, mention))
+      : [];
     const legacyElements =
       "elementContexts" in draftValue && Array.isArray(draftValue.elementContexts)
         ? draftValue.elementContexts
@@ -2479,6 +2513,7 @@ function normalizePersistedDraftsByThreadId(
       ...(threadContexts.length > 0 ? { threadContexts } : {}),
       ...(environmentContexts.length > 0 ? { environmentContexts } : {}),
       ...(replyTo ? { replyTo: replyTo as Types.DeepMutable<ResponseContextRecord> } : {}),
+      ...(teammateMentions.length > 0 ? { teammateMentions } : {}),
       ...(hasModelData
         ? {
             modelSelectionByProvider: compactModelSelectionByProvider(modelSelectionByProvider),
@@ -2679,6 +2714,9 @@ export function partializeComposerDraftStoreState(
         : {}),
       ...(draft.replyTo
         ? { replyTo: { ...draft.replyTo } as Types.DeepMutable<ResponseContextRecord> }
+        : {}),
+      ...(draft.teammateMentions.length > 0
+        ? { teammateMentions: draft.teammateMentions.map((mention) => ({ ...mention })) }
         : {}),
       ...(hasModelData
         ? {
@@ -2990,6 +3028,7 @@ function toHydratedThreadDraft(
     threadContexts: persistedDraft.threadContexts?.map((record) => ({ ...record })) ?? [],
     environmentContexts: persistedDraft.environmentContexts?.map((record) => ({ ...record })) ?? [],
     replyTo: persistedDraft.replyTo ?? null,
+    teammateMentions: persistedDraft.teammateMentions ?? EMPTY_TEAMMATE_MENTIONS,
     modelSelectionByProvider,
     activeProvider,
     ...(persistedDraft.modelSelectionExplicit ? { modelSelectionExplicit: true } : {}),
@@ -3046,10 +3085,42 @@ function toHydratedDraftThreadState(
   };
 }
 
+/** Any action may rewrite a prompt, such as to drop a chip, which moves the mentions after it. */
+function withFollowedMentions(
+  state: ComposerDraftStoreState,
+  change: Partial<ComposerDraftStoreState>,
+): Partial<ComposerDraftStoreState> {
+  const drafts = change.draftsByThreadKey;
+  if (drafts === undefined || drafts === state.draftsByThreadKey) return change;
+  let followed = drafts;
+  for (const [key, draft] of Object.entries(drafts)) {
+    const previous = state.draftsByThreadKey[key];
+    if (
+      previous === undefined ||
+      draft.teammateMentions.length === 0 ||
+      draft.teammateMentions !== previous.teammateMentions ||
+      draft.prompt === previous.prompt
+    ) {
+      continue;
+    }
+    if (followed === drafts) followed = { ...drafts };
+    followed[key] = {
+      ...draft,
+      teammateMentions: survivingTeammateMentions(
+        previous.prompt,
+        draft.prompt,
+        draft.teammateMentions,
+      ),
+    };
+  }
+  return followed === drafts ? change : { ...change, draftsByThreadKey: followed };
+}
+
 const composerDraftStore = create<ComposerDraftStoreState>()(
   persist(
     (setBase, get) => {
-      const set = setBase;
+      const set = (update: (state: ComposerDraftStoreState) => Partial<ComposerDraftStoreState>) =>
+        setBase((state) => withFollowedMentions(state, update(state)));
 
       return {
         draftsByThreadKey: {},
@@ -3561,17 +3632,21 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
             return { draftsByThreadKey: nextDraftsByThreadKey };
           });
         },
-        setPrompt: (threadRef, prompt) => {
+        setPrompt: (threadRef, prompt, teammateMentions) => {
           const current = get();
           const threadKey = resolveComposerDraftKey(current, threadRef);
-          if (!threadKey || (current.draftsByThreadKey[threadKey]?.prompt ?? "") === prompt) {
-            return;
-          }
+          if (!threadKey) return;
+          const draft = current.draftsByThreadKey[threadKey];
+          const keepsMentions =
+            teammateMentions === undefined ||
+            teammateMentions.length === (draft?.teammateMentions.length ?? 0);
+          if ((draft?.prompt ?? "") === prompt && keepsMentions) return;
           set((state) => {
             const existing = state.draftsByThreadKey[threadKey] ?? createEmptyThreadDraft();
             const nextDraft: ComposerThreadDraftState = {
               ...existing,
               prompt,
+              ...(teammateMentions ? { teammateMentions } : {}),
             };
             const nextDraftsByThreadKey = { ...state.draftsByThreadKey };
             if (shouldRemoveDraft(nextDraft)) {
@@ -4454,6 +4529,31 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
             return { draftsByThreadKey: nextDraftsByThreadKey };
           });
         },
+        addTeammateMentions: (threadRef, mentions) => {
+          const threadKey = resolveComposerDraftKey(get(), threadRef);
+          if (!threadKey) return;
+          set((state) => {
+            const existing = state.draftsByThreadKey[threadKey];
+            if (!existing) return state;
+            const added = mentions.filter(
+              (added) =>
+                holdsTeammateMention(existing.prompt, added) &&
+                !existing.teammateMentions.some(
+                  (mention) => mention.teammateId === added.teammateId,
+                ),
+            );
+            if (added.length === 0) return state;
+            return {
+              draftsByThreadKey: {
+                ...state.draftsByThreadKey,
+                [threadKey]: {
+                  ...existing,
+                  teammateMentions: [...existing.teammateMentions, ...added],
+                },
+              },
+            };
+          });
+        },
         removePreviewAnnotation: (threadRef, annotationId) => {
           const threadKey = resolveComposerDraftKey(get(), threadRef);
           if (!threadKey || !annotationId) return;
@@ -4776,7 +4876,7 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
             return { draftsByThreadKey: nextDraftsByThreadKey };
           });
           await Promise.resolve();
-          return verifyPersistedAttachments(threadKey, set);
+          return verifyPersistedAttachments(threadKey, setBase);
         },
         appendPersistedAttachments: async (threadRef, images, attachments) => {
           const current = get().getComposerDraft(threadRef);

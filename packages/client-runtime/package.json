@@ -115,6 +115,9 @@
     "./scheduled-task-templates": "./src/scheduledTaskTemplates.ts",
     "./teammate-memory": "./src/teammateMemory.ts",
     "./teammate-templates": "./src/teammateTemplates.ts",
+    "./teammate-mentions": "./src/teammateMentions.ts",
+    "./teammate-requests": "./src/teammateRequests.ts",
+    "./code-team": "./src/codeTeam.ts",
     "./teammate-event-templates": "./src/teammateEventTemplates.ts",
     "./teammate-event-draft": "./src/teammateEventDraft.ts",
     "./scheduled-task-time-zone": "./src/scheduledTaskTimeZone.ts",
@@ -321,6 +324,7 @@
     "./composer-editor/mentions": "./src/composerEditor/mentions.ts",
     "./composer-editor/trigger-continuation": "./src/composerEditor/triggerContinuation.ts",
     "./composer-editor/inline-context-references": "./src/composerEditor/inlineContextReferences.ts",
+    "./composer-editor/teammate-chips": "./src/composerEditor/teammateChips.ts",
     "./composer-editor/selection": "./src/composerEditor/selection.ts",
     "./composer-editor/attachment-insertion": "./src/composerEditor/attachmentInsertion.ts",
     "./composer-editor/markdown-math": "./src/composerEditor/markdownMath.ts"

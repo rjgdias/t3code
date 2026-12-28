@@ -76,6 +76,14 @@ import {
   encodeComposerContextFragment,
 } from "@t3tools/shared/composerContextClipboard";
 import { newMessageId, newThreadId } from "~/lib/utils";
+import {
+  plainTeammateMentions,
+  type TeammateMention,
+} from "@t3tools/client-runtime/teammate-mentions";
+import { waitForThreadShell } from "../../state/entities";
+import { readTeammates } from "../../state/teammates";
+import { teammateSendBlockReason } from "./TeammateMentionBanner";
+import { sendTeammateMentions, teammateSendFailureMessage } from "./teammateMentionSend";
 import { planAdvanceToNextThread } from "../../advanceToNextThread";
 import { useNewThreadHandler } from "../../hooks/useHandleNewThread";
 import { readPendingWorkspaceDefault } from "../../lib/draftWorkspaceDefaults";
@@ -323,6 +331,8 @@ interface ComposerSendInput {
   /** Refuses `/side` with this reason and keeps the draft. */
   readonly sideChatDisabledReason: string | null;
   readonly handleNewThreadInActiveProject: () => void;
+  /** Keeps a new thread's worktree choice for its first own message. */
+  readonly keepWorktreeChoice: (threadId: ThreadId, branch: string | null) => void;
   readonly persistThreadSettingsForNextTurn: (input: {
     threadId: ThreadId;
     createdAt: string;
@@ -418,6 +428,7 @@ export function useComposerSend(input: ComposerSendInput) {
     handleNewThreadInActiveProject,
     persistThreadSettingsForNextTurn,
     linkCheckoutPullRequest,
+    keepWorktreeChoice,
   } = input;
   const linkedEnvironments = useLinkedEnvironments(environmentId);
   const handleNewThread = useNewThreadHandler();
@@ -436,6 +447,7 @@ export function useComposerSend(input: ComposerSendInput) {
     reportFailure: false,
   });
   const setComposerDraftPrompt = useComposerDraftStore((store) => store.setPrompt);
+  const createEmptyThread = useAtomCommand(threadEnvironment.createEmpty, { reportFailure: false });
   const clearComposerDraftContent = useComposerDraftStore((store) => store.clearComposerContent);
   const sendToMultipleModels = useMultipleModelSend({
     environmentId,
@@ -468,12 +480,149 @@ export function useComposerSend(input: ComposerSendInput) {
   const writeToEditor = (
     prompt: string,
     cursorState?: { readonly cursor: number; readonly detectTrigger: boolean },
+    target: ComposerThreadTarget = composerDraftTarget,
   ) => {
     const composer = composerRef.current;
-    if (composer?.getAttachmentTargetKey() !== composerTargetKey(composerDraftTarget)) return false;
+    if (composer?.getAttachmentTargetKey() !== composerTargetKey(target)) return false;
     promptRef.current = prompt;
     composer.resetCursorState({ prompt, ...cursorState });
     return true;
+  };
+  /** The message goes to teammates alone, so the thread's queue, approvals and model play no part. */
+  const sendToTeammates = async (
+    sendCtx: ReturnType<NonNullable<ComposerHandleRef["current"]>["getSendContext"]>,
+    mentions: ReadonlyArray<TeammateMention>,
+    promptAtSend: string,
+    helpers: {
+      readonly warnStrandedThreadContext: (
+        text: string,
+        records: ReadonlyArray<ThreadContextRecord>,
+      ) => boolean;
+      readonly startDraftAttachmentUploads: (
+        attachments: ReadonlyArray<ComposerImageAttachment | ComposerFileAttachment>,
+      ) => void;
+    },
+  ) => {
+    if (!activeThread) return;
+    const store = useComposerDraftStore.getState;
+    const notSent = (description: string) =>
+      toastManager.add(
+        stackedThreadToast({
+          type: "warning",
+          title: m(msg("Message not sent to teammates")),
+          description,
+        }),
+      );
+    const blockReason = teammateSendBlockReason(
+      {
+        prompt: promptAtSend,
+        mentions,
+        entries: readTeammates(),
+        environmentId,
+        multipleModels: sendCtx.multipleModelSelections !== null,
+      },
+      m,
+    );
+    if (blockReason !== null) {
+      notSent(blockReason);
+      return;
+    }
+    const replyTo = store().getComposerDraft(composerDraftTarget)?.replyTo ?? null;
+    const prompt = withReplyReference(promptAtSend, replyTo);
+    if (helpers.warnStrandedThreadContext(prompt, sendCtx.threadContexts)) return;
+    const { sendableTerminalContexts } = deriveComposerSendState({
+      prompt,
+      imageCount: sendCtx.images.length + sendCtx.files.length,
+      terminalContexts: sendCtx.terminalContexts,
+      elementContextCount: 0,
+    });
+    const snapshot = snapshotComposerSend({
+      ...sendCtx,
+      prompt,
+      sendableTerminalContexts,
+      replyTo,
+    });
+    const capabilities = liveAttachmentCapabilities(environmentId, snapshot.files, m);
+    if (capabilities.fileBlockReason !== null) {
+      notSent(capabilities.fileBlockReason);
+      return;
+    }
+    sendInFlightRef.current = true;
+    const threadRef = scopeThreadRef(environmentId, activeThread.id);
+    let target: ComposerThreadTarget = composerDraftTarget;
+    let cleared = false;
+    try {
+      if (isLocalDraftThread) {
+        const preparesWorktree = sendEnvMode === "worktree" && activeThread.worktreePath === null;
+        const group = draftSendGroup(draftThread?.group, environmentId);
+        // The requests need a thread to answer in. The draft stays until there is one.
+        const created = await createEmptyThread({
+          environmentId,
+          input: {
+            threadId: activeThread.id,
+            projectId: activeThread.projectId,
+            title: deriveComposerSendTitle(
+              { ...snapshot, messageText: plainTeammateMentions(snapshot.messageText, mentions) },
+              m,
+            ),
+            modelSelection: sendCtx.selectedModelSelection,
+            runtimeMode,
+            interactionMode: DEFAULT_INTERACTION_MODE,
+            // The worktree is still made by the first message to the thread's own agent.
+            branch: preparesWorktree ? null : activeThreadBranch,
+            worktreePath: activeThread.worktreePath,
+            ...(group ? { group } : {}),
+          },
+        });
+        if (created._tag === "Failure") throw squashAtomCommandFailure(created);
+        if (preparesWorktree) keepWorktreeChoice(activeThread.id, activeThreadBranch);
+        if (!(await waitForThreadShell(threadRef, 15_000))) {
+          throw new Error(m(msg("The thread was created but has not loaded yet. Try again.")));
+        }
+      }
+      if (capabilities.supportsAttachmentUploads) {
+        helpers.startDraftAttachmentUploads(snapshot.attachments);
+      }
+      clearComposerDraftContent(composerDraftTarget);
+      writeToEditor("");
+      cleared = true;
+      if (isLocalDraftThread) {
+        finalizePromotedDraftThreadByRef(threadRef);
+        target = threadRef;
+      }
+      const requests = await sendTeammateMentions({
+        environmentId,
+        originThreadId: activeThread.id,
+        mentions,
+        snapshot,
+        usesAttachmentUploads: capabilities.supportsAttachmentUploads,
+        draftTarget: target,
+      });
+      // "Try again" sends the same uploads. The server deletes them later if nobody does.
+      if (capabilities.supportsAttachmentUploads && !requests.some(({ canRetry }) => canRetry)) {
+        releaseDraftAttachments(snapshot.attachments);
+      }
+      void recordPromptSent(environmentId);
+    } catch (error) {
+      if (cleared) {
+        restoreComposerDraft(target, { ...snapshot, draftText: promptAtSend });
+        // What was typed meanwhile now comes first.
+        const restoredAt = store().getComposerDraft(target)?.prompt.lastIndexOf(promptAtSend) ?? 0;
+        store().addTeammateMentions(
+          target,
+          mentions.map((mention) => ({ ...mention, start: mention.start + restoredAt })),
+        );
+        writeToEditor(store().getComposerDraft(target)?.prompt ?? promptAtSend, undefined, target);
+      }
+      notSent(teammateSendFailureMessage(error, m));
+    } finally {
+      sendInFlightRef.current = false;
+      if (cleared) {
+        for (const image of snapshot.images) {
+          if (image.previewUrl.startsWith("blob:")) URL.revokeObjectURL(image.previewUrl);
+        }
+      }
+    }
   };
   const onSend = async (
     e?: { preventDefault: () => void },
@@ -704,6 +853,21 @@ export function useComposerSend(input: ComposerSendInput) {
       );
       return true;
     };
+    const teammateMentions = queuedRunEdit.isEditing
+      ? []
+      : (useComposerDraftStore.getState().getComposerDraft(composerDraftTarget)?.teammateMentions ??
+        []);
+    if (teammateMentions.length > 0) {
+      if (!sendCtx || directAnnotation) {
+        notifyDirectAnnotationAttached();
+        return;
+      }
+      await sendToTeammates(sendCtx, teammateMentions, promptAtSend, {
+        warnStrandedThreadContext,
+        startDraftAttachmentUploads,
+      });
+      return;
+    }
     if (onSideChat && sendCtx && sideChatCommand && sideChatDisabledReason === null) {
       const replyTo =
         useComposerDraftStore.getState().getComposerDraft(composerDraftTarget)?.replyTo ?? null;

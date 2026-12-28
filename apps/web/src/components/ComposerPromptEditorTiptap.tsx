@@ -126,6 +126,13 @@ import {
   type SkillMeta,
 } from "@t3tools/client-runtime/composer-editor/rich-text-doc";
 import {
+  markTeammateChips,
+  readTeammateChips,
+  type TeammateChip,
+} from "@t3tools/client-runtime/composer-editor/teammate-chips";
+import type { TeammateMention } from "@t3tools/client-runtime/teammate-mentions";
+import { UserXIcon, XIcon } from "lucide-react";
+import {
   closedCodeBlockNode,
   convertCodeFenceOnEnter,
   exitCodeBlockOnClosingFence,
@@ -154,6 +161,7 @@ import { fileDisplayName } from "@t3tools/shared/path";
 import { WorkspaceEntryTooltip } from "./chat/WorkspaceEntryIcon";
 import { SavedSecretChip } from "./chat/SavedSecretChip";
 import { FileTagChipContent } from "./chat/FileTagChip";
+import { TeammateFace } from "./teammates/TeammateFace";
 import { SkillChipPopover, skillPopoverDescription } from "./chat/SkillInlineText";
 import { AssistantCitationChip } from "./chat/AssistantCitationChip";
 import type { AssistantCitationSpeechTarget } from "./chat/AssistantCitationCommentEditor";
@@ -169,7 +177,7 @@ import {
   isTimelineScrollKey,
   type TimelineScrollKey,
 } from "./chat/pageScrollController";
-import { ContextChip } from "./ContextChip";
+import { ContextChip, ContextChipAction } from "./ContextChip";
 import {
   ComposerContextActionsContext,
   ComposerContextReferenceChip,
@@ -241,6 +249,10 @@ export interface ComposerPromptEditorProps {
   /** Rendered after the placeholder text, such as a key hint. */
   placeholderSuffix?: ReactNode;
   ariaLabel?: string | undefined;
+  /** The teammates picked for this draft. Their chips are told from copies of the same text. */
+  teammateMentions?: ReadonlyArray<TeammateMention>;
+  /** The element that says who the message goes to, when it is not the thread's agent. */
+  ariaDescribedBy?: string | undefined;
   suggestionListId?: string | undefined;
   activeSuggestionId?: string | undefined;
   isPathQueryActive?: () => boolean;
@@ -257,6 +269,7 @@ export interface ComposerPromptEditorProps {
     textChanged: boolean,
     /** True when the change came from undo or redo. */
     fromHistory?: boolean,
+    teammateChips?: ReadonlyArray<TeammateChip>,
   ) => void;
   onVisibleSelectionChange?: () => void;
   onCommandKeyDown?: (key: string, event: KeyboardEvent, isTaskItem?: boolean) => boolean;
@@ -413,6 +426,8 @@ const ComposerMentionExtension = Node.create({
     return {
       path: { default: "" },
       source: { default: "" },
+      // Set only by `markTeammateChips`: copied or pasted HTML must not call anyone.
+      teammateId: { default: null, rendered: false, parseHTML: () => null },
     };
   },
   parseHTML() {
@@ -426,10 +441,43 @@ const ComposerMentionExtension = Node.create({
   },
 });
 
-function ComposerMentionNodeView({ node }: NodeViewProps) {
+function ComposerMentionNodeView({ node, editor, deleteNode }: NodeViewProps) {
+  const gt = useGT();
+  const path = (node.attrs.path as string) ?? "";
+  const teammate = use(ComposerContextActionsContext).teammates?.get(node.attrs.teammateId);
+  if (!teammate) return <ComposerFileMentionNodeView path={path} />;
+  return (
+    <NodeViewWrapper as="span" className={CHIP_NODE_SELECTION_CLASS_NAME}>
+      <ContextChip
+        kind="mention"
+        render={<span />}
+        contentEditable={false}
+        spellCheck={false}
+        data-composer-teammate-chip="true"
+      >
+        {teammate.look ? (
+          <TeammateFace {...teammate.look} className="size-3.5 rounded-xs" />
+        ) : (
+          <UserXIcon aria-hidden />
+        )}
+        <span className="truncate">{path}</span>
+        <ContextChipAction
+          aria-label={gt`Remove ${{ name: path }}`}
+          onClick={() => {
+            deleteNode();
+            editor.commands.focus();
+          }}
+        >
+          <XIcon aria-hidden />
+        </ContextChipAction>
+      </ContextChip>
+    </NodeViewWrapper>
+  );
+}
+
+function ComposerFileMentionNodeView({ path }: { readonly path: string }) {
   const gt = useGT();
   const actions = use(ComposerContextActionsContext);
-  const path = (node.attrs.path as string) ?? "";
   const nativeDrag = useNativeFileDrag(actions.environmentId, () =>
     resolvePathLinkTarget(path, actions.cwd ?? ""),
   );
@@ -1199,6 +1247,7 @@ function installSteadyIdleCaret(editor: TiptapEditor) {
   };
 }
 
+const NO_TEAMMATE_MENTIONS: ReadonlyArray<TeammateMention> = [];
 const SILENT_SELECTION_META = "composerSilentSelection";
 
 const questionAnswerKey = (draftKey: string) => `${draftKey}\u0000answer`;
@@ -1416,6 +1465,8 @@ function ComposerPromptEditorTiptapInner(
     workspaceUnavailable = false,
     placeholder,
     ariaLabel,
+    ariaDescribedBy,
+    teammateMentions = NO_TEAMMATE_MENTIONS,
     suggestionListId,
     activeSuggestionId,
     isPathQueryActive,
@@ -1471,6 +1522,7 @@ function ComposerPromptEditorTiptapInner(
     expandedCursor: initialExpandedCursor,
     contextIds: initialContextIds,
   });
+  const teammateChipsRef = useRef<ReadonlyArray<TeammateChip>>([]);
   const selectionRangeRef = useRef({ start: initialExpandedCursor, end: initialExpandedCursor });
   const isApplyingControlledUpdateRef = useRef(false);
   const hasAppliedControlledSelectionRef = useRef(false);
@@ -1536,7 +1588,13 @@ function ComposerPromptEditorTiptapInner(
     selectionRangeRef.current = nextSelectionRange;
     setIsEmpty(nextValue.length === 0);
     const previousSnapshot = snapshotRef.current;
+    const teammateChips = readTeammateChips(updated.state.doc);
+    // Pasting the same text over a chip changes who gets the message and nothing else.
+    const lostChip = teammateChipsRef.current.some(
+      ({ teammateId }) => !teammateChips.some((chip) => chip.teammateId === teammateId),
+    );
     const snapshotChanged = !(
+      !lostChip &&
       previousSnapshot.value === nextValue &&
       previousSnapshot.expandedCursor === nextExpandedCursor &&
       previousSnapshot.contextIds.length === contextIds.length &&
@@ -1554,6 +1612,7 @@ function ComposerPromptEditorTiptapInner(
     if (previousSnapshot.value === nextValue && nextValue !== latestValueRef.current) {
       return;
     }
+    teammateChipsRef.current = teammateChips;
     // Tiptap fires both onUpdate and onSelectionUpdate for one edit; collapse after deduping.
     const nextCursor = collapseExpandedComposerCursor(
       nextValue,
@@ -1579,8 +1638,9 @@ function ComposerPromptEditorTiptapInner(
       nextExpandedCursor,
       suppressTrigger,
       contextIds,
-      previousSnapshot.value !== nextValue,
+      lostChip || previousSnapshot.value !== nextValue,
       isHistoryTransaction(transaction),
+      teammateChips,
     );
   };
 
@@ -1596,6 +1656,7 @@ function ComposerPromptEditorTiptapInner(
     role: "textbox",
     "aria-multiline": "true",
     ...(ariaLabel ? { "aria-label": ariaLabel } : {}),
+    ...(ariaDescribedBy ? { "aria-describedby": ariaDescribedBy } : {}),
     ...(disabled ? { "aria-readonly": "true" } : {}),
     ...(workspaceUnavailable ? { "data-workspace-unavailable": "true" } : {}),
     ...(!disabled && suggestionListId
@@ -2530,6 +2591,19 @@ function ComposerPromptEditorTiptapInner(
     isKnownModel,
     value,
   ]);
+
+  // A rewrite above builds chips from text, and undo can bring back one that no longer counts.
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- marks the picked teammates' chips in the Tiptap document after the controlled value reaches it
+  useLayoutEffect(() => {
+    if (!editor || serializeEditorDoc(editor.state.doc).value !== value) return;
+    const marks = markTeammateChips(editor.state, teammateMentions);
+    if (marks) {
+      editor.view.dispatch(
+        marks.setMeta(SILENT_SELECTION_META, true).setMeta("addToHistory", false),
+      );
+    }
+    teammateChipsRef.current = readTeammateChips(editor.state.doc);
+  }, [editor, teammateMentions, value]);
 
   // KeepAlive threads stay mounted out of sight; save and close any open citation comment before
   // another thread takes the viewport so its portal popover does not float over the active thread.

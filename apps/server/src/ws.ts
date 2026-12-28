@@ -186,6 +186,7 @@ import * as HomeWidgets from "./homeWidgets.ts";
 import * as SecondBrain from "./secondBrain/SecondBrain.ts";
 import * as TeammateEventService from "./teammates/TeammateEventService.ts";
 import * as TeammateMemory from "./teammates/TeammateMemory.ts";
+import * as TeammateRequestService from "./teammates/TeammateRequestService.ts";
 import * as TeammateService from "./teammates/TeammateService.ts";
 import * as TeammateStore from "./teammates/TeammateStore.ts";
 import * as ThreadActivity from "./threadActivity/ThreadActivity.ts";
@@ -3505,6 +3506,7 @@ const layerWsRpc = (
         const teammateMemory = yield* TeammateMemory.TeammateMemory;
         const threadActivity = yield* ThreadActivity.ThreadActivity;
         const threadImages = yield* ThreadImages.ThreadImages;
+        const teammateRequests = yield* TeammateRequestService.TeammateRequestService;
         const teammateEvents = yield* TeammateEventService.TeammateEventService;
         const workflows = yield* Workflows.Workflows;
         const workflowDefinitions = yield* WorkflowRuntime.WorkflowDefinitions;
@@ -4139,6 +4141,12 @@ const layerWsRpc = (
           [WS_METHODS.teammateEventsHistory]: (input) => teammateEvents.history(input),
           [WS_METHODS.teammatesMemory]: (input) => teammateMemory.overview(input.id),
           [WS_METHODS.teammatesSetMemoryArchived]: (input) => teammateMemory.setArchived(input),
+          [WS_METHODS.teammateRequestsSubscribe]: (input) =>
+            teammateRequests.changes(input.threadId),
+          [WS_METHODS.teammateRequestsSend]: (input) => teammateRequests.send(input),
+          [WS_METHODS.teammateRequestsRetry]: (input) => teammateRequests.retry(input.id),
+          [WS_METHODS.teammateRequestsStop]: (input) => teammateRequests.stop(input.id),
+          [WS_METHODS.teammateRequestsDecide]: (input) => teammateRequests.decide(input),
           [WS_METHODS.homeWidgetsDelete]: (input) =>
             Effect.annotateCurrentSpan({ "home_widget.id": input.id }).pipe(
               Effect.andThen(homeWidgets.delete(input.id)),

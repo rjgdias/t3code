@@ -6,6 +6,9 @@ import { closeTeammateDialog, useTeammateDialog } from "./teammateDialogStore";
 const TeammateDialog = lazy(() =>
   import("./TeammateDialog").then((module) => ({ default: module.TeammateDialog })),
 );
+const CodeTeamDialog = lazy(() =>
+  import("./CodeTeamDialog").then((module) => ({ default: module.CodeTeamDialog })),
+);
 const TeammateRoutinesDialog = lazy(() =>
   import("./TeammateRoutinesDialog").then((module) => ({ default: module.TeammateRoutinesDialog })),
 );
@@ -26,6 +29,8 @@ export function TeammateDialogHost() {
             closesWhenDone={request.closesWhenDone === true}
             onClose={close}
           />
+        ) : request.kind === "team" ? (
+          <CodeTeamDialog key="team" project={request.project} onClose={close} />
         ) : (
           <TeammateDialog
             key={request.kind === "edit" ? request.key : "create"}

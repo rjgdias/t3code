@@ -1,14 +1,11 @@
-import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { scheduledTaskDefaultModel } from "@t3tools/client-runtime/scheduled-task-model";
 import { isAtomCommandInterrupted } from "@t3tools/client-runtime/state/runtime";
 import { teammateKey, type TeammateEntry } from "@t3tools/client-runtime/state/teammates";
+import { CODE_TEAM_ROLES } from "@t3tools/client-runtime/code-team";
 import { TEAMMATE_TEMPLATES } from "@t3tools/client-runtime/teammate-templates";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/models";
-import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import { CommandId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedProjectRef } from "@t3tools/contracts/environment";
-import { clampManagedRuntimeMode } from "@t3tools/contracts/managedPolicy";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import {
@@ -18,30 +15,19 @@ import {
   TeammateId,
   teammateJobBytes,
 } from "@t3tools/contracts/teammate";
-import { createModelSelection } from "@t3tools/shared/model";
-import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { useRouter } from "@tanstack/react-router";
 import { T, useGT, useMessages, Var } from "gt-react";
 import { type ReactNode, useId, useRef, useState } from "react";
 
 import { openCommandPalette } from "../../commandPaletteBus";
-import { useEnvironmentSettings } from "../../hooks/useSettings";
 import { cn, randomUUID } from "../../lib/utils";
-import { getCustomModelOptionsByInstance } from "../../modelSelection";
-import { providerInstanceEntriesFor } from "../../providerInstances";
-import { useProjects } from "../../state/entities";
-import { useEnvironments } from "../../state/environments";
-import { useManagedPolicy } from "../../state/managedPolicy";
 import { useEnvironmentQuery } from "../../state/query";
-import { providersIgnoringCheckedAtAtom, serverEnvironment } from "../../state/server";
-import { useEnvironmentsWithScope } from "../../state/session";
-import { useTeammate, useTeammateEnvironments, useTeammateEvents } from "../../state/teammates";
+import { serverEnvironment } from "../../state/server";
+import { useTeammate, useTeammateEvents } from "../../state/teammates";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { textDirection } from "../../textDirection";
 import { buildThreadRouteParams } from "../../threadRoutes";
-import { ProviderModelPicker } from "../chat/ProviderModelPicker";
-import { resolveCompatibleRuntimeMode, runtimeModeConfig } from "../chat/runtimeModeConfig";
-import { SETTINGS_PICKER_TRIGGER_CLASSNAME } from "../settings/settingsLayout";
+import { runtimeModeConfig } from "../chat/runtimeModeConfig";
 import { Button } from "../ui/button";
 import {
   Dialog,
@@ -54,13 +40,18 @@ import {
 } from "../ui/dialog";
 import { Input } from "../ui/input";
 import { Label } from "../ui/label";
-import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Switch } from "../ui/switch";
 import { Textarea } from "../ui/textarea";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { RoutineFields } from "./RoutineFields";
 import { TeammateFace } from "./TeammateFace";
 import { TeammateFacePicker } from "./TeammateFacePicker";
+import {
+  TeammateModelField,
+  TeammateProjectSelect,
+  useTeammateProjects,
+  useTeammateSetup,
+} from "./TeammateSetupFields";
 import {
   draftOfTeammate,
   draftProject,
@@ -137,20 +128,6 @@ function TeammateForm({
   const m = useMessages();
   const id = useId();
   const router = useRouter();
-  // A teammate stays on its machine: its thread cannot move to a project elsewhere.
-  const supporting = useTeammateEnvironments().filter(
-    ({ environmentId, storageProblem }) =>
-      storageProblem !== "unreadable" && (entry === null || environmentId === entry.environmentId),
-  );
-  const operable = useEnvironmentsWithScope(supporting, AuthOrchestrationOperateScope);
-  const { environments } = useEnvironments();
-  const connected = new Map(
-    environments.flatMap((environment) =>
-      environment.connection.phase === "connected" && operable.has(environment.environmentId)
-        ? [[environment.environmentId, environment.label] as const]
-        : [],
-    ),
-  );
   const [draft, setDraft] = useState<TeammateDraft>(() =>
     entry !== null
       ? draftOfTeammate(entry)
@@ -168,13 +145,10 @@ function TeammateForm({
           modelSelection: null,
         },
   );
-  const projects = useProjects()
-    .filter(
-      (project) =>
-        connected.has(project.environmentId) &&
-        (project.archivedAt == null || projectKeyOf(project) === draft.projectKey),
-    )
-    .toSorted((left, right) => Number(right.pinnedAt != null) - Number(left.pinnedAt != null));
+  const { connected, projects } = useTeammateProjects({
+    environmentId: entry?.environmentId ?? null,
+    projectKey: draft.projectKey,
+  });
   const { chosen: project, settingsFrom } = draftProject(
     projects,
     draft.projectKey,
@@ -380,6 +354,25 @@ function TeammateForm({
             <p className="text-sm font-medium">
               <T>Or start from a template</T>
             </p>
+            <button
+              type="button"
+              onClick={() => openTeammateDialog({ kind: "team", project: initialProject })}
+              className="flex w-full cursor-pointer items-center gap-3 rounded-lg border border-border p-3 text-left outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+            >
+              <span className="flex shrink-0 -space-x-2">
+                {CODE_TEAM_ROLES.slice(0, 3).map(({ role, face, color }) => (
+                  <TeammateFace key={role} face={face} color={color} className="size-8" />
+                ))}
+              </span>
+              <span className="min-w-0">
+                <span className="block text-sm font-medium">
+                  <T>Create a code team</T>
+                </span>
+                <span className="block text-xs text-muted-foreground">
+                  <T>Planner, programmer, reviewer, tester and documentation, ready to edit.</T>
+                </span>
+              </span>
+            </button>
             <div className="grid gap-2 sm:grid-cols-2">
               {TEAMMATE_TEMPLATES.map((template) => (
                 <button
@@ -532,51 +525,22 @@ function TeammateForm({
                 <Label htmlFor={`${id}-project`}>
                   <T>Project</T>
                 </Label>
-                <Select
-                  value={project === undefined ? null : projectKeyOf(project)}
-                  onValueChange={(projectKey) => {
-                    const next = projects.find(
-                      (candidate) => projectKeyOf(candidate) === projectKey,
-                    );
-                    if (!next) return;
+                <TeammateProjectSelect
+                  id={`${id}-project`}
+                  describedBy={project === undefined ? `${id}-project-hint` : undefined}
+                  projects={projects}
+                  project={project}
+                  connected={connected}
+                  onChange={(next) =>
                     change({
                       projectKey: projectKeyOf(next),
                       // Another machine has its own providers.
                       ...(next.environmentId === settingsFrom.environmentId
                         ? {}
                         : { modelSelection: null }),
-                    });
-                  }}
-                >
-                  <SelectTrigger
-                    size="sm"
-                    id={`${id}-project`}
-                    aria-invalid={project === undefined || undefined}
-                    aria-describedby={project === undefined ? `${id}-project-hint` : undefined}
-                  >
-                    <SelectValue dir={textDirection(project?.title ?? "")}>
-                      {project?.title ?? gt`Choose a project`}
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectPopup>
-                    {projects.map((candidate) => (
-                      <SelectItem
-                        key={projectKeyOf(candidate)}
-                        value={projectKeyOf(candidate)}
-                        label={candidate.title}
-                      >
-                        <span className="block truncate" dir={textDirection(candidate.title)}>
-                          {candidate.title}
-                        </span>
-                        {connected.size > 1 ? (
-                          <span className="block max-w-72 truncate text-xs text-muted-foreground">
-                            {connected.get(candidate.environmentId)}
-                          </span>
-                        ) : null}
-                      </SelectItem>
-                    ))}
-                  </SelectPopup>
-                </Select>
+                    })
+                  }
+                />
                 {project === undefined ? (
                   <p
                     id={`${id}-project-hint`}
@@ -666,7 +630,6 @@ interface TeammateSetup {
   readonly fields: ReactNode;
 }
 
-/** What the chosen machine and project decide: the models on offer and the permission mode. */
 function TeammateSetupFields(props: {
   readonly project: EnvironmentProject;
   readonly entry: TeammateEntry | null;
@@ -675,31 +638,18 @@ function TeammateSetupFields(props: {
   readonly onModelSelectionChange: (selection: ModelSelection) => void;
   readonly children: (setup: TeammateSetup) => ReactNode;
 }) {
-  const gt = useGT();
   const m = useMessages();
   const { project, entry } = props;
   const { environmentId } = project;
-  const settings = useEnvironmentSettings(environmentId);
-  const providers = useAtomValue(providersIgnoringCheckedAtAtom(environmentId));
-  const managedPolicy = useManagedPolicy(environmentId);
+  const setup = useTeammateSetup(project);
   const tasks = useEnvironmentQuery(
     serverEnvironment.scheduledTasksLive({ environmentId, input: {} }),
     m,
   );
   const events = useTeammateEvents(environmentId);
-  const instanceEntries = providerInstanceEntriesFor(providers, settings, project.id);
-  const modelSelection =
-    props.modelSelection ??
-    scheduledTaskDefaultModel({ settings, providers, managedPolicy }, project);
-  const instance = instanceEntries.find(
-    (candidate) => candidate.instanceId === modelSelection?.instanceId,
-  );
-  const projectMode = resolveProjectSettings(settings, project.id, project).settings
-    .defaultRuntimeMode;
-  const allowedMode = clampManagedRuntimeMode(managedPolicy, projectMode) ?? projectMode;
+  const modelSelection = props.modelSelection ?? setup.defaultModel;
   const runtimeMode =
-    entry?.mainThread?.runtimeMode ??
-    resolveCompatibleRuntimeMode(allowedMode, instance?.snapshot.supportedRuntimeModes).mode;
+    entry?.mainThread?.runtimeMode ?? setup.permissionFor(modelSelection, null).mode;
   const mode = runtimeModeConfig[runtimeMode];
 
   return props.children({
@@ -709,40 +659,12 @@ function TeammateSetupFields(props: {
     offersEvents: events.supported,
     fields: (
       <>
-        <div className="space-y-1.5">
-          <p className="text-sm font-medium">
-            <T>Provider and model</T>
-          </p>
-          {modelSelection === null || instanceEntries.length === 0 ? (
-            <p className="text-sm text-destructive-foreground">
-              <T>No provider is ready here. Set one up in Settings, under Providers.</T>
-            </p>
-          ) : (
-            <ProviderModelPicker
-              environmentId={environmentId}
-              disabled={props.disabled}
-              activeInstanceId={modelSelection.instanceId}
-              model={modelSelection.model}
-              lockedProvider={null}
-              instanceEntries={instanceEntries}
-              modelOptionsByInstance={getCustomModelOptionsByInstance(
-                settings,
-                providers,
-                modelSelection.instanceId,
-                modelSelection.model,
-                { keepHiddenSelection: true },
-              )}
-              isComposerOwned={false}
-              triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
-              settingLabel={gt`Model`}
-              onInstanceModelChange={(instanceId, model) => {
-                if (instanceId === modelSelection.instanceId && model === modelSelection.model)
-                  return;
-                props.onModelSelectionChange(createModelSelection(instanceId, model));
-              }}
-            />
-          )}
-        </div>
+        <TeammateModelField
+          setup={setup}
+          modelSelection={modelSelection}
+          disabled={props.disabled}
+          onChange={props.onModelSelectionChange}
+        />
         <div className="space-y-1">
           <p className="text-sm font-medium">
             <T>Permission mode</T>

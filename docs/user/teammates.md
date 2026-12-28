@@ -13,6 +13,30 @@ Teammates are available on web and desktop. They belong to the environment, so e
 
 Creating a teammate does not run a model. It opens an empty conversation, ready for your first message.
 
+## Create a code team
+
+**Create a code team** is under **New teammate**, in **Settings → Teammates**, and in the command palette. It suggests five people for a project: a planner, a programmer, a reviewer, a tester, and someone for documentation. Leave out anyone you do not want, and edit names, jobs, models, and permission modes before creating.
+
+- **Different points of view**: With two providers ready, one writes and the other plans and reviews. With one provider, the team uses two of its models, or the same one.
+- **Careful by default**: The planner and the reviewer start in the most restricted [permission mode](./permission-modes.md) their provider offers. The others start in the mode new conversations use. Before creating, you can give each person any other mode their provider and your organization allow. The most restricted mode asks you first; it does not make the project read-only.
+- **Safe to repeat**: Creating the team again only adds the roles that are missing from the project.
+- **Undo creation** removes the people just created. Anyone you already edited or used stays.
+
+Creating a team does not run a model.
+
+## Call a teammate from any conversation
+
+1. Type `@` in the composer and choose a teammate from the **Teammates** group. You can choose up to three.
+2. Check the notice above the composer. It says who gets the message, and warns you when someone is busy or works in another project or folder.
+3. Send. The message goes only to the teammates you chose; the agent of the current conversation does not run.
+
+Each teammate works in its own conversation and gets your message with its attachments, the folder you are working in, and a link back to your conversation, which it can read when it needs more context. A card in the conversation you wrote from shows its progress and then its answer. From the card you can open the teammate's conversation, stop the request, or use the answer in your next message.
+
+- **Busy teammates** get the request in their queue and start when they are free.
+- **Only your choice in the menu calls someone.** An `@name` that is typed, pasted, or written by an agent is plain text.
+- **Handoffs are limited.** Teammates can pass a request between them up to six times, which is three round trips. At the limit, or when they disagree, they stop and ask you to end the request or allow six more.
+- **After a restart** of the environment, requests in progress are picked up again or shown as interrupted.
+
 ## Work with a teammate
 
 - **Open it**: Select its face in the sidebar. The mark on the face shows whether it is working, waiting for you, or has nothing running. Hover or focus the face to see its name.

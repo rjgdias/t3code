@@ -8,6 +8,7 @@ import * as Toolkit from "effect/ai/Toolkit";
 
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as TeammateMemory from "../../../teammates/TeammateMemory.ts";
+import * as TeammateRequestService from "../../../teammates/TeammateRequestService.ts";
 import * as TeammateStore from "../../../teammates/TeammateStore.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 
@@ -83,4 +84,32 @@ const MemorySuggestTool = Tool.make("t3_memory_suggest", {
   .annotate(Tool.Destructive, false)
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.teammateThreadsOnly);
 
-export const TeammateToolkit = Toolkit.make(TeammateListTool, MemorySuggestTool);
+const TeammateAskDecisionTool = Tool.make("t3_teammate_ask_decision", {
+  description:
+    "For a teammate who disagrees with another one on shared work: pauses the request and asks the user to decide. After this, end your turn.",
+  parameters: Schema.Struct({
+    summary: Schema.String.check(Schema.isNonEmpty(), Schema.isMaxLength(1_000)).annotate({
+      description: "What you two disagree on, each side in a sentence, in the user's language.",
+    }),
+  }),
+  success: Schema.Struct({ next: Schema.String }),
+  failure: OrchestratorMcpFailure,
+  failureMode: "return",
+  dependencies: [
+    McpInvocationContext.McpInvocationContext,
+    ThreadManagementService.ThreadManagementService,
+    TeammateRequestService.TeammateRequestService,
+  ],
+})
+  .annotate(Tool.Title, "Ask the user to decide")
+  // It only pauses and asks, so a read-only or plan-mode teammate can still stop a disagreement.
+  .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, true)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWithoutTeammates);
+
+export const TeammateToolkit = Toolkit.make(
+  TeammateListTool,
+  MemorySuggestTool,
+  TeammateAskDecisionTool,
+);
