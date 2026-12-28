@@ -182,6 +182,7 @@ import * as NativeChildWorkQuery from "./orchestration-v2/NativeChildWorkQuery.t
 import * as ServerConfig from "./config.ts";
 import * as EnvironmentTheme from "./environmentTheme.ts";
 import * as HomeWidgets from "./homeWidgets.ts";
+import * as SecondBrain from "./secondBrain/SecondBrain.ts";
 import * as Keybindings from "./keybindings.ts";
 import * as ExternalLauncher from "./process/externalLauncher.ts";
 import * as ThreadManagementService from "./orchestration-v2/ThreadManagementService.ts";
@@ -3490,6 +3491,7 @@ const layerWsRpc = (
         const providerSessionManager = yield* ProviderSessionManager.ProviderSessionManagerV2;
         const scheduledTasks = yield* ScheduledTasks.ScheduledTaskService;
         const homeWidgets = yield* HomeWidgets.HomeWidgetService;
+        const secondBrain = yield* SecondBrain.SecondBrain;
         const workflows = yield* Workflows.Workflows;
         const workflowDefinitions = yield* WorkflowRuntime.WorkflowDefinitions;
         // The service's messages are built from its own attributes, so they are safe to send.
@@ -4084,6 +4086,22 @@ const layerWsRpc = (
             Effect.annotateCurrentSpan({ "scheduled_task.id": input.id }).pipe(
               Effect.andThen(scheduledTasks.setEnabled(input)),
             ),
+          [WS_METHODS.secondBrainStatus]: (_input) => secondBrain.status,
+          [WS_METHODS.secondBrainSetFolder]: (input) => secondBrain.setFolder(input),
+          [WS_METHODS.secondBrainList]: (input) => secondBrain.list(input),
+          [WS_METHODS.secondBrainSearch]: (input) => secondBrain.search(input.query),
+          [WS_METHODS.secondBrainRead]: (input) => secondBrain.read(input.path),
+          [WS_METHODS.secondBrainCreate]: (input) => secondBrain.create(input),
+          [WS_METHODS.secondBrainSave]: (input) => secondBrain.save(input),
+          [WS_METHODS.secondBrainRename]: (input) => secondBrain.rename(input),
+          [WS_METHODS.secondBrainDelete]: (input) => secondBrain.remove(input),
+          [WS_METHODS.secondBrainRestore]: (input) => secondBrain.restore(input),
+          [WS_METHODS.secondBrainTrash]: (_input) => secondBrain.trash,
+          [WS_METHODS.secondBrainSuggestions]: (_input) => secondBrain.suggestions,
+          [WS_METHODS.secondBrainSuggestion]: (input) => secondBrain.suggestion(input.id),
+          [WS_METHODS.secondBrainApprove]: (input) => secondBrain.approve(input),
+          [WS_METHODS.secondBrainReject]: (input) => secondBrain.reject(input.id),
+          [WS_METHODS.secondBrainSubscribe]: (_input) => secondBrain.activity,
           [WS_METHODS.homeWidgetsSubscribe]: (_input) => homeWidgets.subscribeList(),
           [WS_METHODS.homeWidgetsApplyEdits]: (input) =>
             Effect.annotateCurrentSpan({ "home_widget.id": input.id }).pipe(

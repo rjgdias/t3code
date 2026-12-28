@@ -1656,6 +1656,75 @@ export function summarizeT3ToolCalls(
           );
       break;
     }
+    case "note-search": {
+      const count = selected.length;
+      label = done
+        ? resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Searched notes ${{ count }} time`,
+                other: part`Searched notes ${{ count }} times`,
+              },
+            )}`,
+          )
+        : resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Tried to search notes ${{ count }} time`,
+                other: part`Tried to search notes ${{ count }} times`,
+              },
+            )}`,
+          );
+      break;
+    }
+    case "note-read": {
+      const count = selected.length;
+      label = done
+        ? resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Read a note ${{ count }} time`,
+                other: part`Read notes ${{ count }} times`,
+              },
+            )}`,
+          )
+        : resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Tried to read a note ${{ count }} time`,
+                other: part`Tried to read notes ${{ count }} times`,
+              },
+            )}`,
+          );
+      break;
+    }
+    case "note-suggest": {
+      const count = selected.length;
+      label = done
+        ? resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Suggested a note change ${{ count }} time`,
+                other: part`Suggested note changes ${{ count }} times`,
+              },
+            )}`,
+          )
+        : resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Tried to suggest a note change ${{ count }} time`,
+                other: part`Tried to suggest note changes ${{ count }} times`,
+              },
+            )}`,
+          );
+      break;
+    }
     case "widget-list": {
       const count = selected.length;
       label = done

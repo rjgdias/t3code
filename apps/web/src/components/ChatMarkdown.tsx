@@ -318,6 +318,8 @@ interface ChatMarkdownProps {
   /** Keep one object per configuration (a module constant): it keys the shared parse cache. */
   extensions?: MarkdownExtensions | undefined;
   renderContextReference?: ((reference: ChatMarkdownContextReference) => ReactNode) | undefined;
+  /** Draws a `[[target]]` link, which only the `wikiLinks` extension finds. */
+  renderWikiLink?: ((target: string, label: string) => ReactNode) | undefined;
   /** Issue and PR paths belong to the author. Only the forge's media uses the checkout credentials. */
   sourceControlContent?: boolean | undefined;
   /** The change request's repository, when it can differ from the checkout at `cwd`. */
@@ -777,6 +779,7 @@ function useChatMarkdownState(
     workspaceMutationId,
     onImageExpand,
     renderContextReference,
+    renderWikiLink,
     headingLevelOffset = 0,
     sourceControlContent = false,
     sourceControlMediaRepository,
@@ -1383,6 +1386,7 @@ function useChatMarkdownState(
     sourceControlContent,
     sourceControlMediaRepository,
     renderContextReference,
+    renderWikiLink,
     headingLevelOffset,
     homeDirectory,
     imageBaseDir,
@@ -1652,9 +1656,15 @@ const CHAT_MARKDOWN_COMPONENTS = {
       updateThreadPullRequestLink,
       fileLinkChip,
       renderContextReference,
+      renderWikiLink,
       windowsDrivePaths,
     } = use(ChatMarkdownRendererContext);
     const text = use(ChatMarkdownTextContext);
+    const wikiLink = (props as Record<string, unknown>)["data-wiki-link"];
+    if (typeof wikiLink === "string") {
+      const label = hastPlainTextDeep(node) || wikiLink;
+      return renderWikiLink ? renderWikiLink(wikiLink, label) : <span>{label}</span>;
+    }
     const citation = href ? parseAssistantCitationHref(href) : null;
     const before = node?.position?.start.offset;
     const after = node?.position?.end.offset;

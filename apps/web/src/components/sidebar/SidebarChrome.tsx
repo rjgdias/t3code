@@ -1,16 +1,18 @@
 import {
   ArrowLeftIcon,
   ArrowRightIcon,
+  BrainIcon,
   ChartNoAxesColumnIcon,
   SettingsIcon,
   GiftIcon,
 } from "lucide-react";
 import type { ReactNode } from "react";
-import { T, useGT } from "gt-react";
+import { T, part, plural, useGT } from "gt-react";
 import { memo } from "react";
 import { Link, useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 
 import { useAtomValue } from "@effect/atom-react";
+import { formatPendingCount } from "@t3tools/client-runtime/second-brain";
 import { useEnvironmentIdentificationMode } from "../../hooks/useSettings";
 import { useHiddenNavigationEntries } from "../../hooks/useHiddenNavigationEntries";
 import { isHomeDraftOpen } from "../../homeDraft";
@@ -21,10 +23,15 @@ import {
   type HistoryDirection,
 } from "../../navigationHistory";
 import { hasMcpFailuresAtom } from "../../state/presentation";
+import { pendingNoteSuggestionsAtom } from "../../state/secondBrain";
 import { primaryServerKeybindingsAtom } from "../../state/server";
 import { useWrappedUnopened } from "../../state/wrappedNotice";
 import { cn } from "../../lib/utils";
-import { useIssuesSupported, usePullRequestsSupported } from "../../state/environments";
+import {
+  useIssuesSupported,
+  usePullRequestsSupported,
+  useSecondBrainEnvironmentIds,
+} from "../../state/environments";
 import { T3Wordmark } from "../T3Wordmark";
 import {
   resolveEnvironmentIdentificationPillLabel,
@@ -243,6 +250,32 @@ function SidebarUtilityItem({
   );
 }
 
+/** Its own component, so only a sidebar that shows the entry follows the suggestions. */
+function SidebarSecondBrainItem({ onClick }: { onClick: () => void }) {
+  const gt = useGT();
+  const pending = useAtomValue(pendingNoteSuggestionsAtom);
+  return (
+    <SidebarUtilityItem
+      icon={
+        <>
+          <BrainIcon />
+          {pending > 0 ? (
+            <Badge size="sm" aria-hidden className="absolute -right-0.5 -top-0.5">
+              {formatPendingCount(pending)}
+            </Badge>
+          ) : null}
+        </>
+      }
+      label={
+        pending > 0
+          ? gt`Second Brain, ${plural({ count: pending }, { one: part`${{ count: pending }} pending suggestion`, other: part`${{ count: pending }} pending suggestions` })}`
+          : gt`Second Brain`
+      }
+      onClick={onClick}
+    />
+  );
+}
+
 const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
   const navigate = useNavigate();
   const navigateToMainApp = useNavigateToMainApp();
@@ -255,6 +288,7 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
   const isWrappedUnopened = useWrappedUnopened();
   const pullRequestsSupported = usePullRequestsSupported();
   const issuesSupported = useIssuesSupported();
+  const secondBrainSupported = useSecondBrainEnvironmentIds().length > 0;
   const [hiddenEntries] = useHiddenNavigationEntries();
   const closeMobileSidebar = () => {
     if (isMobile) {
@@ -271,6 +305,10 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
   const handleIssuesClick = () => {
     closeMobileSidebar();
     void navigate({ to: "/issues", search: readIssueListPreferences() });
+  };
+  const handleSecondBrainClick = () => {
+    closeMobileSidebar();
+    void navigate({ to: "/second-brain" });
   };
   const handleSettingsClick = () => {
     closeMobileSidebar();
@@ -336,6 +374,9 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
               label={gt({ context: "sidebar link to the list of issues" })`Issues`}
               onClick={handleIssuesClick}
             />
+          ) : null}
+          {secondBrainSupported && !hiddenEntries.includes("secondBrain") ? (
+            <SidebarSecondBrainItem onClick={handleSecondBrainClick} />
           ) : null}
           {!hiddenEntries.includes("usage") ? (
             <SidebarUtilityItem

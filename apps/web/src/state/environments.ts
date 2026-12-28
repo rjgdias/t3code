@@ -210,6 +210,11 @@ export function useIssuesSupported() {
   return useAtomValue(environmentSummaries.issuesSupportedAtom);
 }
 
+/** The environments whose server keeps notes, connected or not. */
+export function useSecondBrainEnvironmentIds() {
+  return useAtomValue(environmentSummaries.secondBrainEnvironmentIdsAtom);
+}
+
 export function useEnvironmentMachines() {
   return useAtomValue(environmentSummaries.machineByIdAtom);
 }

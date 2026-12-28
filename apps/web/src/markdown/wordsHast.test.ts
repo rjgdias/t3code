@@ -743,4 +743,12 @@ describe("wordsHast", () => {
     const copied = `${markdown}\n\n<p data-sourcepos="0-5">x</p>`;
     expect(blocksHtml(copied)).toEqual([toHtml(wordsHast(copied, options)).trim()]);
   });
+
+  it("links [[notes]] outside code only where notes are shown", () => {
+    const markdown = "[[Casa/Horta|a horta]] e [[Nota#Seção]] e ![[foto.png]] e `[[code]]`";
+    expect(wordsHtml(markdown, { extensions: { wikiLinks: true } })).toBe(
+      '<p dir="ltr"><a href="#" data-wiki-link="Casa/Horta">a horta</a> e <a href="#" data-wiki-link="Nota#Seção">Nota#Seção</a> e ![[foto.png]] e <code data-inline-code="" dir="ltr">[[code]]</code></p>',
+    );
+    expect(wordsHtml(markdown)).not.toContain("data-wiki-link");
+  });
 });

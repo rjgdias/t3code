@@ -3202,6 +3202,7 @@
   "4d4fa2e9cff279f9": [["label"], " wł."],
   "c3ebf54d06929c29": [["label"], " wył."],
   "b1b6544a2908aef6": "Zgłoszenia",
+  "1764d3eca6e5a56b": "Second Brain",
   "883cb1fd1467ce6f": "Użycie",
   "a08fa7fae2c83e8c": "Codex z Twoją subskrypcją ChatGPT",
   "a1dd2ca7b02c0f85": "Rejestr ACP",
@@ -5951,6 +5952,9 @@
   "4dd1e2dd1d52ded5": "Zaktualizuj preferencje środowiska",
   "ed540e076c53684e": "Przeczytaj motywy",
   "d2adc348f98c2ee6": "Ustaw motyw",
+  "dac859f03d2eab0b": "Szukaj w notatkach",
+  "27e48ed7764f838d": "Odczytaj notatkę",
+  "4b6875ec19876c5c": "Zaproponuj zmianę w notatce",
   "97c5edf5963a188d": "Wyświetl serwery MCP",
   "eb9a5eca00ab1289": "Skonfiguruj serwer MCP",
   "8c543c73a3b7c3f5": "Usuń serwer MCP",
@@ -8366,6 +8370,18 @@
       }
     ]
   ],
+  "55f5c0bef715e69a": [["count", "plural", { "few": ["Przeszukano notatki ", ["count"], " razy"], "many": ["Przeszukano notatki ", ["count"], " razy"], "one": ["Przeszukano notatki ", ["count"], " raz"], "other": ["Przeszukano notatki ", ["count"], " razy"] }]],
+  "d96103f28ca96f3a": [["count", "plural", { "few": ["Próbowano przeszukać notatki ", ["count"], " razy"], "many": ["Próbowano przeszukać notatki ", ["count"], " razy"], "one": ["Próbowano przeszukać notatki ", ["count"], " raz"], "other": ["Próbowano przeszukać notatki ", ["count"], " razy"] }]],
+  "803d9a64d376487f": [["count", "plural", { "few": ["Odczytano notatki ", ["count"], " razy"], "many": ["Odczytano notatki ", ["count"], " razy"], "one": ["Odczytano notatkę ", ["count"], " raz"], "other": ["Odczytano notatki ", ["count"], " razy"] }]],
+  "3d8152f841024a3d": [["count", "plural", { "few": ["Próbowano odczytać notatki ", ["count"], " razy"], "many": ["Próbowano odczytać notatki ", ["count"], " razy"], "one": ["Próbowano odczytać notatkę ", ["count"], " raz"], "other": ["Próbowano odczytać notatki ", ["count"], " razy"] }]],
+  "942b5d889a661ef8": [["count", "plural", { "few": ["Zaproponowano zmiany w notatkach ", ["count"], " razy"], "many": ["Zaproponowano zmiany w notatkach ", ["count"], " razy"], "one": ["Zaproponowano zmianę w notatce ", ["count"], " raz"], "other": ["Zaproponowano zmiany w notatkach ", ["count"], " razy"] }]],
+  "0a59617ea4498258": [
+    [
+      "count",
+      "plural",
+      { "few": ["Próbowano zaproponować zmiany w notatkach ", ["count"], " razy"], "many": ["Próbowano zaproponować zmiany w notatkach ", ["count"], " razy"], "one": ["Próbowano zaproponować zmianę w notatce ", ["count"], " raz"], "other": ["Próbowano zaproponować zmiany w notatkach ", ["count"], " razy"] }
+    ]
+  ],
   "b987a78de71290c0": [
     [
       "count",
@@ -8897,6 +8913,17 @@
   "4412335bf4a482f1": ["Mieszane · wył. w ", ["environment"]],
   "eccdc8dd7a6b0ddd": ["Mieszane · wł. w ", ["environment"]],
   "2218eeffd86ecfd6": ["Mieszane · wł. w ", ["count"], " z ", ["total"]],
+  "8819cf34ddf7c66a": "Nie znaleziono folderu notatek. Sprawdź, czy dysk jest podłączony.",
+  "10f4bc8df27ceed6": "T3 Code nie ma uprawnień do odczytu folderu notatek.",
+  "ee68139b725866e8": "Ten folder nie może przechowywać notatek. Wybierz zwykły folder na tym komputerze, a nie cały dysk, udział sieciowy ani folder używany przez T3 Code.",
+  "5cdd5a241e842b05": "Nie można użyć tej nazwy. Unikaj \\ : * ? \" < > | oraz nazw zaczynających się lub kończących kropką.",
+  "5319e38c62001b70": "Tej notatki nie ma już w folderze.",
+  "f9dfa633c57d8877": "Notatka o tej nazwie już tu istnieje. Wybierz inną nazwę.",
+  "b73a8312311bfc82": "Notatka zmieniła się w międzyczasie. Nic nie zostało nadpisane.",
+  "8971e6bb65d28386": "Notatki mogą mieć do 1 MB.",
+  "5d6e557d1912e8aa": "Ten plik nie jest tekstem UTF-8, więc nie można go otworzyć jako notatki.",
+  "b007bbd9c8d37cdf": "Na tę propozycję już odpowiedziano.",
+  "e2b197dc628aa587": "Folder notatek nie odpowiedział zgodnie z oczekiwaniami. Inny program może używać pliku. Spróbuj ponownie.",
   "e8ff40bafb2c5f3f": "Upłynął limit czasu T3 Connect. Spróbuj ponownie.",
   "a5caf3bdb8b7f889": "Nie udało się uzyskać połączenia z T3 Connect. Sprawdź sieć.",
   "f8dffda1d3226be0": "T3 Connect jest niedostępne. Spróbuj ponownie.",

@@ -499,6 +499,31 @@ import {
   ScheduledTaskMutationResult,
 } from "./scheduledTask.ts";
 import {
+  SecondBrainActivity,
+  SecondBrainApproveInput,
+  SecondBrainCreateInput,
+  SecondBrainDeleteInput,
+  SecondBrainEmptyInput,
+  SecondBrainError,
+  SecondBrainListInput,
+  SecondBrainListResult,
+  SecondBrainNote,
+  SecondBrainReadInput,
+  SecondBrainRenameInput,
+  SecondBrainRestoreInput,
+  SecondBrainSaveInput,
+  SecondBrainSearchInput,
+  SecondBrainSearchResult,
+  SecondBrainSetFolderInput,
+  SecondBrainStatus,
+  SecondBrainSuggestionDetail,
+  SecondBrainSuggestionInput,
+  SecondBrainSuggestionsResult,
+  SecondBrainTrashItem,
+  SecondBrainTrashResult,
+  SecondBrainWriteResult,
+} from "./secondBrain.ts";
+import {
   HomeWidgetApplyEditsInput,
   HomeWidgetApplyEditsResult,
   HomeWidgetDeleteInput,
@@ -724,6 +749,22 @@ export const WS_METHODS = {
   workflowsDeleteDefinition: "workflows.deleteDefinition",
 
   scheduledTasksSubscribe: "scheduledTasks.subscribe",
+  secondBrainStatus: "secondBrain.status",
+  secondBrainSetFolder: "secondBrain.setFolder",
+  secondBrainList: "secondBrain.list",
+  secondBrainSearch: "secondBrain.search",
+  secondBrainRead: "secondBrain.read",
+  secondBrainCreate: "secondBrain.create",
+  secondBrainSave: "secondBrain.save",
+  secondBrainRename: "secondBrain.rename",
+  secondBrainDelete: "secondBrain.delete",
+  secondBrainRestore: "secondBrain.restore",
+  secondBrainTrash: "secondBrain.trash",
+  secondBrainSuggestions: "secondBrain.suggestions",
+  secondBrainSuggestion: "secondBrain.suggestion",
+  secondBrainApprove: "secondBrain.approve",
+  secondBrainReject: "secondBrain.reject",
+  secondBrainSubscribe: "secondBrain.subscribe",
   homeWidgetsSubscribe: "homeWidgets.subscribe",
   homeWidgetsDelete: "homeWidgets.delete",
   homeWidgetsApplyEdits: "homeWidgets.applyEdits",
@@ -2727,6 +2768,102 @@ const WsScheduledTasksRotateWebhookTokenRpc = Rpc.make(
   },
 );
 
+const WsSecondBrainStatusRpc = Rpc.make(WS_METHODS.secondBrainStatus, {
+  payload: SecondBrainEmptyInput,
+  success: SecondBrainStatus,
+  error: Schema.Union([SecondBrainError, EnvironmentAuthorizationError]),
+});
+
+const WsSecondBrainSetFolderRpc = Rpc.make(WS_METHODS.secondBrainSetFolder, {
+  payload: SecondBrainSetFolderInput,
+  success: SecondBrainStatus,
+  error: Schema.Union([SecondBrainError, EnvironmentAuthorizationError]),
+});
+
+const WsSecondBrainListRpc = Rpc.make(WS_METHODS.secondBrainList, {
+  payload: SecondBrainListInput,
+  success: SecondBrainListResult,
+  error: Schema.Union([SecondBrainError, EnvironmentAuthorizationError]),
+});
+
+const WsSecondBrainSearchRpc = Rpc.make(WS_METHODS.secondBrainSearch, {
+  payload: SecondBrainSearchInput,
+  success: SecondBrainSearchResult,
+  error: Schema.Union([SecondBrainError, EnvironmentAuthorizationError]),
+});
+
+const WsSecondBrainReadRpc = Rpc.make(WS_METHODS.secondBrainRead, {
+  payload: SecondBrainReadInput,
+  success: SecondBrainNote,
+  error: Schema.Union([SecondBrainError, EnvironmentAuthorizationError]),
+});
+
+const WsSecondBrainCreateRpc = Rpc.make(WS_METHODS.secondBrainCreate, {
+  payload: SecondBrainCreateInput,
+  success: SecondBrainWriteResult,
+  error: Schema.Union([SecondBrainError, EnvironmentAuthorizationError]),
+});
+
+const WsSecondBrainSaveRpc = Rpc.make(WS_METHODS.secondBrainSave, {
+  payload: SecondBrainSaveInput,
+  success: SecondBrainWriteResult,
+  error: Schema.Union([SecondBrainError, EnvironmentAuthorizationError]),
+});
+
+const WsSecondBrainRenameRpc = Rpc.make(WS_METHODS.secondBrainRename, {
+  payload: SecondBrainRenameInput,
+  success: SecondBrainWriteResult,
+  error: Schema.Union([SecondBrainError, EnvironmentAuthorizationError]),
+});
+
+const WsSecondBrainDeleteRpc = Rpc.make(WS_METHODS.secondBrainDelete, {
+  payload: SecondBrainDeleteInput,
+  success: SecondBrainTrashItem,
+  error: Schema.Union([SecondBrainError, EnvironmentAuthorizationError]),
+});
+
+const WsSecondBrainRestoreRpc = Rpc.make(WS_METHODS.secondBrainRestore, {
+  payload: SecondBrainRestoreInput,
+  success: SecondBrainWriteResult,
+  error: Schema.Union([SecondBrainError, EnvironmentAuthorizationError]),
+});
+
+const WsSecondBrainTrashRpc = Rpc.make(WS_METHODS.secondBrainTrash, {
+  payload: SecondBrainEmptyInput,
+  success: SecondBrainTrashResult,
+  error: Schema.Union([SecondBrainError, EnvironmentAuthorizationError]),
+});
+
+const WsSecondBrainSuggestionsRpc = Rpc.make(WS_METHODS.secondBrainSuggestions, {
+  payload: SecondBrainEmptyInput,
+  success: SecondBrainSuggestionsResult,
+  error: Schema.Union([SecondBrainError, EnvironmentAuthorizationError]),
+});
+
+const WsSecondBrainSuggestionRpc = Rpc.make(WS_METHODS.secondBrainSuggestion, {
+  payload: SecondBrainSuggestionInput,
+  success: SecondBrainSuggestionDetail,
+  error: Schema.Union([SecondBrainError, EnvironmentAuthorizationError]),
+});
+
+const WsSecondBrainApproveRpc = Rpc.make(WS_METHODS.secondBrainApprove, {
+  payload: SecondBrainApproveInput,
+  success: SecondBrainWriteResult,
+  error: Schema.Union([SecondBrainError, EnvironmentAuthorizationError]),
+});
+
+const WsSecondBrainRejectRpc = Rpc.make(WS_METHODS.secondBrainReject, {
+  payload: SecondBrainSuggestionInput,
+  error: Schema.Union([SecondBrainError, EnvironmentAuthorizationError]),
+});
+
+const WsSecondBrainSubscribeRpc = Rpc.make(WS_METHODS.secondBrainSubscribe, {
+  payload: SecondBrainEmptyInput,
+  success: SecondBrainActivity,
+  error: Schema.Union([SecondBrainError, EnvironmentAuthorizationError]),
+  stream: true,
+});
+
 const WsHomeWidgetsSubscribeRpc = Rpc.make(WS_METHODS.homeWidgetsSubscribe, {
   payload: HomeWidgetListInput,
   success: HomeWidgetListResult,
@@ -2916,6 +3053,22 @@ export const WsRpcGroup = RpcGroup.make(
   WsWorkflowsSaveDefinitionRpc,
   WsWorkflowsDeleteDefinitionRpc,
   WsScheduledTasksSubscribeRpc,
+  WsSecondBrainStatusRpc,
+  WsSecondBrainSetFolderRpc,
+  WsSecondBrainListRpc,
+  WsSecondBrainSearchRpc,
+  WsSecondBrainReadRpc,
+  WsSecondBrainCreateRpc,
+  WsSecondBrainSaveRpc,
+  WsSecondBrainRenameRpc,
+  WsSecondBrainDeleteRpc,
+  WsSecondBrainRestoreRpc,
+  WsSecondBrainTrashRpc,
+  WsSecondBrainSuggestionsRpc,
+  WsSecondBrainSuggestionRpc,
+  WsSecondBrainApproveRpc,
+  WsSecondBrainRejectRpc,
+  WsSecondBrainSubscribeRpc,
   WsHomeWidgetsSubscribeRpc,
   WsHomeWidgetsDeleteRpc,
   WsHomeWidgetsApplyEditsRpc,

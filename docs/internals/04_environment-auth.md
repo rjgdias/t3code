@@ -57,6 +57,10 @@ model.
   RPC, WebSocket, or MCP route can accept one. Closing, replacing, or archiving the share revokes
   every token. Guest routes also require T3 Connect to still serve the link's hostname (never rely
   on the request `Host` header alone).
+- **Agents suggest notes; only a signed-in client approves them.** Second Brain's writes, including
+  approval, are client RPCs. Never add an MCP tool for one: an agent could then approve its own
+  suggestion. This guards T3 Code's tools, not the files: an agent with shell access still writes to
+  the notes folder as the OS user.
 - **MCP clients (`mcp-client`) are a separate audience.** Outside agents authenticate on `/mcp` via
   PKCE OAuth ([McpOAuth](../../apps/server/src/auth/McpOAuth.ts)), with stateless client
   registration so unauthenticated callers cannot grow server state. Users grant read-only access or

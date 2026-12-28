@@ -22,6 +22,7 @@ import {
   GITHUB_ALERT_MARKER_PREFIX,
 } from "@t3tools/shared/markdownGithubAlerts";
 import { parseUrl } from "@t3tools/shared/url";
+import { wikiLinkMatches } from "@t3tools/shared/wikiLinks";
 import { isWindowsDrivePath } from "@t3tools/shared/path";
 import { absoluteFilePathMatches, literalFileLinkLabel } from "@t3tools/shared/markdownLinks";
 import {
@@ -68,6 +69,8 @@ export interface MarkdownExtensions {
   };
   /** An issue's body: root-relative media resolve on its host, with no other forge formatting. */
   readonly mediaPage?: { readonly provider: string; readonly url: string };
+  /** `[[note]]` links the notes of the Second Brain; ChatMarkdown's `renderWikiLink` draws them. */
+  readonly wikiLinks?: boolean;
   /** Expand GitHub `:alias:` emoji shortcodes in prose outside code. */
   readonly githubEmoji?: boolean;
   /**
@@ -982,8 +985,23 @@ const link = (href: string, label: string, properties: Element["properties"] = {
   children: [{ type: "text", value: label }],
 });
 
+function linkWikiLinks(value: string): ElementContent[] | null {
+  const matches = wikiLinkMatches(value);
+  if (matches.length === 0) return null;
+  const parts: ElementContent[] = [];
+  let offset = 0;
+  for (const { index, length, target, label } of matches) {
+    if (index > offset) parts.push({ type: "text", value: value.slice(offset, index) });
+    parts.push(link("#", label, { dataWikiLink: target }));
+    offset = index + length;
+  }
+  if (offset < value.length) parts.push({ type: "text", value: value.slice(offset) });
+  return parts;
+}
+
 /** Links in text: absolute file paths (remarkLinkAbsoluteFilePaths), then a change request's references. */
 function linkText(value: string, walk: Walk): ElementContent[] | null {
+  if (walk.options.extensions.wikiLinks) return linkWikiLinks(value);
   let parts: ElementContent[] = [];
   let offset = 0;
   const paths = walk.options.localFileLinks === false ? [] : absoluteFilePathMatches(value);

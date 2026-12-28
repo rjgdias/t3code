@@ -60,6 +60,7 @@ import { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 import {
+  BrainIcon,
   AppWindowIcon,
   ArrowLeftIcon,
   BotIcon,
@@ -152,6 +153,7 @@ import {
   useEnvironmentProviders,
   useEnvironments,
   usePrimaryEnvironmentId,
+  useSecondBrainEnvironmentIds,
 } from "../state/environments";
 import {
   readVisibleThreadShells,
@@ -559,6 +561,7 @@ function OpenCommandPaletteDialog(props: {
       )
     : undefined;
   const workflowsReachable = useWorkflowEnvironmentIds().length > 0;
+  const secondBrainReachable = useSecondBrainEnvironmentIds().length > 0;
   const serverConfigs = useServerConfigs();
   const activeThreadServerConfig = serverConfigs.get(
     activeThread?.environmentId ?? ("" as EnvironmentId),
@@ -2049,6 +2052,19 @@ function OpenCommandPaletteDialog(props: {
       icon: <WorkflowIcon className={ITEM_ICON_CLASS} />,
       run: async () => {
         await navigate({ to: "/workflows" });
+      },
+    });
+  }
+
+  if (secondBrainReachable) {
+    actionItems.push({
+      kind: "action",
+      value: "action:second-brain",
+      searchTerms: ["second brain", "notes", "markdown", "obsidian", "vault", "suggestions"],
+      title: gt`Open Second Brain`,
+      icon: <BrainIcon className={ITEM_ICON_CLASS} />,
+      run: async () => {
+        await navigate({ to: "/second-brain" });
       },
     });
   }

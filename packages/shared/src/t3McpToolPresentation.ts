@@ -60,6 +60,9 @@ export type T3McpToolSummaryAction =
   | "widget-set"
   | "widget-list"
   | "widget-delete"
+  | "note-search"
+  | "note-read"
+  | "note-suggest"
   | "mcp-server-list"
   | "mcp-server-update"
   | "mcp-server-remove"
@@ -458,6 +461,9 @@ const T3_MCP_TOOL_DEFINITIONS = {
     ["Delete", "Deleting", "Deleted", "a Home Screen widget"],
     "widget-delete",
   ),
+  t3_note_search: tool(["Search", "Searching", "Searched", "notes"], "note-search"),
+  t3_note_read: tool(["Read", "Reading", "Read", "a note"], "note-read"),
+  t3_note_suggest: tool(["Suggest", "Suggesting", "Suggested", "a note change"], "note-suggest"),
   t3_mcp_servers_read: tool(["List", "Listing", "Listed", "MCP servers"], "mcp-server-list"),
   t3_mcp_server_update: tool(
     ["Set up", "Setting up", "Set up", "an MCP server"],

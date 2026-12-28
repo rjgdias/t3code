@@ -3,6 +3,7 @@ import { GitPreparePullRequestThreadInput, GitRunStackedActionInput } from "./gi
 import {
   AuthAccessWriteScope,
   AuthEnvironmentMaintainScope,
+  AuthFilesystemWriteScope,
   AuthOrchestrationOperateScope,
   AuthOrchestrationReadScope,
   AuthPreviewOperateScope,
@@ -90,6 +91,15 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.scheduledTasksUpsert]: AuthOrchestrationOperateScope,
   [WS_METHODS.scheduledTasksSetEnabled]: AuthOrchestrationOperateScope,
   [WS_METHODS.scheduledTasksDelete]: AuthOrchestrationOperateScope,
+  // The notes folder is a setting; notes and an agent's suggestions change files only as a person asked.
+  [WS_METHODS.secondBrainSetFolder]: AuthSettingsWriteScope,
+  [WS_METHODS.secondBrainCreate]: AuthFilesystemWriteScope,
+  [WS_METHODS.secondBrainSave]: AuthFilesystemWriteScope,
+  [WS_METHODS.secondBrainRename]: AuthFilesystemWriteScope,
+  [WS_METHODS.secondBrainDelete]: AuthFilesystemWriteScope,
+  [WS_METHODS.secondBrainRestore]: AuthFilesystemWriteScope,
+  [WS_METHODS.secondBrainApprove]: AuthFilesystemWriteScope,
+  [WS_METHODS.secondBrainReject]: AuthFilesystemWriteScope,
   [WS_METHODS.homeWidgetsDelete]: AuthOrchestrationOperateScope,
   [WS_METHODS.homeWidgetsApplyEdits]: AuthOrchestrationOperateScope,
   [WS_METHODS.scheduledTasksRunNow]: AuthOrchestrationOperateScope,

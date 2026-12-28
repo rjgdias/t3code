@@ -8,6 +8,7 @@ import {
 } from "@t3tools/contracts/server";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Equal from "effect/Equal";
 import * as Atom from "effect/reactivity/Atom";
 
 import type { ConnectionCatalogEntry } from "../connection/catalog.ts";
@@ -423,6 +424,13 @@ export function createEnvironmentSummaryAtoms(input: {
           .issues === true,
     ),
   );
+  const secondBrainEnvironmentIdsAtom = Atom.make((get) =>
+    get(environmentIdsAtom).filter(
+      (environmentId) =>
+        get(input.presentationAtom(environmentId))?.serverConfig?.environment.capabilities
+          .secondBrain === true,
+    ),
+  ).pipe(Atom.withEquality<ReadonlyArray<EnvironmentId>>(Equal.equals));
   return {
     environmentIdsAtom,
     connectedEnvironmentIdsAtom,
@@ -431,5 +439,6 @@ export function createEnvironmentSummaryAtoms(input: {
     machineByIdAtom,
     pullRequestsSupportedAtom,
     issuesSupportedAtom,
+    secondBrainEnvironmentIdsAtom,
   };
 }
