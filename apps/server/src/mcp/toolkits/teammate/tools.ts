@@ -217,7 +217,7 @@ const MaestroDecisionTool = Tool.make("t3_maestro_decision", {
 
 const MaestroAskTool = Tool.make("t3_maestro_ask", {
   description:
-    "For the Maestro, and for teammates on a job from it: ask the user for a yes before one action. Shows them a card with Yes and No. Their answer comes to you as a message and covers only that action. After this, end your turn.",
+    "For teammates on a job from the Maestro: ask the user for a yes before one action you would do yourself. Shows them a card with Yes and No. Their answer comes to you as a message and covers only that action. After this, end your turn.",
   parameters: Schema.Struct({
     action: MaestroAction.annotate({
       description:

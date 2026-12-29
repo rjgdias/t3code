@@ -95,7 +95,12 @@ function jobFromRequest(job: MaestroJob, request: StoredTeammateRequest): Maestr
     : { ...job, status, threadId, result, error: request.error };
 }
 
-function jobNotice(plan: MaestroPlan, job: MaestroJob, request: StoredTeammateRequest | undefined) {
+function jobNotice(
+  plan: MaestroPlan,
+  job: MaestroJob,
+  request: StoredTeammateRequest | undefined,
+  asks: MaestroData["asks"],
+) {
   const what: Record<string, string> = {
     done: "finished",
     failed: "failed",
@@ -121,9 +126,16 @@ function jobNotice(plan: MaestroPlan, job: MaestroJob, request: StoredTeammateRe
     job.status === "needs-you" || job.status === "not-done"
       ? ""
       : (request?.answer?.text ?? job.result ?? "");
+  const refused = asks.filter(
+    ({ requestId, status }) => status === "refused" && requestId === job.requestId,
+  );
   return [
     `<update job="${quoteUpdate(oneLine(job.title)).replaceAll('"', "'")}" teammate="${quoteUpdate(oneLine(job.person.name)).replaceAll('"', "'")}" plan="${plan.id}">`,
     `The job ${what[job.status]}${why === "" ? "." : `: ${quoteUpdate(oneLine(why))}.`}`,
+    ...refused.map(
+      ({ description }) =>
+        `The user said no to this part, so it was left out on purpose: "${quoteUpdate(oneLine(description))}"`,
+    ),
     ...(answer === ""
       ? []
       : [`<answer>\n${quoteUpdate(cut(answer, NOTICE_ANSWER_MAX_CHARS))}\n</answer>`]),
@@ -234,7 +246,7 @@ export function advancePlans(data: MaestroData, world: World): Step {
         const request = job.requestId === null ? undefined : world.requests.get(job.requestId);
         notices.push({
           id: `${plan.id}:${job.id}:${job.status}:${world.now}`,
-          text: jobNotice(next, job, request),
+          text: jobNotice(next, job, request, data.asks),
         });
       });
     }

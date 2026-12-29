@@ -381,6 +381,23 @@ it.live("asks the user before a listed action, and only the user's answer goes o
       assert.include(texts.at(-1), 'pressed "yes"');
       yield* endJob(server, plan, "a", "Waiting for the yes");
       yield* untilData(server, ({ plans }) => plans[0]!.jobs[0]!.status !== "needs-you");
+
+      // The Maestro hears that a part is missing because the user refused it.
+      const other = yield* server.maestro.propose(maestro, { jobs: [job("b", NOA)] });
+      yield* untilJobs(server, other.id, { b: "working" });
+      const second = yield* server.maestro.ask(noa, { action: "delete", description: "Drop it" });
+      yield* server.maestro.answerAsk({ id: second.id, allow: false });
+      // The turn that asked, and the one the answer started.
+      const asked = (yield* server.store.list).find(({ id }) => id === `plan:${other.id}:b`)!;
+      yield* Effect.forEach(asked.runs, ({ runId }) => server.end(runId, "Left out"));
+      yield* untilJobs(server, other.id, { b: "done" });
+      const { notices, outgoing } = yield* server.maestroStore.read;
+      const news = [
+        ...notices.map(({ text }) => text),
+        outgoing?.text ?? "",
+        ...(yield* server.messages(maestro)),
+      ].join("\n");
+      assert.include(news, 'said no to this part, so it was left out on purpose: "Drop it"');
     }),
   ),
 );
