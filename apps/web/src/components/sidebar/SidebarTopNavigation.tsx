@@ -11,6 +11,7 @@ import {
   EllipsisIcon,
   ImagesIcon,
   MessagesSquareIcon,
+  NetworkIcon,
   XIcon,
 } from "lucide-react";
 import { type ComponentProps, type ReactNode, useRef, useState } from "react";
@@ -22,6 +23,7 @@ import { observeSlots } from "../../lib/observeSlots";
 import { cn } from "../../lib/utils";
 import { useSecondBrainEnvironmentIds } from "../../state/environments";
 import { pendingNoteSuggestionsAtom } from "../../state/secondBrain";
+import { useHasTeammates } from "../../state/teammates";
 import { useImagesSupported } from "../../state/threadImages";
 import {
   resolveEnvironmentIdentificationPillLabel,
@@ -40,7 +42,7 @@ import { HistoryNavigationButton } from "./SidebarChrome";
 const HAS_NAVIGATION_API = "navigation" in window;
 const HISTORY_SLOTS = HAS_NAVIGATION_API ? 2 : 0;
 
-type ShortcutId = "scheduledTasks" | "code" | "conversations" | "images" | "secondBrain";
+type ShortcutId = "scheduledTasks" | "code" | "conversations" | "images" | "secondBrain" | "canvas";
 
 const SHORTCUT_ICONS = {
   scheduledTasks: CalendarCheckIcon,
@@ -48,12 +50,14 @@ const SHORTCUT_ICONS = {
   conversations: MessagesSquareIcon,
   images: ImagesIcon,
   secondBrain: BrainIcon,
+  canvas: NetworkIcon,
 } as const;
 
 const SHORTCUT_PAGES = {
   scheduledTasks: "/settings/scheduled-tasks",
   images: "/images",
   secondBrain: "/second-brain",
+  canvas: "/canvas",
 } as const;
 
 function Shortcut({
@@ -127,6 +131,7 @@ export function SidebarTopNavigation(props: {
   const [hidden] = useHiddenNavigationEntries();
   const pathname = useLocation({ select: (location) => location.pathname });
   const secondBrainSupported = useSecondBrainEnvironmentIds().length > 0;
+  const hasTeammates = useHasTeammates();
   const imagesSupported = useImagesSupported();
   const stageLabel = useEnvironmentStageLabel();
   const identification = useEnvironmentIdentificationMode();
@@ -139,7 +144,8 @@ export function SidebarTopNavigation(props: {
     (id) =>
       !hidden.includes(id) &&
       (id !== "images" || imagesSupported) &&
-      (id !== "secondBrain" || secondBrainSupported),
+      (id !== "secondBrain" || secondBrainSupported) &&
+      (id !== "canvas" || hasTeammates),
   );
   const isActive = (id: ShortcutId) =>
     id === "code" || id === "conversations" ? props.filter === id : pathname === SHORTCUT_PAGES[id];

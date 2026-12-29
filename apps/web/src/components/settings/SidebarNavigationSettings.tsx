@@ -8,6 +8,7 @@ import {
   CodeIcon,
   ImagesIcon,
   MessagesSquareIcon,
+  NetworkIcon,
 } from "lucide-react";
 import { useHiddenNavigationEntries } from "../../hooks/useHiddenNavigationEntries";
 import { IssueGlyph } from "../issue/issuePresentation";
@@ -30,6 +31,7 @@ const NAVIGATION_ENTRY_ICONS = {
   pullRequests: PullRequestGlyph.pullRequest,
   issues: IssueGlyph.issue,
   secondBrain: BrainIcon,
+  canvas: NetworkIcon,
   usage: ChartNoAxesColumnIcon,
 } as const;
 

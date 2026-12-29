@@ -305,6 +305,8 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   teammateMemory: Schema.optionalKey(Schema.Boolean),
   /** Takes messages that call teammates with @, and creates code teams that can be undone. */
   teammateMentions: Schema.optionalKey(Schema.Boolean),
+  /** Streams the teammate requests of a whole project (`teammateRequests.subscribe`). */
+  teammateCanvas: Schema.optionalKey(Schema.Boolean),
   /** Follows the relay's signed mint key manifests; older servers trust only the key pinned at link. */
   cloudMintKeyManifests: Schema.optionalKey(Schema.Boolean),
   /** Max count-windowed stream chunks a single WebSocket Ack releases when `?ackWindow=<n>` is set. */

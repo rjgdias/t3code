@@ -24,6 +24,8 @@ export const TEAMMATE_PASS_LIMIT = 6;
 /** What a request keeps of a teammate's answer. The whole answer stays in their conversation. */
 export const TEAMMATE_ANSWER_MAX_CHARS = 8_000;
 const TEAMMATE_REQUEST_TEXT_MAX_CHARS = 120_000;
+/** How long the canvas still draws a request that is over. It stays in the conversations. */
+export const TEAMMATE_REQUEST_LINGER_MS = 60 * 60 * 1_000;
 
 /** Kept as it was, so a request still shows who worked on it after a teammate is deleted. */
 export const TeammateRequestPerson = Schema.Struct({
@@ -37,6 +39,8 @@ export type TeammateRequestPerson = typeof TeammateRequestPerson.Type;
 /** One turn of the request: the person's message, or one teammate passing the work to another. */
 export const TeammateRequestRun = Schema.Struct({
   person: TeammateRequestPerson,
+  /** The teammate that passed the work on. Null for a person, unset before this was kept. */
+  from: Schema.optionalKey(Schema.NullOr(TeammateRequestPerson)),
   threadId: ThreadId,
   projectId: ProjectId,
   messageId: MessageId,
@@ -82,6 +86,8 @@ export const TeammateRequest = Schema.Struct({
   groupId: TrimmedNonEmptyString,
   /** Null when no thread called the teammate, such as for work passed on from a routine. */
   originThreadId: Schema.NullOr(ThreadId),
+  /** The project that thread was in when it asked. Unset before this was kept. */
+  originProjectId: Schema.optionalKey(Schema.NullOr(ProjectId)),
   /** The teammate that was asked. */
   person: TeammateRequestPerson,
   excerpt: Schema.String,
@@ -102,10 +108,17 @@ export type TeammateRequest = typeof TeammateRequest.Type;
 export const isTeammateRequestOpen = (request: Pick<TeammateRequest, "status">): boolean =>
   request.status !== "done" && request.status !== "failed" && request.status !== "stopped";
 
-export const TeammateRequestSubscribeInput = Schema.Struct({ threadId: ThreadId });
+/** An older server knows only `threadId`; the `teammateCanvas` capability says it takes both. */
+export const TeammateRequestSubscribeInput = Schema.Union([
+  Schema.Struct({ threadId: ThreadId }),
+  Schema.Struct({ projectId: ProjectId }),
+]);
 export type TeammateRequestSubscribeInput = typeof TeammateRequestSubscribeInput.Type;
 
-/** The requests a thread made or takes part in: all of them first, then only what changed. */
+/**
+ * The requests a thread made or takes part in, or those of a project that are open or ended within
+ * `TEAMMATE_REQUEST_LINGER_MS`: all of them first, then only what changed.
+ */
 export const TeammateRequestListResult = Schema.Struct({
   reset: Schema.Boolean,
   requests: ForwardCompatibleArray(TeammateRequest),

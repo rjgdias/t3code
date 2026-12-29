@@ -2,7 +2,7 @@ import type { TeammateEntry } from "@t3tools/client-runtime/state/teammates";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import { Link } from "@tanstack/react-router";
 import { T, useGT, useMessages, Var } from "gt-react";
-import { MoreHorizontalIcon, PlusIcon, UsersRoundIcon } from "lucide-react";
+import { MoreHorizontalIcon, NetworkIcon, PlusIcon, UsersRoundIcon } from "lucide-react";
 
 import { useEnvironments } from "../../state/environments";
 import { useEnvironmentsWithScope } from "../../state/session";
@@ -10,6 +10,7 @@ import { useTeammateEnvironments, useTeammates } from "../../state/teammates";
 import { textDirection } from "../../textDirection";
 import { SettingsPageContainer, SettingsRow, SettingsSection } from "../settings/settingsLayout";
 import { useSearchableSetting } from "../settings/settingsSearch";
+import { SIDEBAR_NAVIGATION_LABELS } from "../sidebar/navigationEntries";
 import { Button } from "../ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "../ui/empty";
 import { Menu, MenuTrigger } from "../ui/menu";
@@ -68,6 +69,7 @@ function TeammateSettingsRow({ entry }: { readonly entry: TeammateEntry }) {
 
 export function TeammatesSettings() {
   const gt = useGT();
+  const m = useMessages();
   const section = useSearchableSetting()("teammates");
   const supporting = useTeammateEnvironments();
   const entries = useTeammates();
@@ -88,6 +90,12 @@ export function TeammatesSettings() {
         }
         headerAction={
           <div className="flex flex-wrap justify-end gap-1">
+            {entries.length > 0 ? (
+              <Button size="xs" variant="ghost-muted" render={<Link to="/canvas" />}>
+                <NetworkIcon />
+                {m(SIDEBAR_NAVIGATION_LABELS.canvas)}
+              </Button>
+            ) : null}
             <Button
               size="xs"
               variant="ghost-muted"

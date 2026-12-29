@@ -52,6 +52,9 @@ export function resolveTeammateState(statuses: ReadonlyArray<ThreadListStatus>):
   return STATE_PRIORITY.find((state) => states.has(state)) ?? "idle";
 }
 
+export const isThreadWaitingForUser = (thread: EnvironmentThreadShell): boolean =>
+  STATE_OF_STATUS[resolveThreadListRowStatus(thread)] === "waiting";
+
 export interface TeammateEntry {
   /** Unique across environments. */
   readonly key: string;
@@ -237,7 +240,7 @@ export function nextWaitingThread(
   const openIndex = threads.findIndex(isOpen);
   return (
     [...threads.slice(openIndex + 1), ...threads.slice(0, openIndex + 1)].find(
-      (thread) => resolveTeammateState([resolveThreadListRowStatus(thread)]) === "waiting",
+      isThreadWaitingForUser,
     ) ?? null
   );
 }

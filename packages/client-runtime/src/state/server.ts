@@ -1068,6 +1068,16 @@ export async function writeAgentMcpServerOff<A>(
   }
 }
 
+const collectTeammateRequests = <E, R>(changes: Stream.Stream<TeammateRequestListResult, E, R>) =>
+  changes.pipe(
+    Stream.scan<ReadonlyArray<TeammateRequest>, TeammateRequestListResult>(
+      () => [],
+      foldTeammateRequests,
+    ),
+    // The empty start is not an answer from the server.
+    Stream.drop(1),
+  );
+
 /**
  * The config subscription's options come from `EnvironmentServers.layer`, which takes the
  * session's own options so only one config subscription opens per environment.
@@ -1882,15 +1892,14 @@ export function createServerEnvironmentAtoms<R, E>(
     teammateRequestsLive: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
       label: "environment-data:server:teammate-requests:live",
       tag: WS_METHODS.teammateRequestsSubscribe,
-      transform: (changes) =>
-        changes.pipe(
-          Stream.scan<ReadonlyArray<TeammateRequest>, TeammateRequestListResult>(
-            () => [],
-            foldTeammateRequests,
-          ),
-          // The empty start is not an answer from the server.
-          Stream.drop(1),
-        ),
+      transform: collectTeammateRequests,
+    }),
+    /** Takes a project. Unlike a thread's, it ends as soon as its page closes. */
+    teammateCanvasRequestsLive: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+      label: "environment-data:server:teammate-canvas-requests:live",
+      tag: WS_METHODS.teammateRequestsSubscribe,
+      idleTtlMs: 1_000,
+      transform: collectTeammateRequests,
     }),
     teammateEventHistory: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:server:teammate-events:history",

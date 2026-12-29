@@ -4156,8 +4156,7 @@ const layerWsRpc = (
           [WS_METHODS.teammateEventsHistory]: (input) => teammateEvents.history(input),
           [WS_METHODS.teammatesMemory]: (input) => teammateMemory.overview(input.id),
           [WS_METHODS.teammatesSetMemoryArchived]: (input) => teammateMemory.setArchived(input),
-          [WS_METHODS.teammateRequestsSubscribe]: (input) =>
-            teammateRequests.changes(input.threadId),
+          [WS_METHODS.teammateRequestsSubscribe]: (input) => teammateRequests.changes(input),
           [WS_METHODS.teammateRequestsSend]: (input) => teammateRequests.send(input),
           [WS_METHODS.teammateRequestsRetry]: (input) => teammateRequests.retry(input.id),
           [WS_METHODS.teammateRequestsStop]: (input) => teammateRequests.stop(input.id),

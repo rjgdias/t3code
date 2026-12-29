@@ -2,7 +2,13 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/model
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import { useNavigate } from "@tanstack/react-router";
 import { useGT, useMessages } from "gt-react";
-import { ContactRoundIcon, EyeIcon, UserRoundPlusIcon, UsersRoundIcon } from "lucide-react";
+import {
+  ContactRoundIcon,
+  EyeIcon,
+  NetworkIcon,
+  UserRoundPlusIcon,
+  UsersRoundIcon,
+} from "lucide-react";
 
 import { useEnvironments } from "../state/environments";
 import { useEnvironmentsWithScope } from "../state/session";
@@ -49,6 +55,21 @@ export function useCommandPaletteTeammateItems(
             run: async () => openTeammateDialog({ kind: "team", ...projectOfThread(activeThread) }),
           },
         ]),
+    {
+      kind: "action",
+      value: "action:teammate-canvas",
+      searchTerms: ["canvas", "teammates", "orchestration", "map", "requests", "who is working"],
+      title: gt`Open the teammates' canvas`,
+      icon: <NetworkIcon className={ITEM_ICON_CLASS} />,
+      run: async () => {
+        await navigate({
+          to: "/canvas",
+          search: activeThread
+            ? { env: activeThread.environmentId, project: activeThread.projectId }
+            : {},
+        });
+      },
+    },
     {
       kind: "action",
       value: "action:manage-teammates",

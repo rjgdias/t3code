@@ -42,7 +42,7 @@ const teammateEnvironmentIdsAtom = Atom.make((get): ReadonlyArray<EnvironmentId>
   Atom.withLabel("web-teammate-environment-ids"),
 );
 
-const teammateListAtom = (environmentId: EnvironmentId) =>
+export const teammateListAtom = (environmentId: EnvironmentId) =>
   serverEnvironment.teammatesLive({ environmentId, input: {} });
 
 const REMEMBERED_THREADS_KEY = "t3code:teammate-threads:v1";
@@ -86,6 +86,7 @@ const { teammatesAtom, teammateThreadKeysAtom, teammateMainThreadKeysAtom } = cr
   hiddenThreadKeysAtom: environmentThreadShells.hiddenThreadKeysAtom,
   awaitedThreadsAtom,
 });
+export { teammatesAtom };
 
 export interface TeammateEnvironment {
   readonly environmentId: EnvironmentId;
@@ -145,6 +146,10 @@ export function useRememberTeammateThreads(): string {
 
 export function useTeammates(): ReadonlyArray<TeammateEntry> {
   return useAtomValue(teammatesAtom);
+}
+
+export function useHasTeammates(): boolean {
+  return useAtomValue(teammatesAtom, (entries) => entries.length > 0);
 }
 
 export function useTeammate(key: string | null): TeammateEntry | null {

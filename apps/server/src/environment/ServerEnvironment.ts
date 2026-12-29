@@ -245,6 +245,7 @@ export const make = Effect.gen(function* () {
       secondBrainSync: true,
       teammateEvents: true,
       teammateMentions: true,
+      teammateCanvas: true,
       linkedThreadRefreshes: true,
       issueLinkedThreads: true,
       guestShareList: true,

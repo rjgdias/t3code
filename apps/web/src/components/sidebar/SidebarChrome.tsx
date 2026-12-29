@@ -3,11 +3,12 @@ import {
   ArrowRightIcon,
   BrainIcon,
   ChartNoAxesColumnIcon,
+  NetworkIcon,
   SettingsIcon,
   GiftIcon,
 } from "lucide-react";
 import type { ReactNode } from "react";
-import { T, part, plural, useGT } from "gt-react";
+import { T, part, plural, useGT, useMessages } from "gt-react";
 import { memo } from "react";
 import { Link, useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 
@@ -25,6 +26,7 @@ import {
 import { hasMcpFailuresAtom } from "../../state/presentation";
 import { pendingNoteSuggestionsAtom } from "../../state/secondBrain";
 import { primaryServerKeybindingsAtom } from "../../state/server";
+import { useHasTeammates } from "../../state/teammates";
 import { useWrappedUnopened } from "../../state/wrappedNotice";
 import { cn } from "../../lib/utils";
 import {
@@ -53,6 +55,7 @@ import { readPullRequestListPreferences } from "../pullRequest/pullRequestListPr
 import { readIssueListPreferences } from "../issue/issueListPreferences";
 import { IssueGlyph } from "../issue/issuePresentation";
 import { isSidebarUtilityPage, useNavigateToMainApp } from "./mainAppLocation";
+import { SIDEBAR_NAVIGATION_LABELS } from "./navigationEntries";
 import { useSidebarSectioned } from "./sidebarSections";
 import { SidebarThreadUndoNotice } from "./SidebarThreadUndoNotice";
 import { SidebarHostPressureWarning } from "./SidebarHostPressureWarning";
@@ -308,6 +311,8 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
   const pullRequestsSupported = usePullRequestsSupported();
   const issuesSupported = useIssuesSupported();
   const secondBrainSupported = useSecondBrainEnvironmentIds().length > 0;
+  const hasTeammates = useHasTeammates();
+  const m = useMessages();
   const [hiddenEntries] = useHiddenNavigationEntries();
   const closeMobileSidebar = () => {
     if (isMobile) {
@@ -328,6 +333,10 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
   const handleSecondBrainClick = () => {
     closeMobileSidebar();
     void navigate({ to: "/second-brain" });
+  };
+  const handleCanvasClick = () => {
+    closeMobileSidebar();
+    void navigate({ to: "/canvas" });
   };
   const handleSettingsClick = () => {
     closeMobileSidebar();
@@ -403,6 +412,13 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
           ) : null}
           {!sectioned && secondBrainSupported && !hiddenEntries.includes("secondBrain") ? (
             <SidebarSecondBrainItem onClick={handleSecondBrainClick} />
+          ) : null}
+          {!sectioned && hasTeammates && !hiddenEntries.includes("canvas") ? (
+            <SidebarUtilityItem
+              icon={<NetworkIcon />}
+              label={m(SIDEBAR_NAVIGATION_LABELS.canvas)}
+              onClick={handleCanvasClick}
+            />
           ) : null}
           {!hiddenEntries.includes("usage") ? (
             <SidebarUtilityItem

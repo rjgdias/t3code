@@ -5,7 +5,7 @@ import {
   type TeammateRequestState,
   teammateRequestState,
 } from "@t3tools/client-runtime/teammate-requests";
-import { resolveThreadListRowStatus } from "@t3tools/client-runtime/state/thread-status";
+import { isThreadWaitingForUser } from "@t3tools/client-runtime/state/teammates";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import {
@@ -71,8 +71,6 @@ const STATE_ICONS: Readonly<Record<TeammateRequestState, readonly [LucideIcon, s
   stopped: [SquareIcon, "text-muted-foreground"],
   reconnecting: [CloudOffIcon, "text-muted-foreground"],
 };
-
-const WAITING_STATUSES: ReadonlySet<string> = new Set(["approval", "input", "action", "request"]);
 
 function useTeammateRequestActions(environmentId: EnvironmentId, request: TeammateRequest) {
   const gt = useGT();
@@ -215,11 +213,14 @@ export function TeammateRequestGroup(props: {
   );
 }
 
-function TeammateRequestCard(props: {
+/** Where one request stands, its answer, and what the person can do about it. */
+export function TeammateRequestCard(props: {
   readonly environmentId: EnvironmentId;
   readonly request: TeammateRequest;
   readonly canOperate: boolean;
   readonly cwd: string | undefined;
+  /** Set where there is no conversation to write the next message in. */
+  readonly outsideConversation?: boolean;
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -235,8 +236,7 @@ function TeammateRequestCard(props: {
   const connected = useEnvironmentConnected(environmentId);
   const state = teammateRequestState(request, {
     connected,
-    isWaitingForUser: (threadId) =>
-      shell?.id === threadId && WAITING_STATUSES.has(resolveThreadListRowStatus(shell)),
+    isWaitingForUser: (threadId) => shell?.id === threadId && isThreadWaitingForUser(shell),
   });
   const { busy, run } = useTeammateRequestActions(environmentId, request);
   const [Icon, iconColor] = STATE_ICONS[state];
@@ -341,7 +341,7 @@ function TeammateRequestCard(props: {
             <T>Try again</T>
           </Button>
         ) : null}
-        {state === "done" ? (
+        {state === "done" && !props.outsideConversation ? (
           <Button size="xs" variant="ghost" onClick={attachToNextMessage}>
             <T>Use in the next message</T>
           </Button>

@@ -1,4 +1,10 @@
-import { CommandId, MessageId, type RunId, type ThreadId } from "@t3tools/contracts/baseSchemas";
+import {
+  CommandId,
+  MessageId,
+  type ProjectId,
+  type RunId,
+  type ThreadId,
+} from "@t3tools/contracts/baseSchemas";
 import type {
   OrchestrationV2Run,
   OrchestrationV2ThreadShell,
@@ -8,6 +14,7 @@ import {
   isTeammateRequestOpen,
   TEAMMATE_ANSWER_MAX_CHARS,
   TEAMMATE_PASS_LIMIT,
+  TEAMMATE_REQUEST_LINGER_MS,
   type TeammateMentionSendInput,
   type TeammateMentionSendResult,
   type TeammateRequest,
@@ -18,6 +25,7 @@ import {
   type TeammateRequestPerson,
   type TeammateRequestResult,
   type TeammateRequestRun,
+  type TeammateRequestSubscribeInput,
 } from "@t3tools/contracts/teammateRequest";
 import {
   SUBAGENT_RESULT_TURN_ITEM_TYPES,
@@ -75,7 +83,9 @@ export interface TeammatePass {
 export class TeammateRequestService extends Context.Service<
   TeammateRequestService,
   {
-    readonly changes: (threadId: ThreadId) => Stream.Stream<TeammateRequestListResult>;
+    readonly changes: (
+      input: TeammateRequestSubscribeInput,
+    ) => Stream.Stream<TeammateRequestListResult>;
     /** For people only. Sending the same `requestId` again reaches nobody twice. */
     readonly send: (
       input: TeammateMentionSendInput,
@@ -137,6 +147,42 @@ const shown = (stored: StoredTeammateRequest): TeammateRequest => {
 };
 
 const refusal = (message: string) => new TeammateRequestError({ reason: "pass-refused", message });
+
+/** Sent whole first, then only the requests that changed or left the list. */
+const asUpdates = <E, R>(requests: Stream.Stream<ReadonlyArray<StoredTeammateRequest>, E, R>) =>
+  requests.pipe(
+    Stream.mapAccum(
+      (): ReadonlyArray<StoredTeammateRequest> | null => null,
+      (previous, current) => {
+        const before = new Map(previous?.map((request) => [request.id, request]));
+        const changed = current.filter((request) => before.get(request.id) !== request);
+        for (const { id } of current) before.delete(id);
+        const update: TeammateRequestListResult = {
+          reset: previous === null,
+          requests: changed.map(shown),
+          removedIds: [...before.keys()],
+        };
+        const quiet = previous !== null && changed.length === 0 && before.size === 0;
+        return [current as typeof previous, quiet ? [] : [update]] as const;
+      },
+    ),
+  );
+
+/** Still going, or over for so short a time that the project's canvas draws it. */
+const isRecent = (request: StoredTeammateRequest, nowMs: number) =>
+  isTeammateRequestOpen(request) ||
+  request.runs.some((run) => !run.ended) ||
+  Date.parse(request.updatedAt) > nowMs - TEAMMATE_REQUEST_LINGER_MS;
+
+/** Asked from the project, worked on in it, or for a teammate that is in it today. */
+const touchesProject = (
+  request: StoredTeammateRequest,
+  projectId: ProjectId,
+  members: ReadonlySet<TeammateRequestPerson["teammateId"]>,
+) =>
+  request.originProjectId === projectId ||
+  members.has(request.person.teammateId) ||
+  request.runs.some((run) => run.projectId === projectId || members.has(run.person.teammateId));
 
 const withRun = (
   request: StoredTeammateRequest,
@@ -398,6 +444,7 @@ const make = Effect.gen(function* () {
         }
         const planned: TeammateRequestRun = {
           person: personOf(teammate),
+          from: null,
           threadId,
           projectId: shell.projectId,
           messageId: outgoing.messageId,
@@ -502,6 +549,7 @@ const make = Effect.gen(function* () {
               id,
               groupId: `${origin.id}:${input.requestId}`,
               originThreadId: origin.id,
+              originProjectId: origin.projectId,
               person: personOf(teammate),
               excerpt: excerptOf(input.text),
               runs: [],
@@ -701,6 +749,7 @@ const make = Effect.gen(function* () {
       }
       const run: TeammateRequestRun = {
         person: personOf(target),
+        from: personOf(sender.teammate),
         threadId: targetThreadId,
         projectId: targetShell.projectId,
         messageId,
@@ -715,6 +764,7 @@ const make = Effect.gen(function* () {
             : [
                 {
                   person: personOf(sender.teammate),
+                  from: null,
                   threadId: senderThreadId,
                   projectId: sender.shell.projectId,
                   messageId: sender.run.userMessageId,
@@ -727,6 +777,7 @@ const make = Effect.gen(function* () {
           id: newId,
           groupId: newId,
           originThreadId: null,
+          originProjectId: null,
           person: personOf(sender.teammate),
           excerpt: excerptOf(sender.message?.text ?? sender.shell.title),
           runs: [...own, run],
@@ -860,30 +911,41 @@ const make = Effect.gen(function* () {
     }
   });
 
-  const changes: TeammateRequestService["Service"]["changes"] = (threadId) =>
-    store.changes.pipe(
-      Stream.map((requests) =>
-        requests.filter(
-          (request) =>
-            request.originThreadId === threadId ||
-            request.runs.some((run) => run.threadId === threadId),
+  const projectChanges = (projectId: ProjectId) => {
+    const members = teammateStore.changes.pipe(
+      Stream.map(
+        (list) =>
+          new Set(list.teammates.flatMap((one) => (one.projectId === projectId ? [one.id] : []))),
+      ),
+      Stream.changesWith(
+        (left, right) => left.size === right.size && [...left].every((id) => right.has(id)),
+      ),
+    );
+    return Stream.zipLatest(store.changes, members).pipe(
+      Stream.mapEffect(([requests, ids]) =>
+        Effect.map(DateTime.now, ({ epochMilliseconds }) =>
+          requests.filter(
+            (request) =>
+              isRecent(request, epochMilliseconds) && touchesProject(request, projectId, ids),
+          ),
         ),
       ),
-      Stream.mapAccum(
-        (): ReadonlyArray<StoredTeammateRequest> | null => null,
-        (previous, current) => {
-          const before = new Map(previous?.map((request) => [request.id, request]));
-          const changed = current.filter((request) => before.get(request.id) !== request);
-          for (const { id } of current) before.delete(id);
-          const update: TeammateRequestListResult = {
-            reset: previous === null,
-            requests: changed.map(shown),
-            removedIds: [...before.keys()],
-          };
-          const quiet = previous !== null && changed.length === 0 && before.size === 0;
-          return [current as typeof previous, quiet ? [] : [update]] as const;
-        },
-      ),
+    );
+  };
+
+  const changes: TeammateRequestService["Service"]["changes"] = (input) =>
+    asUpdates(
+      "projectId" in input
+        ? projectChanges(input.projectId)
+        : store.changes.pipe(
+            Stream.map((requests) =>
+              requests.filter(
+                (request) =>
+                  request.originThreadId === input.threadId ||
+                  request.runs.some((run) => run.threadId === input.threadId),
+              ),
+            ),
+          ),
     );
 
   /** Picks a request up where the last server left it. */

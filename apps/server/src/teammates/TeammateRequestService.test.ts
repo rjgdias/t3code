@@ -15,6 +15,7 @@ import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { TeammateId } from "@t3tools/contracts/teammate";
 import {
   TeammateMentionSendInput,
+  type TeammateRequestListResult,
   type TeammateRequestStatus,
 } from "@t3tools/contracts/teammateRequest";
 import * as Context from "effect/Context";
@@ -25,6 +26,7 @@ import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -382,7 +384,7 @@ it.live("does not offer to send again what the teammate received and could not f
       const { requests } = yield* server.requests.send(mention("one", LIA));
       yield* server.end(requests[0]!.runs[0]!.runId, "Usage limit reached", "failed");
       yield* server.untilStatus("failed");
-      const seen = yield* server.requests.changes(requests[0]!.originThreadId!).pipe(
+      const seen = yield* server.requests.changes({ threadId: requests[0]!.originThreadId! }).pipe(
         Stream.take(1),
         Stream.runHead,
         Effect.map((first) => Option.getOrThrow(first).requests[0]!),
@@ -564,7 +566,7 @@ it.live("tells a thread about its own requests, then only what changed", () =>
       const { server, origin, lia, noa, mention } = yield* setup;
       const { requests } = yield* server.requests.send(mention("one", LIA));
       const first = (threadId: ThreadId) =>
-        server.requests.changes(threadId).pipe(Stream.runHead, Effect.map(Option.getOrThrow));
+        server.requests.changes({ threadId }).pipe(Stream.runHead, Effect.map(Option.getOrThrow));
       assert.lengthOf((yield* first(origin)).requests, 1);
       assert.lengthOf((yield* first(lia)).requests, 1);
       assert.lengthOf((yield* first(noa)).requests, 0);
@@ -572,6 +574,98 @@ it.live("tells a thread about its own requests, then only what changed", () =>
       assert.notProperty(stored, "outgoing");
       yield* server.requests.stop(requests[0]!.id);
       assert.strictEqual((yield* first(origin)).requests[0]!.status, "stopped");
+    }),
+  ),
+);
+
+it.live("gives each project its own requests, and drops the ones that ended a while ago", () =>
+  run(
+    Effect.gen(function* () {
+      const { world, server, lia, noa, origin, mention } = yield* setup;
+      const [other, stranger] = [ProjectId.make("other"), ProjectId.make("stranger")];
+      for (const id of [other, stranger]) {
+        yield* server.projects.create({
+          commandId: CommandId.make(`create-${id}`),
+          projectId: id,
+          title: id,
+          workspaceRoot: `${world.baseDir}/${id}`,
+          createWorkspaceRootIfMissing: true,
+        });
+      }
+      const ANA = TeammateId.make("ana");
+      const { teammate } = yield* server.teammates.save({
+        id: ANA,
+        name: "ana",
+        job: "Review changes",
+        face: "smile",
+        color: "blue",
+        hidden: false,
+        projectId: other,
+        modelSelection,
+        runtimeMode: "full-access",
+      });
+      const first = (id: ProjectId) =>
+        server.requests
+          .changes({ projectId: id })
+          .pipe(Stream.runHead, Effect.map(Option.getOrThrow));
+
+      const { requests } = yield* server.requests.send(mention("one", LIA, ANA));
+      const [toLia, toAna] = [requests[0]!, requests[1]!];
+      assert.deepStrictEqual(
+        (yield* first(projectId)).requests.map(({ id }) => id),
+        [toLia.id, toAna.id],
+      );
+      const seen = (yield* first(other)).requests;
+      assert.deepStrictEqual(
+        seen.map(({ id }) => id),
+        [toAna.id],
+      );
+      assert.include(seen[0], { originProjectId: projectId, originThreadId: origin });
+      assert.notProperty(seen[0], "outgoing");
+      assert.strictEqual(seen[0]!.runs[0]!.threadId, teammate.mainThreadId);
+      assert.deepStrictEqual(yield* first(stranger), {
+        reset: true,
+        requests: [],
+        removedIds: [],
+      });
+
+      yield* server.pass(lia, noa);
+      const passed = (yield* first(projectId)).requests[0]!;
+      assert.deepStrictEqual(
+        passed.runs.map(({ from, person }) => [from?.teammateId ?? null, person.teammateId]),
+        [
+          [null, LIA],
+          [LIA, NOA],
+        ],
+      );
+
+      const updates = yield* Queue.unbounded<TeammateRequestListResult>();
+      yield* server.requests.changes({ projectId: other }).pipe(
+        Stream.runForEach((update) => Queue.offer(updates, update)),
+        Effect.forkScoped,
+      );
+      assert.isTrue((yield* Queue.take(updates)).reset);
+      yield* server.end(toAna.runs[0]!.runId, "Fine");
+      yield* server.untilStatus("done", ANA);
+      const ended = yield* Queue.take(updates);
+      assert.isFalse(ended.reset);
+      assert.strictEqual(ended.requests[0]!.status, "done");
+      yield* server.store.modify((all) =>
+        Effect.succeed([
+          undefined,
+          all.map((request) => ({ ...request, updatedAt: "2020-01-01T00:00:00.000Z" })),
+        ]),
+      );
+      assert.deepStrictEqual(yield* Queue.take(updates), {
+        reset: false,
+        requests: [],
+        removedIds: [toAna.id],
+      });
+      // However old, work that is still going stays.
+      assert.deepStrictEqual(
+        (yield* first(projectId)).requests.map(({ id }) => id),
+        [toLia.id],
+      );
     }),
   ),
 );

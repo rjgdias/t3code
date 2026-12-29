@@ -1,7 +1,7 @@
-import { useAtomValue } from "@effect/atom-react";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { formatPendingCount } from "@t3tools/client-runtime/second-brain";
 import { teammateKey, type TeammateEntry } from "@t3tools/client-runtime/state/teammates";
+import { canvasProjectOf } from "@t3tools/client-runtime/teammate-canvas";
 import { memorySuggestions } from "@t3tools/client-runtime/teammate-memory";
 import { AuthFilesystemReadScope } from "@t3tools/contracts/auth";
 import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
@@ -11,6 +11,7 @@ import { msg, type Msg, T, useGT, useMessages } from "gt-react";
 import {
   CloudOffIcon,
   MessageSquareIcon,
+  NetworkIcon,
   PencilIcon,
   UserRoundXIcon,
   UsersRoundIcon,
@@ -18,16 +19,12 @@ import {
 import type { ReactNode } from "react";
 
 import { isElectron } from "../../env";
-import { useEnvironmentSettings } from "../../hooks/useSettings";
 import { cn } from "../../lib/utils";
 import { workspaceAreaProps } from "../../lib/workspaceFocus";
-import { getCustomModelOptionsByInstance } from "../../modelSelection";
-import { providerInstanceEntriesFor } from "../../providerInstances";
 import { useProject } from "../../state/entities";
 import { useEnvironment, useEnvironmentConnected, useEnvironments } from "../../state/environments";
 import { useEnvironmentQuery } from "../../state/query";
 import { secondBrainEnvironment } from "../../state/secondBrain";
-import { providersIgnoringCheckedAtAtom } from "../../state/server";
 import { useEnvironmentScope } from "../../state/session";
 import { useTeammate, useTeammateEnvironments } from "../../state/teammates";
 import { textDirection } from "../../textDirection";
@@ -53,6 +50,7 @@ import { PageSection } from "./TeammatePageSection";
 import { NewRoutineButton, RoutineList, useRoutinePreview } from "./TeammateRoutinesPanel";
 import { TeammateConversations, TeammateNow, waitingThreads } from "./TeammateThreads";
 import { TEAMMATE_TABS, type TeammatePageSearch, type TeammateTab } from "./teammateTabs";
+import { useModelText } from "./useModelText";
 import { useTeammateActions } from "./useTeammateActions";
 
 const TAB_LABELS: Readonly<Record<TeammateTab, string | Msg>> = {
@@ -68,23 +66,6 @@ const Centered = ({ children }: { readonly children: ReactNode }) => (
     {children}
   </div>
 );
-
-function useModelText({ environmentId, teammate, mainThread }: TeammateEntry): string {
-  const settings = useEnvironmentSettings(environmentId);
-  const providers = useAtomValue(providersIgnoringCheckedAtAtom(environmentId));
-  const { instanceId, model } = mainThread?.modelSelection ?? teammate.modelSelection;
-  const provider = providerInstanceEntriesFor(
-    providers,
-    settings,
-    mainThread?.projectId ?? teammate.projectId,
-  ).find((entry) => entry.instanceId === instanceId);
-  const name = getCustomModelOptionsByInstance(settings, providers, instanceId, model, {
-    keepHiddenSelection: true,
-  })
-    .get(instanceId)
-    ?.find(({ slug }) => slug === model)?.name;
-  return `${provider?.displayName ?? instanceId} · ${name ?? model}`;
-}
 
 function TeammateHeader({ entry }: { readonly entry: TeammateEntry }) {
   const gt = useGT();
@@ -160,7 +141,7 @@ function TeammateHeader({ entry }: { readonly entry: TeammateEntry }) {
           </dl>
         </div>
       </div>
-      <div className="flex shrink-0 gap-2">
+      <div className="flex shrink-0 flex-wrap gap-2">
         <Button onClick={() => void actions.openConversation(entry)}>
           <MessageSquareIcon />
           <T context="verb, opens a teammate's conversation">Chat</T>
@@ -172,6 +153,15 @@ function TeammateHeader({ entry }: { readonly entry: TeammateEntry }) {
         >
           <PencilIcon />
           <T context="verb, edit a teammate">Edit</T>
+        </Button>
+        <Button
+          variant="outline"
+          render={
+            <Link to="/canvas" search={{ env: environmentId, project: canvasProjectOf(entry) }} />
+          }
+        >
+          <NetworkIcon />
+          <T>See on the canvas</T>
         </Button>
       </div>
     </header>

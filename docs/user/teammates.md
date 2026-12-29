@@ -37,6 +37,18 @@ Each teammate works in its own conversation and gets your message with its attac
 - **Handoffs are limited.** Teammates can pass a request between them up to six times, which is three round trips. At the limit, or when they disagree, they stop and ask you to end the request or allow six more.
 - **After a restart** of the environment, requests in progress are picked up again or shown as interrupted.
 
+## See who is working on what
+
+The **Canvas** draws one project: its teammates, the conversations that asked them for something, and the subagents they are using. Open it from the sidebar, the command palette, **Settings → Teammates**, or a teammate's page, and switch projects at the top.
+
+- **Lines** go from whoever asked to whoever was asked, and say whether the request is queued, in progress, or waiting for you. Several requests between the same two share one line with a count.
+- **Select a line** to read the request and its answer, and to stop it, try it again, or answer a handoff that reached its limit. Select a card to open its conversation.
+- **Finished requests** leave the canvas after an hour. They stay in their conversations.
+- **Teammates from another project** appear when they have a request with this one, with the name of their project.
+- **Arrange it** by dragging the cards. Teammates stay where you left them, on this device. **Tidy up** lays them out again.
+
+The canvas only shows what is going on: opening it does not run a model. Subagents appear when the provider reports them as threads, so some may be missing.
+
 ## Work with a teammate
 
 - **Open it**: Select its face in the sidebar. The mark on the face shows whether it is working, waiting for you, or has nothing running. Hover or focus the face to see its name.
