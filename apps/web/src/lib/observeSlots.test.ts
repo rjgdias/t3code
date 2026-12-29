@@ -7,9 +7,8 @@ afterEach(() => {
 
 it("counts again when the font size changes the controls but not the row", async () => {
   let deliver: ResizeObserverCallback = () => {};
-  vi.stubGlobal(
-    "ResizeObserver",
-    class {
+  const defaultView = {
+    ResizeObserver: class {
       constructor(callback: ResizeObserverCallback) {
         deliver = callback;
       }
@@ -17,11 +16,18 @@ it("counts again when the font size changes the controls but not the row", async
       unobserve() {}
       disconnect() {}
     },
-  );
+  };
+  vi.stubGlobal("ResizeObserver", defaultView.ResizeObserver);
   const { observeSlots } = await import("./observeSlots");
   const element = (width: number) => {
     const box = { width };
-    return { box, node: { getBoundingClientRect: () => box } as unknown as Element };
+    return {
+      box,
+      node: {
+        getBoundingClientRect: () => box,
+        ownerDocument: { defaultView },
+      } as unknown as Element,
+    };
   };
   const row = element(200);
   const probe = element(32);

@@ -249,6 +249,7 @@ export const make = Effect.gen(function* () {
       maestro: true,
       linkedThreadRefreshes: true,
       issueLinkedThreads: true,
+      gitHubIssueSummaries: true,
       guestShareList: true,
       gitLabIssueSummaries: true,
       reviewFileGroups: true,

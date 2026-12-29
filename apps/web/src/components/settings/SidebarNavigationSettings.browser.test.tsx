@@ -22,7 +22,9 @@ describe("SidebarNavigationSettings", () => {
     await page.viewport(900, 600);
     await using screen = await render(<SidebarNavigationSettings />);
 
-    const trigger = screen.getByRole("button", { name: "Navigation entries: 8 of 8 on" });
+    const trigger = screen.getByRole("button", {
+      name: "Navigation entries: Scheduled tasks, Code, Conversations, Images, Pull requests, Issues, Second Brain, Canvas, Usage",
+    });
     await expect.element(trigger).toBeVisible();
     await userEvent.click(trigger);
 
@@ -32,7 +34,11 @@ describe("SidebarNavigationSettings", () => {
     await expect.element(issuesItem).toHaveAttribute("aria-checked", "false");
 
     await expect
-      .element(screen.getByRole("button", { name: "Navigation entries: 7 of 8 on" }))
+      .element(
+        screen.getByRole("button", {
+          name: "Navigation entries: Scheduled tasks, Code, Conversations, Images, Pull requests, Second Brain, Canvas, Usage",
+        }),
+      )
       .toBeVisible();
 
     await userEvent.keyboard("{Escape}");
@@ -41,7 +47,11 @@ describe("SidebarNavigationSettings", () => {
     await userEvent.click(resetButton);
 
     await expect
-      .element(screen.getByRole("button", { name: "Navigation entries: 8 of 8 on" }))
+      .element(
+        screen.getByRole("button", {
+          name: "Navigation entries: Scheduled tasks, Code, Conversations, Images, Pull requests, Issues, Second Brain, Canvas, Usage",
+        }),
+      )
       .toBeVisible();
     await expect.element(resetButton).not.toBeInTheDocument();
   });
