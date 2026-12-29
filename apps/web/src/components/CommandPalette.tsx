@@ -31,6 +31,7 @@ import {
   type AddProjectRemoteSource,
   type AddProjectRemoteSourceReadiness,
 } from "@t3tools/client-runtime/operations/projects";
+import { noteSyncTarget } from "@t3tools/client-runtime/second-brain-sync";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import { connectionStatusText } from "@t3tools/client-runtime/connection";
 import {
@@ -58,7 +59,7 @@ import type { Project } from "@t3tools/contracts/project";
 import { resolveEnvironmentMachineKind } from "@t3tools/contracts/server";
 import { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
-import { useLocation, useNavigate, useRouter } from "@tanstack/react-router";
+import { useLocation, useMatch, useNavigate, useRouter } from "@tanstack/react-router";
 import {
   BrainIcon,
   AppWindowIcon,
@@ -91,6 +92,9 @@ import {
   TextSearchIcon,
   UserPlusIcon,
   WorkflowIcon,
+  CloudIcon,
+  RefreshCwIcon,
+  ExternalLinkIcon,
 } from "lucide-react";
 import { openThreadFind } from "./chat/threadFindStore";
 import { preloadThreadPullRequestsPanel } from "./chat/rightPanelSurfacePreload";
@@ -110,6 +114,7 @@ import {
 import { flushSync } from "react-dom";
 import type { LegendListRef } from "@legendapp/list/react";
 import { useAtomValue } from "@effect/atom-react";
+import * as Atom from "effect/reactivity/Atom";
 import { useStore } from "zustand";
 
 import { type DraftId, useComposerDraftStore } from "../composerDraftStore";
@@ -140,6 +145,7 @@ import { serverEnvironment } from "../state/server";
 import { threadEnvironment } from "../state/threads";
 import { readEnvironmentScope, useEnvironmentScope } from "~/state/session";
 import { sourceControlEnvironment } from "../state/sourceControl";
+import { secondBrainEnvironment } from "../state/secondBrain";
 import { useAtomCommand } from "../state/use-atom-command";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
 import { useAtomQueryRunner } from "../state/use-atom-query-runner";
@@ -156,6 +162,7 @@ import {
   useEnvironmentProviders,
   useEnvironments,
   usePrimaryEnvironmentId,
+  useNoteSyncEnvironmentIds,
   useSecondBrainEnvironmentIds,
 } from "../state/environments";
 import { useImagesSupported } from "../state/threadImages";
@@ -319,6 +326,7 @@ import { threadRecentUse } from "@t3tools/shared/paletteSearch";
 import { SharedTooltipTrigger } from "./ui/shared-tooltip";
 
 const EMPTY_BROWSE_ENTRIES: FilesystemBrowseResult["entries"] = [];
+const NO_NOTE_SYNC = Atom.make(null);
 const ADD_PROJECT_ENTRY_GROUP = "add-project";
 const NEW_THREAD_IN_GROUP = "projects";
 const latestProjectOpen = new Map<DraftId | null, symbol>();
@@ -577,6 +585,26 @@ function OpenCommandPaletteDialog(props: {
   );
   const noteGraphEnvironmentId =
     noteGraphEnvironmentIds.find((id) => id === primaryEnvironmentId) ?? noteGraphEnvironmentIds[0];
+  const noteSyncEnvironmentIds = useNoteSyncEnvironmentIds();
+  const noteSyncEnvironmentId = noteSyncTarget({
+    shown: useMatch({
+      from: "/_chat/second-brain",
+      shouldThrow: false,
+      select: (match) => match.search.env ?? null,
+    }),
+    withNotes: secondBrainEnvironmentIds,
+    withSync: noteSyncEnvironmentIds,
+    primary: primaryEnvironmentId,
+  });
+  const canSyncNotes = useAtomValue(
+    secondBrainEnvironment.syncNow.permissionAtom(noteSyncEnvironmentId),
+  );
+  const noteSync = useAtomValue(
+    canSyncNotes && noteSyncEnvironmentId !== null
+      ? secondBrainEnvironment.syncAtom(noteSyncEnvironmentId)
+      : NO_NOTE_SYNC,
+  );
+  const syncNotes = useAtomCommand(secondBrainEnvironment.syncNow);
   const activeThreadServerConfig = serverConfigs.get(
     activeThread?.environmentId ?? ("" as EnvironmentId),
   );
@@ -2110,6 +2138,71 @@ function OpenCommandPaletteDialog(props: {
         });
       },
     });
+  }
+
+  if (canSyncNotes && noteSyncEnvironmentId !== null && noteSync !== null) {
+    const { link } = noteSync;
+    // Read when it runs: a sync takes a while, and the user can have moved on.
+    const showNoteSync = () => {
+      const page = router.state.matches.find((match) => match.routeId === "/_chat/second-brain");
+      const search =
+        page !== undefined && (page.search.env ?? noteSyncEnvironmentId) === noteSyncEnvironmentId
+          ? page.search
+          : {};
+      return navigate({
+        to: "/second-brain",
+        search: { ...search, env: noteSyncEnvironmentId, sync: true },
+        replace: page !== undefined,
+      });
+    };
+    const searchTerms = [
+      "second brain",
+      "notes",
+      "sync",
+      "repository",
+      "git",
+      "github",
+      "computer",
+    ];
+    actionItems.push({
+      kind: "action",
+      value: "action:note-sync",
+      searchTerms,
+      title: link === null ? gt`Keep notes in a repository` : gt`Open notes sync`,
+      icon: <CloudIcon className={ITEM_ICON_CLASS} />,
+      run: async () => {
+        await showNoteSync();
+      },
+    });
+    if (link?.enabled === true) {
+      actionItems.push({
+        kind: "action",
+        value: "action:note-sync-now",
+        searchTerms,
+        title: gt`Sync notes now`,
+        icon: <RefreshCwIcon className={ITEM_ICON_CLASS} />,
+        run: async () => {
+          const result = await syncNotes({ environmentId: noteSyncEnvironmentId, input: {} });
+          // Nothing else on the screen would say that it did not work.
+          if (result._tag === "Failure" || result.value.problem !== null) {
+            await showNoteSync();
+          }
+        },
+      });
+    }
+    const webUrl = link?.webUrl ?? null;
+    if (webUrl !== null) {
+      actionItems.push({
+        kind: "action",
+        value: "action:note-repository",
+        searchTerms,
+        title: gt`Open notes repository`,
+        icon: <ExternalLinkIcon className={ITEM_ICON_CLASS} />,
+        run: async () => {
+          await readLocalApi()?.shell.openExternal(webUrl);
+        },
+      });
+    }
   }
 
   if (imagesReachable) {

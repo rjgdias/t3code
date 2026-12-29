@@ -368,8 +368,17 @@ export function NoteDocument({
   const dirty = draft !== null && isDraftChanged(draft);
   const conflict = saving ? undefined : draft?.conflict;
   useBlocker({
-    shouldBlockFn: async () =>
+    shouldBlockFn: async ({ current, next }) =>
       dirty &&
+      // A dialog over the note changes the address too, and the draft stays under it.
+      !(
+        current.routeId === "/_chat/second-brain" &&
+        next.routeId === current.routeId &&
+        next.search.edit === true &&
+        next.search.note === path &&
+        next.search.view === current.search.view &&
+        (next.search.env === environmentId || next.search.env === current.search.env)
+      ) &&
       !(await (requestConfirmDialog(gt`Leave without saving? Your changes to this note are lost.`, {
         variant: "destructive",
       }) ?? Promise.resolve(false))),

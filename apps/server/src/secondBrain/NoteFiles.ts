@@ -102,7 +102,21 @@ export const locate = Effect.fn("NoteFiles.locate")(function* (
 
 const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
-const readWhole = async (absolute: string): Promise<string | "too-large" | null> => {
+/** The bytes as a note's text, its byte order mark included, or null when they are not text. */
+export const noteText = (bytes: Uint8Array): string | null => {
+  // A NUL is valid UTF-8, but no text editor's note holds one.
+  if (bytes.includes(0)) return null;
+  try {
+    return decoder.decode(bytes);
+  } catch {
+    return null;
+  }
+};
+
+const readWhole = async (
+  absolute: string,
+  limit: number,
+): Promise<Uint8Array | "too-large" | null> => {
   const handle = await NodeFSP.open(
     absolute,
     NodeFS.constants.O_RDONLY |
@@ -112,16 +126,9 @@ const readWhole = async (absolute: string): Promise<string | "too-large" | null>
   try {
     const stat = await handle.stat();
     if (!stat.isFile()) return null;
-    if (stat.size > SECOND_BRAIN_NOTE_MAX_BYTES) return "too-large";
+    if (stat.size > limit) return "too-large";
     const bytes = await handle.readFile();
-    if (bytes.byteLength > SECOND_BRAIN_NOTE_MAX_BYTES) return "too-large";
-    // A NUL is valid UTF-8, but no text editor's note holds one.
-    if (bytes.includes(0)) return null;
-    try {
-      return decoder.decode(bytes);
-    } catch {
-      return null;
-    }
+    return bytes.byteLength > limit ? "too-large" : bytes;
   } finally {
     await handle.close();
   }
@@ -137,10 +144,15 @@ export const makeReader = Effect.map(Semaphore.make(READ_LANES), (lanes) => {
         Effect.flatMap((fiber) => Effect.interruptible(Fiber.join(fiber))),
       ),
     );
-  /** A note's whole text, its byte order mark included. */
-  return Effect.fn("NoteFiles.read")(function* (absolute: string, path: string) {
+  const unsupported = (path: string, problem: "not-text" | "too-large") =>
+    Effect.fail(new SecondBrainNoteUnsupportedError({ path, problem }));
+  const bytes = Effect.fn("NoteFiles.readBytes")(function* (
+    absolute: string,
+    path: string,
+    limit: number,
+  ) {
     const result = yield* inLane(
-      attempt("read the note", async () => ({ text: await readWhole(absolute) }), path),
+      attempt("read the note", async () => ({ bytes: await readWhole(absolute, limit) }), path),
     ).pipe(
       Effect.timeoutOrElse({
         duration: READ_TIMEOUT,
@@ -148,20 +160,25 @@ export const makeReader = Effect.map(Semaphore.make(READ_LANES), (lanes) => {
           Effect.fail(new SecondBrainOperationError({ operation: "read the note in time", path })),
       }),
     );
-    if (result.text === null || result.text === "too-large") {
-      return yield* new SecondBrainNoteUnsupportedError({
-        path,
-        problem: result.text === null ? "not-text" : "too-large",
-      });
-    }
-    return result.text;
+    if (result.bytes === null) return yield* unsupported(path, "not-text");
+    if (result.bytes === "too-large") return yield* unsupported(path, "too-large");
+    return result.bytes;
   });
+  /** A note's whole text, its byte order mark included. */
+  const text = Effect.fn("NoteFiles.read")(function* (absolute: string, path: string) {
+    return (
+      noteText(yield* bytes(absolute, path, SECOND_BRAIN_NOTE_MAX_BYTES)) ??
+      (yield* unsupported(path, "not-text"))
+    );
+  });
+  return { bytes, text };
 });
 
 export interface ScannedNote {
   readonly path: string;
   readonly size: number;
   readonly mtimeMs: number;
+  readonly ctimeMs: number;
 }
 
 /** Every note and folder under `root`. Hidden folders, links and other files are left out. */
@@ -194,7 +211,9 @@ export const scanNotes = (root: string) =>
               next.push(path);
             } else if (entry.isFile() && isNoteName(entry.name)) {
               const stat = await lstatOrNull(NodePath.join(directory, entry.name));
-              if (stat?.isFile()) notes.push({ path, size: stat.size, mtimeMs: stat.mtimeMs });
+              if (!stat?.isFile()) continue;
+              const { size, mtimeMs, ctimeMs } = stat;
+              notes.push({ path, size, mtimeMs, ctimeMs });
             }
           }
         }

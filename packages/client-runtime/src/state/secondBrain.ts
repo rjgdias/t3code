@@ -38,6 +38,20 @@ export function createSecondBrainEnvironmentAtoms<R, E>(
     refreshTrigger: ({ environmentId }: { readonly environmentId: EnvironmentId }) =>
       changesAtom(environmentId),
   };
+  const sync = createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+    label: "environment-data:second-brain:sync",
+    tag: WS_METHODS.secondBrainSyncSubscribe,
+  });
+  const syncAtom = Atom.family((environmentId: EnvironmentId) =>
+    Atom.make((get) => AsyncResult.getOrElse(get(sync({ environmentId, input: {} })), () => null)),
+  );
+  const links = {
+    scheduler: createAtomCommandScheduler(),
+    concurrency: {
+      mode: "serial" as const,
+      key: ({ environmentId }: { readonly environmentId: EnvironmentId }) => environmentId,
+    },
+  };
   // One write at a time per environment, in the order the user asked for them.
   const writes = {
     scheduler: createAtomCommandScheduler(),
@@ -49,6 +63,40 @@ export function createSecondBrainEnvironmentAtoms<R, E>(
   return {
     activityAtom,
     revisitAtom,
+    sync,
+    syncAtom,
+    /** Repositories of the account this environment is signed in with. */
+    syncRepositories: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:second-brain:sync-repositories",
+      tag: WS_METHODS.secondBrainSyncRepositories,
+    }),
+    syncPreview: createEnvironmentRpcCommand(runtime, {
+      ...links,
+      label: "environment-data:second-brain:sync-preview",
+      tag: WS_METHODS.secondBrainSyncPreview,
+    }),
+    syncConnect: createEnvironmentRpcCommand(runtime, {
+      ...links,
+      label: "environment-data:second-brain:sync-connect",
+      tag: WS_METHODS.secondBrainSyncConnect,
+    }),
+    // Not in line with the others: unlinking must not wait for a sync that is going on.
+    syncNow: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:second-brain:sync-now",
+      tag: WS_METHODS.secondBrainSyncNow,
+    }),
+    syncDisconnect: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:second-brain:sync-disconnect",
+      tag: WS_METHODS.secondBrainSyncDisconnect,
+    }),
+    syncRelease: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:second-brain:sync-release",
+      tag: WS_METHODS.secondBrainSyncRelease,
+    }),
+    syncDismiss: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:second-brain:sync-dismiss",
+      tag: WS_METHODS.secondBrainSyncDismiss,
+    }),
     status: createEnvironmentRpcQueryAtomFamily(runtime, {
       ...live,
       label: "environment-data:second-brain:status",

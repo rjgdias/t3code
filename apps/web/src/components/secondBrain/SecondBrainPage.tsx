@@ -28,6 +28,7 @@ import { workspaceAreaProps } from "../../lib/workspaceFocus";
 import {
   useConnectedEnvironmentIds,
   useEnvironments,
+  useNoteSyncEnvironmentIds,
   usePrimaryEnvironmentId,
   useSecondBrainEnvironmentIds,
 } from "../../state/environments";
@@ -52,6 +53,7 @@ import { NoteNameDialog } from "./NoteNameDialog";
 import { NoteRenameDialog } from "./NoteRenameDialog";
 import { NoteTrash } from "./NoteTrash";
 import { READABLE_MUTED } from "./readableMuted";
+import { NoteSyncButton, NoteSyncNotice } from "./sync/NoteSyncButton";
 import { SuggestionList, SuggestionReview } from "./SuggestionReview";
 import { useAskForLinks } from "./useAskForLinks";
 import { useRevisitNotes } from "./useRevisitNotes";
@@ -65,6 +67,8 @@ export interface SecondBrainSearch {
   readonly edit?: boolean;
   /** Lists only the notes with this tag. */
   readonly tag?: string | undefined;
+  /** Shows how the notes sync with their repository, or sets it up. */
+  readonly sync?: boolean;
 }
 
 const loadingGraph = (
@@ -91,6 +95,7 @@ function Workspace({
   search,
   go,
   onChooseFolder,
+  onSync,
 }: {
   readonly environmentId: EnvironmentId;
   readonly connected: boolean;
@@ -99,6 +104,8 @@ function Workspace({
   readonly search: SecondBrainSearch;
   readonly go: (next: SecondBrainSearch, replace?: boolean) => Promise<void>;
   readonly onChooseFolder: () => void;
+  /** Null where notes cannot be kept in a repository. */
+  readonly onSync: (() => void) | null;
 }) {
   const gt = useGT();
   const commandFailure = useCommandFailureText();
@@ -283,6 +290,11 @@ function Workspace({
           <div className="flex flex-wrap justify-center gap-2">
             {newNote}
             {chooseFolder}
+            {onSync === null ? null : (
+              <Button variant="outline" disabled={!connected} onClick={onSync}>
+                <T>Bring notes from a repository</T>
+              </Button>
+            )}
             <Button variant="ghost" onClick={() => void go({ ...env, view: "trash" })}>
               <T>Open trash</T>
             </Button>
@@ -527,6 +539,12 @@ export function SecondBrainPage() {
       : secondBrainEnvironment.status({ environmentId, input: {} }),
   );
   const canSetFolder = useAtomValue(secondBrainEnvironment.setFolder.permissionAtom(environmentId));
+  const canSync = useAtomValue(secondBrainEnvironment.syncNow.permissionAtom(environmentId));
+  const syncs = useNoteSyncEnvironmentIds().includes(environmentId ?? EnvironmentId.make(""));
+  const showSync = (sync: boolean) => {
+    const { sync: _, ...rest } = search;
+    void go({ ...rest, ...(sync ? { sync } : {}) }, true);
+  };
   const go = (next: SecondBrainSearch, replace = false) =>
     navigate({ to: "/second-brain", search: next, replace });
   const environment = environments.find((candidate) => candidate.environmentId === environmentId);
@@ -568,6 +586,16 @@ export function SecondBrainPage() {
               </SelectPopup>
             </Select>
           ) : null}
+          {environmentId !== null && syncs ? (
+            <NoteSyncButton
+              key={environmentId}
+              environmentId={environmentId}
+              connected={connected}
+              open={search.sync === true}
+              onOpenChange={showSync}
+              onOpenNote={(note) => void go({ env: environmentId, note })}
+            />
+          ) : null}
           {status.data !== null && canSetFolder ? (
             <Button
               size="sm"
@@ -584,6 +612,7 @@ export function SecondBrainPage() {
             </Button>
           ) : null}
         </WorkspacePageHeader>
+        {environmentId !== null && syncs ? <NoteSyncNotice environmentId={environmentId} /> : null}
         {environmentId === null || lacksNotes ? (
           <Centered>
             <PageEmptyState
@@ -601,6 +630,7 @@ export function SecondBrainPage() {
             search={search}
             go={go}
             onChooseFolder={() => setChoosingFolder(true)}
+            onSync={syncs && canSync ? () => showSync(true) : null}
           />
         )}
       </div>

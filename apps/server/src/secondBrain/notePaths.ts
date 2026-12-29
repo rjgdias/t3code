@@ -19,7 +19,8 @@ export const isNoteSegment = (segment: string): boolean =>
   !CONTROL_CHARACTER.test(segment) &&
   !WINDOWS_RESERVED.test(segment);
 
-const segmentsOf = (value: string): ReadonlyArray<string> | null => {
+/** The segments of any file's relative path under the same rules, or null. */
+export const fileSegments = (value: string): ReadonlyArray<string> | null => {
   if (value.length > PATH_MAX_LENGTH || !value.isWellFormed()) return null;
   const segments = value.split("/");
   return segments.every(isNoteSegment) ? segments : null;
@@ -29,11 +30,12 @@ export const isNoteName = (name: string): boolean => /[^.]\.md$/i.test(name);
 
 /** The segments of a note's `/`-separated relative path, or null when it is not one. */
 export const noteSegments = (value: string): ReadonlyArray<string> | null => {
-  const segments = segmentsOf(value);
+  const segments = fileSegments(value);
   return segments !== null && isNoteName(segments.at(-1)!) ? segments : null;
 };
 
-export const isFolderPath = (value: string): boolean => value === "" || segmentsOf(value) !== null;
+export const isFolderPath = (value: string): boolean =>
+  value === "" || fileSegments(value) !== null;
 
 /** Names Windows refuses. Existing files elsewhere may hold them; new notes may not. */
 export const isPortablePath = (value: string): boolean => !/[<>"|?*]/.test(value);

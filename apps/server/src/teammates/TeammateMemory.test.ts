@@ -319,6 +319,22 @@ it.live("works without its notes when their folder is gone, and never borrows a 
   }).pipe(Effect.provide(layerTest)),
 );
 
+it.live(
+  "takes over the memory another computer brought only when asked, and never a used one",
+  () =>
+    Effect.gen(function* () {
+      const { brain, memory } = yield* setup;
+      yield* brain.create({ path: "Colegas/Noa/Prazos.md", contents: "Entregar na sexta." });
+      const noa = { id: TeammateId.make("noa"), name: "Noa" };
+      assert.strictEqual(yield* memory.folderForNew(noa), "Colegas/Noa 2");
+      assert.strictEqual(yield* memory.folderForNew({ ...noa, reuseMemory: true }), "Colegas/Noa");
+      assert.strictEqual(
+        yield* memory.folderForNew({ ...noa, name: "Lia", reuseMemory: true }),
+        "Colegas/Lia 2",
+      );
+    }).pipe(Effect.provide(layerTest)),
+);
+
 it.live("lets a note with a secret be forgotten without copying or showing the secret", () =>
   Effect.gen(function* () {
     const { brain, memory, note, onDisk, editOutside, exists } = yield* setup;

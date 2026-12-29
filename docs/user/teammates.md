@@ -79,6 +79,10 @@ Archiving a memory stops the teammate from being given it. The note moves to the
 
 Renaming or deleting a teammate keeps its notes where they are.
 
+### On another computer
+
+When your notes are [in a repository](./second-brain.md#use-your-notes-on-more-than-one-computer), memory notes go with them. The teammate, its conversations and its routines stay on the computer where you made them. Create a teammate with the same name on the other computer and keep **Use the memory that already exists** selected, and it starts with that memory.
+
 ## Routines
 
 A routine asks the teammate for something in its conversation, either at a set time or when something happens in the project. Open the teammate's menu or page and choose **Routines** to add, edit, pause, or remove them.

@@ -44,6 +44,7 @@ import { Input } from "../ui/input";
 import { Label } from "../ui/label";
 import { Textarea } from "../ui/textarea";
 import { draftProject, projectKeyOf } from "./teammateDraft";
+import { ReuseMemoryField, useReusableMemory } from "./ReuseMemoryField";
 import { TeammateFace } from "./TeammateFace";
 import { TeammateFacePicker } from "./TeammateFacePicker";
 import {
@@ -65,6 +66,7 @@ interface MemberDraft {
   readonly modelSelection: ModelSelection | null;
   /** Null follows the role: those who check ask first, the others use the project's mode. */
   readonly runtimeMode: RuntimeMode | null;
+  readonly reuseMemory: boolean;
 }
 type Drafts = Readonly<Record<TeammateRole, MemberDraft>>;
 
@@ -178,6 +180,7 @@ function CodeTeamForm(props: {
             color,
             modelSelection: null,
             runtimeMode: null,
+            reuseMemory: true,
           },
         ]),
       ) as unknown as Drafts,
@@ -192,6 +195,8 @@ function CodeTeamForm(props: {
   const working = useRef(false);
   const saveTeammate = useAtomCommand(serverEnvironment.saveTeammate, { reportFailure: false });
   const deleteTeammate = useAtomCommand(serverEnvironment.deleteTeammate, { reportFailure: false });
+
+  const hasMemory = useReusableMemory(environmentId);
 
   const members = CODE_TEAM_ROLES.map((definition) => {
     const { role, checks } = definition;
@@ -215,6 +220,7 @@ function CodeTeamForm(props: {
       denial,
       mine,
       taken: taken?.teammate,
+      hasMemory: hasMemory(draft.name),
       complete:
         draft.name.trim() !== "" &&
         draft.job.trim() !== "" &&
@@ -261,6 +267,7 @@ function CodeTeamForm(props: {
             modelSelection,
             runtimeMode,
             role: definition.role,
+            ...(member.hasMemory && draft.reuseMemory ? { reuseMemory: true } : {}),
           },
         });
         if (result._tag === "Success") {
@@ -485,6 +492,7 @@ function CodeTeamMemberRow(props: {
   readonly denial: string | undefined;
   readonly mine: Teammate | undefined;
   readonly taken: Teammate | undefined;
+  readonly hasMemory: boolean;
   readonly setup: ReturnType<typeof useTeammateSetup>;
   readonly disabled: boolean;
   readonly expanded: boolean;
@@ -532,6 +540,11 @@ function CodeTeamMemberRow(props: {
                 ? gt`Created`
                 : [instance?.displayName, model, m(mode.label)].filter(Boolean).join(" · ")}
           </p>
+          {included && props.hasMemory && draft.reuseMemory ? (
+            <p className="text-muted-foreground text-xs">
+              <T>Uses the memory your notes already have</T>
+            </p>
+          ) : null}
           {included && props.denial !== undefined ? (
             <p className="text-destructive-foreground text-xs wrap-anywhere">{props.denial}</p>
           ) : null}
@@ -563,6 +576,12 @@ function CodeTeamMemberRow(props: {
               dir={textDirection(draft.name)}
               onChange={(event) => props.onChange({ name: event.target.value })}
             />
+            {props.hasMemory ? (
+              <ReuseMemoryField
+                checked={draft.reuseMemory}
+                onChange={(reuseMemory) => props.onChange({ reuseMemory })}
+              />
+            ) : null}
           </div>
           <TeammateFacePicker face={draft.face} color={draft.color} onChange={props.onChange} />
           <div className="space-y-1.5">

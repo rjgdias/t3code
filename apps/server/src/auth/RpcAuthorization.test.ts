@@ -104,6 +104,25 @@ describe("RPC authorization scopes", () => {
     );
   });
 
+  it("lets a session that reads notes see their sync, and only one that changes them control it", () => {
+    expect(requiredScopeForRpcMethod(WS_METHODS.secondBrainSyncSubscribe)).toBe(
+      requiredScopeForRpcMethod(WS_METHODS.secondBrainRead),
+    );
+    for (const method of [
+      WS_METHODS.secondBrainSyncRepositories,
+      WS_METHODS.secondBrainSyncPreview,
+      WS_METHODS.secondBrainSyncConnect,
+      WS_METHODS.secondBrainSyncNow,
+      WS_METHODS.secondBrainSyncDisconnect,
+      WS_METHODS.secondBrainSyncRelease,
+      WS_METHODS.secondBrainSyncDismiss,
+    ]) {
+      expect(requiredScopeForRpcMethod(method)).toBe(
+        requiredScopeForRpcMethod(WS_METHODS.secondBrainSave),
+      );
+    }
+  });
+
   it("lets only a session that operates threads approve sending a feedback report", () => {
     // Guest links have no RPC session, and read-only sessions lack this scope.
     expect(requiredScopeForRpcMethod(WS_METHODS.agentFeedbackAnswerRequest)).toBe(

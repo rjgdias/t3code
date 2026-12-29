@@ -215,6 +215,11 @@ export function useSecondBrainEnvironmentIds() {
   return useAtomValue(environmentSummaries.secondBrainEnvironmentIdsAtom);
 }
 
+/** Those that can also keep their notes in a repository. */
+export function useNoteSyncEnvironmentIds() {
+  return useAtomValue(environmentSummaries.noteSyncEnvironmentIdsAtom);
+}
+
 export function useEnvironmentMachines() {
   return useAtomValue(environmentSummaries.machineByIdAtom);
 }

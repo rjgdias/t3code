@@ -18,6 +18,7 @@ import {
   AuthTerminalOperateScope,
   AuthProvidersManageScope,
   AuthSettingsWriteScope,
+  AuthSourceControlWriteScope,
   EnvironmentAuthorizationError,
   type AuthAccessStreamEvent,
   type AuthEnvironmentScope,
@@ -184,6 +185,7 @@ import * as ServerConfig from "./config.ts";
 import * as EnvironmentTheme from "./environmentTheme.ts";
 import * as HomeWidgets from "./homeWidgets.ts";
 import * as SecondBrain from "./secondBrain/SecondBrain.ts";
+import * as NoteSync from "./secondBrain/sync/NoteSync.ts";
 import * as TeammateEventService from "./teammates/TeammateEventService.ts";
 import * as TeammateMemory from "./teammates/TeammateMemory.ts";
 import * as TeammateRequestService from "./teammates/TeammateRequestService.ts";
@@ -3501,6 +3503,7 @@ const layerWsRpc = (
         const scheduledTasks = yield* ScheduledTasks.ScheduledTaskService;
         const homeWidgets = yield* HomeWidgets.HomeWidgetService;
         const secondBrain = yield* SecondBrain.SecondBrain;
+        const noteSync = yield* NoteSync.NoteSync;
         const teammates = yield* TeammateService.TeammateService;
         const teammateStore = yield* TeammateStore.TeammateStore;
         const teammateMemory = yield* TeammateMemory.TeammateMemory;
@@ -4122,6 +4125,18 @@ const layerWsRpc = (
           [WS_METHODS.secondBrainApprove]: (input) => secondBrain.approve(input),
           [WS_METHODS.secondBrainReject]: (input) => secondBrain.reject(input.id),
           [WS_METHODS.secondBrainSubscribe]: (_input) => secondBrain.activity,
+          [WS_METHODS.secondBrainSyncSubscribe]: (_input) => noteSync.changes,
+          [WS_METHODS.secondBrainSyncRepositories]: (_input) => noteSync.repositories,
+          // Connecting creates what was previewed, and only a preview gives the id for it.
+          [WS_METHODS.secondBrainSyncPreview]: (input) =>
+            input.kind === "create"
+              ? authorizeEffect(AuthSourceControlWriteScope, noteSync.preview(input))
+              : noteSync.preview(input),
+          [WS_METHODS.secondBrainSyncConnect]: (input) => noteSync.connect(input),
+          [WS_METHODS.secondBrainSyncNow]: (input) => noteSync.now(input),
+          [WS_METHODS.secondBrainSyncDisconnect]: (_input) => noteSync.disconnect,
+          [WS_METHODS.secondBrainSyncRelease]: (input) => noteSync.release(input),
+          [WS_METHODS.secondBrainSyncDismiss]: (input) => noteSync.dismiss(input.id),
           [WS_METHODS.homeWidgetsSubscribe]: (_input) => homeWidgets.subscribeList(),
           [WS_METHODS.homeWidgetsApplyEdits]: (input) =>
             Effect.annotateCurrentSpan({ "home_widget.id": input.id }).pipe(

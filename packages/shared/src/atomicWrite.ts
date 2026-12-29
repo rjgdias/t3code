@@ -33,7 +33,7 @@ const replacedMode = (fs: FileSystem.FileSystem, targetPath: string) =>
 /** Resolves symlink targets before renaming so writes preserve the link. Iterable contents stream in bounded batches. */
 export const writeFileStringAtomically = <E = never, R = never>(input: {
   readonly filePath: string;
-  readonly contents: string | Iterable<string>;
+  readonly contents: string | Uint8Array | Iterable<string>;
   /** Runs once the new contents are on disk; a failure leaves the target untouched. */
   readonly beforeRename?: Effect.Effect<void, E, R>;
 }) =>
@@ -66,6 +66,8 @@ export const writeFileStringAtomically = <E = never, R = never>(input: {
           const contents = input.contents;
           if (typeof contents === "string") {
             yield* file.writeAll(encoder.encode(contents));
+          } else if (contents instanceof Uint8Array) {
+            yield* file.writeAll(contents);
           } else {
             let batch: string[] = [];
             let batchLength = 0;

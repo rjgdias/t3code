@@ -466,8 +466,21 @@ const RawRepositorySchema = Schema.Struct({
   html_url: TrimmedNonEmptyString,
   ssh_url: TrimmedNonEmptyString,
   default_branch: Schema.optional(Schema.NullOr(Schema.String)),
+  private: Schema.optional(Schema.Boolean),
 });
 const decodeRawRepository = decodeJsonResult(RawRepositorySchema);
+const decodeOwnRepositories = decodeJsonResult(
+  Schema.Array(
+    Schema.Struct({
+      ...RawRepositorySchema.fields,
+      archived: Schema.optional(Schema.Boolean),
+      permissions: Schema.optional(Schema.Struct({ push: Schema.optional(Schema.Boolean) })),
+    }),
+  ),
+);
+/** A reply that does not say is not taken for a private repository. */
+const repositoryVisibility = (raw: { readonly private?: boolean | undefined }) =>
+  raw.private === true ? ("private" as const) : ("public" as const);
 const decodeRepositoryId = decodeJsonResult(Schema.Struct({ id: Schema.Number }));
 
 function repositoryCloneUrls(
@@ -1416,6 +1429,33 @@ export const make = Effect.gen(function* () {
             providerError("createRepository", input.cwd, { repository: input.repository }),
           ),
         ),
+    ),
+    listRepositories: Effect.fn("GitHubSourceControlProvider.listRepositories")(
+      function* (_input: { readonly cwd: string }) {
+        const response = yield* rest({
+          host: environment.GH_HOST?.trim().toLowerCase() || "github.com",
+          operation: "listRepositories",
+          path: "user/repos?per_page=100&sort=updated",
+          allowReserve: true,
+        });
+        const decoded = decodeOwnRepositories(response.body);
+        if (Result.isFailure(decoded)) {
+          return yield* failure("GitHub returned an invalid repository list.", decoded.failure);
+        }
+        return decoded.success
+          .filter((raw) => raw.archived !== true && raw.permissions?.push !== false)
+          .map((raw) => ({ ...repositoryCloneUrls(raw), visibility: repositoryVisibility(raw) }));
+      },
+      (effect, input) => effect.pipe(Effect.mapError(providerError("listRepositories", input.cwd))),
+    ),
+    getRepositoryVisibility: Effect.fn("GitHubSourceControlProvider.getRepositoryVisibility")(
+      function* (input) {
+        const locator = parseGitHubRepositorySelector(input.repository, "github.com");
+        if (locator === null) return yield* failure("Repositories are named owner/name.");
+        return repositoryVisibility(yield* readRepository(locator));
+      },
+      (effect, input) =>
+        effect.pipe(Effect.mapError(providerError("getRepositoryVisibility", input.cwd))),
     ),
     getDefaultBranch: Effect.fn("GitHubSourceControlProvider.getDefaultBranch")(
       function* (input) {

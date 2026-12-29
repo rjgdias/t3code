@@ -134,7 +134,7 @@ const forget = (index: FolderIndex) => {
  * truth: each use looks for changed sizes and times first, and only those notes are read again.
  */
 export const makeNoteIndex = Effect.fn("NoteIndex.make")(function* (options: {
-  readonly read: Effect.Success<typeof makeReader>;
+  readonly read: Effect.Success<typeof makeReader>["text"];
   /** Runs when notes read in the background changed what a list or search shows. */
   readonly onFilled: Effect.Effect<void>;
 }) {

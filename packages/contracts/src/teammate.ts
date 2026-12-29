@@ -105,6 +105,11 @@ export const TeammateSaveInput = Schema.Struct({
   runtimeMode: RuntimeMode,
   /** Only when creating: refused while another teammate of the project has this role. */
   role: Schema.optionalKey(TeammateRole),
+  /**
+   * Only when creating: takes the memory folder of this name with the notes it holds, such as those
+   * that came from another computer, unless another teammate here uses it.
+   */
+  reuseMemory: Schema.optionalKey(Schema.Boolean),
 });
 export type TeammateSaveInput = typeof TeammateSaveInput.Type;
 

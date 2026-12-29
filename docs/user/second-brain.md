@@ -14,6 +14,45 @@ T3 Code refuses a whole drive, a network share, and folders it uses itself. Shor
 
 With OneDrive or a similar service, keep the folder available offline. A note that exists only in the cloud may be missing from search or fail to open.
 
+## Use your notes on more than one computer
+
+Keep the notes in a Git repository of their own, and every computer that links it has the same notes. T3 Code sends and receives the changes for you.
+
+The computer that runs your environment needs [Git](https://git-scm.com/downloads) and a sign-in that Git can use. For GitHub, run `gh auth login` on it. T3 Code never asks for a password or token here.
+
+### Link the first computer
+
+1. Select **Sync notes** at the top of the notes list, or run **Keep notes in a repository** in the command palette.
+2. Choose **Create a private repository** to make one on your GitHub, or **Use one that exists** and paste its address.
+3. Check the review. It shows what would be joined, and which notes would stay behind. Nothing changes until you confirm.
+
+Use a repository only for notes. T3 Code refuses one that holds code or belongs to a project you have open, and a notes folder inside one. Prefer a private repository: anyone can read a public one, and what was already sent stays in its history.
+
+### Link the next computer
+
+Do the same there with **Use one that exists** and the same address. Notes that are already on that computer are joined with the ones in the repository. None is deleted.
+
+Changes go up a few seconds after you stop writing and come down every 2 minutes, while T3 Code is running. Changes made in another program, such as Obsidian, go up within those 2 minutes. Without internet, keep writing: the changes wait and go up later. Select the sync status to sync right away, open the repository, or turn sync off.
+
+### When two computers change the same note
+
+Changes in different parts of a note are joined. If both computers changed the same part, T3 Code keeps both versions as two notes and lists them in the sync panel. Compare them there, copy what you want into one, and delete the other.
+
+Deleting a note deletes it on the other computers too, where it goes to **Trash**. A note deleted on one computer and changed on another is kept.
+
+### What stays on each computer
+
+- Notes that look like they hold a password, key or token, until you remove it or choose **Send anyway**. This is a guess and can miss some.
+- Trash, hidden folders such as `.obsidian`, and anything your `.gitignore` lists.
+- Images and other attachments, except ones up to 10 MB that are already in the repository. Files kept with Git LFS are left as they are.
+- Pending suggestions, and [teammates](./teammates.md#memory) themselves. Only their memory notes travel.
+
+### Use one sync program at a time
+
+If OneDrive, Obsidian Sync or a plugin such as Obsidian Git already syncs the folder, turn it off for that folder first. Two programs moving the same files can make notes appear twice.
+
+**Turn off sync** keeps the notes both on the computer and in the repository. Link the repository again to continue.
+
 ## Link notes
 
 Write `[[Note name]]` to link to another note, or `[[Note name|other text]]` to show different text. Selecting a link to a note that does not exist creates it. Each note lists the notes that link to it.

@@ -74,6 +74,7 @@ import { attempt, locate, lstatOrNull, makeReader, realPath } from "./NoteFiles.
 import { makeNoteIndex } from "./NoteIndex.ts";
 import { buildNoteGraph } from "./NoteGraph.ts";
 import {
+  fileSegments,
   isFolderPath,
   isNoteName,
   isNoteSegment,
@@ -85,6 +86,10 @@ import {
 import { isLinkable } from "./noteRelink.ts";
 import * as NoteSuggestions from "./NoteSuggestions.ts";
 import { keepTextStyle, noteTitle, withoutBom } from "./noteText.ts";
+import { gitBlobId } from "./sync/gitBlob.ts";
+
+/** The largest file besides notes that comes and goes with their repository. */
+export const SYNCED_FILE_MAX_BYTES = 10 * 1024 * 1024;
 
 const TRASH = ".trash";
 const TRASH_ITEM = /^t3-(\d{1,15})-[0-9a-f]{12}$/;
@@ -118,6 +123,20 @@ export interface FolderNotes extends Pick<SecondBrainStatus, "state" | "isDefaul
   /** The folder holds more than `notes`. */
   readonly partial: boolean;
 }
+
+/** A change that came from the notes' repository. */
+export interface SyncedChange {
+  readonly path: string;
+  /** The git blob id of the file as last read; null when there was none. */
+  readonly expected: string | null;
+  /** Null moves the file to the trash. */
+  readonly contents: Uint8Array | null;
+  /** Where the current text goes first, when both versions are kept. */
+  readonly copy?: string | undefined;
+}
+
+/** "changed" leaves a file that is not the expected one as it is. */
+export type SyncedOutcome = "done" | "changed" | "failed";
 
 /** Longer notes are read again each time instead of being kept in memory. */
 const KEPT_NOTE_LENGTH = 64 * 1024;
@@ -192,11 +211,24 @@ export class SecondBrain extends Context.Service<
       input: SecondBrainApproveInput,
     ) => Effect.Effect<SecondBrainWriteResult, SecondBrainError>;
     readonly reject: (id: string) => Effect.Effect<void, SecondBrainError>;
+    /** The notes folder as the sync sees it. `key` tells one folder from another. */
+    readonly syncFolder: Effect.Effect<NotesFolder, SecondBrainError>;
+    /** A file's bytes, in the same few lanes as every other read of the folder. */
+    readonly readBytes: (
+      absolute: string,
+      path: string,
+      limit: number,
+    ) => Effect.Effect<Uint8Array, SecondBrainError>;
+    /** Writes what the notes' repository holds, one outcome per change. Never an agent's tool. */
+    readonly applySynced: (
+      key: string,
+      changes: ReadonlyArray<SyncedChange>,
+    ) => Effect.Effect<ReadonlyArray<SyncedOutcome>, SecondBrainError>;
     readonly activity: Stream.Stream<SecondBrainActivity>;
   }
 >()("t3/secondBrain/SecondBrain") {}
 
-interface NotesFolder extends SecondBrainStatus {
+export interface NotesFolder extends SecondBrainStatus {
   /** The real path, which exists only when the state is ready. */
   readonly root: string;
   /** Names the folder a suggestion belongs to. */
@@ -231,7 +263,8 @@ const make = Effect.gen(function* () {
   const random = yield* SecureRandom.SecureRandom;
   const suggestions = yield* NoteSuggestions.NoteSuggestions;
   const writeServices = yield* Effect.context<FileSystem.FileSystem | Path.Path>();
-  const readText = yield* makeReader;
+  const reader = yield* makeReader;
+  const readText = reader.text;
   // One writer at a time: the check of a revision and the write after it must not interleave.
   const writing = yield* Semaphore.make(1);
   const changes = yield* PubSub.sliding<void>(1);
@@ -385,17 +418,17 @@ const make = Effect.gen(function* () {
       ? Effect.fail(new SecondBrainSecretRefusedError())
       : Effect.void;
 
-  /** Writes `text`, running `check` again once it is on disk and only the rename is left. */
-  const write = Effect.fn("SecondBrain.write")(function* (
+  /** Writes `contents`, running `check` again once it is on disk and only the rename is left. */
+  const put = Effect.fn("SecondBrain.put")(function* (
     root: string,
     segments: ReadonlyArray<string>,
-    text: string,
+    contents: string | Uint8Array,
     check: Effect.Effect<unknown, SecondBrainError>,
   ) {
     const notePath = segments.join("/");
     yield* writeFileStringAtomically({
       filePath: NodePath.join(root, ...segments),
-      contents: text,
+      contents,
       beforeRename: Effect.asVoid(check),
     }).pipe(
       Effect.provideContext(writeServices),
@@ -407,6 +440,15 @@ const make = Effect.gen(function* () {
       }),
     );
     index.invalidate(notePath);
+  });
+
+  const write = Effect.fn("SecondBrain.write")(function* (
+    root: string,
+    segments: ReadonlyArray<string>,
+    text: string,
+    check: Effect.Effect<unknown, SecondBrainError>,
+  ) {
+    yield* put(root, segments, text, check);
     const written = yield* locate(root, segments);
     return { path: written.path, revision: fileContentRevision(text) };
   });
@@ -465,6 +507,21 @@ const make = Effect.gen(function* () {
       return yield* new SecondBrainOperationError({ operation: "use the trash folder" });
     }
     return { directory, exists: stat !== null };
+  });
+
+  const moveToTrash = Effect.fn("SecondBrain.moveToTrash")(function* (
+    root: string,
+    current: { readonly absolute: string; readonly path: string },
+  ) {
+    const trash = yield* trashDirectory(root);
+    const now = yield* DateTime.now;
+    const suffix = Buffer.from(yield* random.randomBytes(6)).toString("hex");
+    const id = `t3-${now.epochMilliseconds}-${suffix}`;
+    const target = NodePath.join(trash.directory, id, ...current.path.split("/"));
+    yield* makeParent(target, current.path);
+    yield* move(current.absolute, target, current.path);
+    index.invalidate();
+    return { id, path: current.path, deletedAt: DateTime.formatIso(now) };
   });
 
   /** The one note a trash entry holds, relative to the entry. */
@@ -798,16 +855,7 @@ const make = Effect.gen(function* () {
     return yield* exclusively(
       Effect.gen(function* () {
         const { root } = yield* writableFolder;
-        const current = yield* expectRevision(root, segments, input.revision);
-        const trash = yield* trashDirectory(root);
-        const now = yield* DateTime.now;
-        const suffix = Buffer.from(yield* random.randomBytes(6)).toString("hex");
-        const id = `t3-${now.epochMilliseconds}-${suffix}`;
-        const target = NodePath.join(trash.directory, id, ...current.path.split("/"));
-        yield* makeParent(target, current.path);
-        yield* move(current.absolute, target, current.path);
-        index.invalidate();
-        return { id, path: current.path, deletedAt: DateTime.formatIso(now) };
+        return yield* moveToTrash(root, yield* expectRevision(root, segments, input.revision));
       }),
     );
   });
@@ -1018,6 +1066,60 @@ const make = Effect.gen(function* () {
     );
   });
 
+  const applyOne = Effect.fn("SecondBrain.applyOne")(function* (
+    root: string,
+    change: SyncedChange,
+  ) {
+    const segments = fileSegments(change.path);
+    const copySegments = change.copy === undefined ? undefined : fileSegments(change.copy);
+    if (segments === null || copySegments === null) return "failed" as const;
+    const expectSame = Effect.gen(function* () {
+      const location = yield* locate(root, segments);
+      const bytes =
+        location.stat === null
+          ? null
+          : yield* reader.bytes(location.absolute, location.path, SYNCED_FILE_MAX_BYTES);
+      if ((bytes === null ? null : gitBlobId(bytes)) !== change.expected) {
+        return yield* new SecondBrainNoteChangedError({
+          path: change.path,
+          currentRevision: null,
+        });
+      }
+      return { ...location, bytes };
+    });
+    const current = yield* expectSame;
+    if (copySegments !== undefined && current.bytes !== null) {
+      yield* expectFree(root, copySegments);
+      yield* put(root, copySegments, current.bytes, expectFree(root, copySegments));
+    }
+    if (change.contents !== null) yield* put(root, segments, change.contents, expectSame);
+    else if (current.bytes !== null) yield* moveToTrash(root, current);
+    return "done" as const;
+  });
+
+  const applySynced: SecondBrain["Service"]["applySynced"] = Effect.fn("SecondBrain.applySynced")(
+    function* (key, changes) {
+      return yield* exclusively(
+        Effect.gen(function* () {
+          const folder = yield* writableFolder;
+          if (folder.key !== key) return changes.map(() => "changed" as const);
+          return yield* Effect.forEach(changes, (change) =>
+            applyOne(folder.root, change).pipe(
+              Effect.catch((error) =>
+                Effect.succeed(
+                  error._tag === "SecondBrainNoteChangedError" ||
+                    error._tag === "SecondBrainNoteExistsError"
+                    ? ("changed" as const)
+                    : ("failed" as const),
+                ),
+              ),
+            ),
+          );
+        }),
+      );
+    },
+  );
+
   const currentActivity = Effect.gen(function* () {
     const pending = yield* currentFolder.pipe(
       Effect.flatMap(({ key }) => suggestions.list(key)),
@@ -1059,6 +1161,9 @@ const make = Effect.gen(function* () {
     suggestion,
     approve,
     reject,
+    syncFolder: currentFolder,
+    readBytes: reader.bytes,
+    applySynced,
     activity: Stream.unwrap(
       Effect.gen(function* () {
         // Subscribe before reading so a change between the two is not lost.

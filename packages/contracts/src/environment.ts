@@ -114,6 +114,8 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   secondBrain: Schema.optionalKey(Schema.Boolean),
   /** Serves tags, the graph and link updates of the notes folder. */
   secondBrainGraph: Schema.optionalKey(Schema.Boolean),
+  /** Keeps the notes folder in step with a git repository of its own (`secondBrain.sync*`). */
+  secondBrainSync: Schema.optionalKey(Schema.Boolean),
   /** Says in one line what each working thread does (`threadActivity.list`). */
   threadActivity: Schema.optionalKey(Schema.Boolean),
   /** Lists the images its threads keep (`threadImages.list`). */

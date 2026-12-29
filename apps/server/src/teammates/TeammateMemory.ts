@@ -78,8 +78,13 @@ export class TeammateMemory extends Context.Service<
     ) => Effect.Effect<SecondBrainSuggestion, TeammateMemoryRefusedError | SecondBrainError>;
     /** The memory block of a turn. Never fails: the teammate works without its notes too. */
     readonly instructionsFor: (teammate: Teammate) => Effect.Effect<string>;
-    /** A folder for a new teammate that holds nothing yet, so it starts without another's memory. */
-    readonly folderForNew: (teammate: Pick<Teammate, "id" | "name">) => Effect.Effect<string>;
+    /**
+     * A folder for a new teammate. It holds nothing yet, so nobody starts with another's memory
+     * unless the user asked for it with `reuseMemory`.
+     */
+    readonly folderForNew: (
+      teammate: Pick<Teammate, "id" | "name"> & { readonly reuseMemory?: boolean | undefined },
+    ) => Effect.Effect<string>;
   }
 >()("t3/teammates/TeammateMemory") {}
 
@@ -216,9 +221,11 @@ const make = Effect.gen(function* () {
 
   const folderForNew: TeammateMemory["Service"]["folderForNew"] = Effect.fn(
     "TeammateMemory.folderForNew",
-  )(function* ({ id, name }) {
+  )(function* ({ id, name, reuseMemory }) {
     const taken = new Set((yield* store.list).map((teammate) => nameKey(memoryFolderOf(teammate))));
     const isTaken = (folder: string) => taken.has(nameKey(folder));
+    const own = memoryFolderOf({ name });
+    if (reuseMemory === true && !isTaken(own)) return own;
     /** Null when the notes folder cannot say. */
     const holdsNotes = Effect.fnUntraced(function* (folder: string) {
       for (const candidate of [folder, memoryArchiveOf(folder)]) {

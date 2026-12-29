@@ -153,6 +153,7 @@ import * as GitManager from "./git/GitManager.ts";
 import * as EnvironmentTheme from "./environmentTheme.ts";
 import * as HomeWidgets from "./homeWidgets.ts";
 import * as SecondBrain from "./secondBrain/SecondBrain.ts";
+import * as NoteSync from "./secondBrain/sync/NoteSync.ts";
 import * as ThreadActivity from "./threadActivity/ThreadActivity.ts";
 import * as ThreadImages from "./threadImages/ThreadImages.ts";
 import * as Keybindings from "./keybindings.ts";
@@ -905,13 +906,18 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
   Layer.provideMerge(RuntimeLayer.layerEventInfrastructure),
   // Settlement registers queued settle scripts in PendingSettleScripts; storage cleanup reads them.
   Layer.provideMerge(
-    Layer.mergeAll(
-      ProjectStore.layer,
-      ThreadSearch.layer,
-      PendingSettleScripts.layer,
-      WrappedService.layer,
-      ThreadActivity.layer,
-      ThreadImages.layer,
+    // Above the projects, whose folders and repositories cannot hold notes.
+    NoteSync.layer.pipe(
+      Layer.provideMerge(
+        Layer.mergeAll(
+          ProjectStore.layer,
+          ThreadSearch.layer,
+          PendingSettleScripts.layer,
+          WrappedService.layer,
+          ThreadActivity.layer,
+          ThreadImages.layer,
+        ),
+      ),
     ),
   ),
   Layer.provideMerge(SecretCheck.layer),

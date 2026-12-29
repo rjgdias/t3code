@@ -43,6 +43,7 @@ import { Label } from "../ui/label";
 import { Switch } from "../ui/switch";
 import { Textarea } from "../ui/textarea";
 import { stackedThreadToast, toastManager } from "../ui/toast";
+import { ReuseMemoryField, useReusableMemory } from "./ReuseMemoryField";
 import { RoutineFields } from "./RoutineFields";
 import { TeammateFace } from "./TeammateFace";
 import { TeammateFacePicker } from "./TeammateFacePicker";
@@ -166,6 +167,11 @@ function TeammateForm({
   const saveRoutine = useSaveRoutine();
   const [routineCommandId] = useState(() => CommandId.make(randomUUID()));
 
+  const [reuseMemory, setReuseMemory] = useState(true);
+  const hasMemory = useReusableMemory(
+    entry === null ? (settingsFrom?.environmentId ?? null) : null,
+  )(draft.name);
+
   const change = (next: Partial<TeammateDraft>) => setDraft((current) => ({ ...current, ...next }));
   const jobBytes = teammateJobBytes(draft.job.trim());
   const changedElsewhere =
@@ -202,7 +208,11 @@ function TeammateForm({
       environmentId,
       input: {
         id: base?.id ?? newId,
-        ...(base === null ? {} : { expectedUpdatedAt: base.updatedAt }),
+        ...(base === null
+          ? hasMemory && reuseMemory
+            ? { reuseMemory }
+            : {}
+          : { expectedUpdatedAt: base.updatedAt }),
         name,
         job,
         face: draft.face,
@@ -490,6 +500,9 @@ function TeammateForm({
                   placeholder={gt`e.g. Lia`}
                   onChange={(event) => change({ name: event.target.value })}
                 />
+                {hasMemory ? (
+                  <ReuseMemoryField checked={reuseMemory} onChange={setReuseMemory} />
+                ) : null}
               </div>
               <TeammateFacePicker face={draft.face} color={draft.color} onChange={change} />
               <div className="space-y-1.5">

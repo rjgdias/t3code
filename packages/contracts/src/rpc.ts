@@ -547,6 +547,17 @@ import {
   SecondBrainWriteResult,
 } from "./secondBrain.ts";
 import {
+  NoteSyncConnectInput,
+  NoteSyncDismissInput,
+  NoteSyncError,
+  NoteSyncNowInput,
+  NoteSyncPreview,
+  NoteSyncPreviewInput,
+  NoteSyncReleaseInput,
+  NoteSyncRepositoriesResult,
+  NoteSyncState,
+} from "./secondBrainSync.ts";
+import {
   HomeWidgetApplyEditsInput,
   HomeWidgetApplyEditsResult,
   HomeWidgetDeleteInput,
@@ -850,6 +861,14 @@ export const WS_METHODS = {
   secondBrainApprove: "secondBrain.approve",
   secondBrainReject: "secondBrain.reject",
   secondBrainSubscribe: "secondBrain.subscribe",
+  secondBrainSyncSubscribe: "secondBrain.syncSubscribe",
+  secondBrainSyncRepositories: "secondBrain.syncRepositories",
+  secondBrainSyncPreview: "secondBrain.syncPreview",
+  secondBrainSyncConnect: "secondBrain.syncConnect",
+  secondBrainSyncNow: "secondBrain.syncNow",
+  secondBrainSyncDisconnect: "secondBrain.syncDisconnect",
+  secondBrainSyncRelease: "secondBrain.syncRelease",
+  secondBrainSyncDismiss: "secondBrain.syncDismiss",
   homeWidgetsSubscribe: "homeWidgets.subscribe",
   homeWidgetsDelete: "homeWidgets.delete",
   homeWidgetsApplyEdits: "homeWidgets.applyEdits",
@@ -3038,6 +3057,55 @@ const WsSecondBrainSubscribeRpc = Rpc.make(WS_METHODS.secondBrainSubscribe, {
   stream: true,
 });
 
+const WsSecondBrainSyncSubscribeRpc = Rpc.make(WS_METHODS.secondBrainSyncSubscribe, {
+  payload: SecondBrainEmptyInput,
+  success: NoteSyncState,
+  error: Schema.Union([NoteSyncError, EnvironmentAuthorizationError]),
+  stream: true,
+});
+
+const WsSecondBrainSyncRepositoriesRpc = Rpc.make(WS_METHODS.secondBrainSyncRepositories, {
+  payload: SecondBrainEmptyInput,
+  success: NoteSyncRepositoriesResult,
+  error: Schema.Union([NoteSyncError, EnvironmentAuthorizationError]),
+});
+
+const WsSecondBrainSyncPreviewRpc = Rpc.make(WS_METHODS.secondBrainSyncPreview, {
+  payload: NoteSyncPreviewInput,
+  success: NoteSyncPreview,
+  error: Schema.Union([NoteSyncError, EnvironmentAuthorizationError]),
+});
+
+const WsSecondBrainSyncConnectRpc = Rpc.make(WS_METHODS.secondBrainSyncConnect, {
+  payload: NoteSyncConnectInput,
+  success: NoteSyncState,
+  error: Schema.Union([NoteSyncError, EnvironmentAuthorizationError]),
+});
+
+const WsSecondBrainSyncNowRpc = Rpc.make(WS_METHODS.secondBrainSyncNow, {
+  payload: NoteSyncNowInput,
+  success: NoteSyncState,
+  error: Schema.Union([NoteSyncError, EnvironmentAuthorizationError]),
+});
+
+const WsSecondBrainSyncDisconnectRpc = Rpc.make(WS_METHODS.secondBrainSyncDisconnect, {
+  payload: SecondBrainEmptyInput,
+  success: NoteSyncState,
+  error: Schema.Union([NoteSyncError, EnvironmentAuthorizationError]),
+});
+
+const WsSecondBrainSyncReleaseRpc = Rpc.make(WS_METHODS.secondBrainSyncRelease, {
+  payload: NoteSyncReleaseInput,
+  success: NoteSyncState,
+  error: Schema.Union([NoteSyncError, EnvironmentAuthorizationError]),
+});
+
+const WsSecondBrainSyncDismissRpc = Rpc.make(WS_METHODS.secondBrainSyncDismiss, {
+  payload: NoteSyncDismissInput,
+  success: NoteSyncState,
+  error: Schema.Union([NoteSyncError, EnvironmentAuthorizationError]),
+});
+
 const WsHomeWidgetsSubscribeRpc = Rpc.make(WS_METHODS.homeWidgetsSubscribe, {
   payload: HomeWidgetListInput,
   success: HomeWidgetListResult,
@@ -3373,6 +3441,14 @@ export const WsRpcGroup = RpcGroup.make(
   WsSecondBrainApproveRpc,
   WsSecondBrainRejectRpc,
   WsSecondBrainSubscribeRpc,
+  WsSecondBrainSyncSubscribeRpc,
+  WsSecondBrainSyncRepositoriesRpc,
+  WsSecondBrainSyncPreviewRpc,
+  WsSecondBrainSyncConnectRpc,
+  WsSecondBrainSyncNowRpc,
+  WsSecondBrainSyncDisconnectRpc,
+  WsSecondBrainSyncReleaseRpc,
+  WsSecondBrainSyncDismissRpc,
   WsHomeWidgetsSubscribeRpc,
   WsHomeWidgetsDeleteRpc,
   WsHomeWidgetsApplyEditsRpc,

@@ -16,6 +16,7 @@ export const Route = createFileRoute("/_chat/second-brain")({
       : {}),
     tag: text(raw.tag),
     ...(raw.edit === true ? { edit: true } : {}),
+    ...(raw.sync === true ? { sync: true } : {}),
   }),
   component: SecondBrainPage,
 });
