@@ -5,6 +5,7 @@ import { canvasProjectOf } from "@t3tools/client-runtime/teammate-canvas";
 import { memorySuggestions } from "@t3tools/client-runtime/teammate-memory";
 import { AuthFilesystemReadScope } from "@t3tools/contracts/auth";
 import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { isMaestro } from "@t3tools/contracts/maestro";
 import { TeammateId } from "@t3tools/contracts/teammate";
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { msg, type Msg, T, useGT, useMessages } from "gt-react";
@@ -43,8 +44,10 @@ import {
 } from "../WorkspaceBreadcrumb";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { openTeammateDialog, type RoutinesStart } from "./teammateDialogStore";
+import { TeammateCrown } from "./TeammateCrown";
 import { TEAMMATE_STATE_LABELS, TeammateFace, TeammateStateIcon } from "./TeammateFace";
 import { TeammateMemorySection } from "./TeammateMemorySection";
+import { ALL_PROJECTS } from "./canvas/canvasMemory";
 import { teammatePageParams, useCanChangeTeammate } from "./TeammateMenu";
 import { PageSection } from "./TeammatePageSection";
 import { NewRoutineButton, RoutineList, useRoutinePreview } from "./TeammateRoutinesPanel";
@@ -79,7 +82,10 @@ function TeammateHeader({ entry }: { readonly entry: TeammateEntry }) {
   );
   const model = useModelText(entry);
   const facts = [
-    { label: gt`Project`, value: project?.title ?? gt`Project removed` },
+    // The Maestro works for all of them.
+    ...(isMaestro(teammate)
+      ? []
+      : [{ label: gt`Project`, value: project?.title ?? gt`Project removed` }]),
     { label: gt`Provider and model`, value: model },
     ...(mainThread === null
       ? []
@@ -106,12 +112,15 @@ function TeammateHeader({ entry }: { readonly entry: TeammateEntry }) {
           className="size-10 rounded-lg @min-[40rem]:size-12"
         />
         <div className="min-w-0 flex-1 space-y-1.5">
-          <h1
-            dir={textDirection(teammate.name)}
-            className="text-xl leading-tight font-semibold wrap-anywhere"
-          >
-            {teammate.name}
-          </h1>
+          <div className="flex items-center gap-2">
+            <h1
+              dir={textDirection(teammate.name)}
+              className="min-w-0 text-xl leading-tight font-semibold wrap-anywhere"
+            >
+              {teammate.name}
+            </h1>
+            <TeammateCrown entry={entry} className="size-4" />
+          </div>
           <p dir="auto" className="line-clamp-2 max-w-[75ch] text-sm text-muted-foreground">
             {teammate.job}
           </p>
@@ -157,7 +166,13 @@ function TeammateHeader({ entry }: { readonly entry: TeammateEntry }) {
         <Button
           variant="outline"
           render={
-            <Link to="/canvas" search={{ env: environmentId, project: canvasProjectOf(entry) }} />
+            <Link
+              to="/canvas"
+              search={{
+                env: environmentId,
+                project: isMaestro(teammate) ? ALL_PROJECTS : canvasProjectOf(entry),
+              }}
+            />
           }
         >
           <NetworkIcon />

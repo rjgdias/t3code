@@ -1,5 +1,9 @@
 import { teammateRequestGroups } from "@t3tools/client-runtime/teammate-requests";
+import type { MaestroPlan } from "@t3tools/contracts/maestro";
+import { useMaestroCards } from "../state/maestro";
 import { useTeammateRequests } from "../state/teammates";
+import { MaestroResume } from "./chat/MaestroResume";
+import { maestroRevisionBannerItems, useMaestroRevision } from "./chat/maestroRevision";
 import { teammateDecisionBannerItems } from "./chat/TeammateRequestCard";
 import {
   composerRequiresModifier,
@@ -3199,6 +3203,16 @@ export default function ChatView(props: ChatViewProps) {
   );
   const threadHandoffBannerItem = useThreadHandoffBannerItem(activeThreadShell);
   const teammateRequests = useTeammateRequests(isServerThread ? displayedThreadRef : null);
+  const maestroCards = useMaestroCards(isServerThread ? displayedThreadRef : null);
+  const reviseMaestroPlanStable = useStableCallback((plan: MaestroPlan) => {
+    useMaestroRevision.setState({ planId: plan.id });
+    scheduleComposerFocusStable();
+  });
+  const maestroRevisionItems = maestroRevisionBannerItems(
+    maestroCards,
+    useMaestroRevision((revision) => revision.planId),
+    messages,
+  );
   const teammateDecisionItems = teammateDecisionBannerItems(
     {
       requests: teammateRequests,
@@ -4264,6 +4278,10 @@ export default function ChatView(props: ChatViewProps) {
           </header>
         )}
 
+        <MaestroResume
+          thread={isServerThread ? displayedThreadRef : null}
+          onRevisePlan={reviseMaestroPlanStable}
+        />
         <div className="relative flex min-h-0 min-w-0 flex-1">
           <ThreadFindCanvas
             findOptions={{
@@ -4406,6 +4424,8 @@ export default function ChatView(props: ChatViewProps) {
                     teammateRequests,
                     displayedThreadRef?.threadId ?? null,
                   )}
+                  maestroCards={maestroCards}
+                  onReviseMaestroPlan={reviseMaestroPlanStable}
                   parentThreadLink={timelineOriginLink}
                   workflowOpening={workflowOpening}
                   supportsConversationRollback={supportsConversationRollback}
@@ -4611,9 +4631,16 @@ export default function ChatView(props: ChatViewProps) {
                                 scrollToEndShown={showScrollToBottom && !isThreadFindActive}
                                 bannerItems={
                                   isDraftHeroState ||
-                                  composerBannerItems.length + teammateDecisionItems.length === 0
+                                  composerBannerItems.length +
+                                    teammateDecisionItems.length +
+                                    maestroRevisionItems.length ===
+                                    0
                                     ? EMPTY_COMPOSER_BANNER_ITEMS
-                                    : [...composerBannerItems, ...teammateDecisionItems]
+                                    : [
+                                        ...composerBannerItems,
+                                        ...teammateDecisionItems,
+                                        ...maestroRevisionItems,
+                                      ]
                                 }
                                 resumeCompactionTokens={resumeCompactionTokens}
                                 keepFullHistory={keepFullHistory}

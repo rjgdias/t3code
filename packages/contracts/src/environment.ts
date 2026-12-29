@@ -307,6 +307,8 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   teammateMentions: Schema.optionalKey(Schema.Boolean),
   /** Streams the teammate requests of a whole project (`teammateRequests.subscribe`). */
   teammateCanvas: Schema.optionalKey(Schema.Boolean),
+  /** Keeps a Maestro that plans work for the teammates, and project leads (`maestro.subscribe`). */
+  maestro: Schema.optionalKey(Schema.Boolean),
   /** Follows the relay's signed mint key manifests; older servers trust only the key pinned at link. */
   cloudMintKeyManifests: Schema.optionalKey(Schema.Boolean),
   /** Max count-windowed stream chunks a single WebSocket Ack releases when `?ackWindow=<n>` is set. */

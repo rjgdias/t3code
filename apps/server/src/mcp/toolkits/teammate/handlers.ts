@@ -1,7 +1,9 @@
 import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
+import { isMaestro, isMaestroPlanOpen, type MaestroError } from "@t3tools/contracts/maestro";
 import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import * as Effect from "effect/Effect";
 
+import * as MaestroService from "../../../teammates/MaestroService.ts";
 import * as TeammateMemory from "../../../teammates/TeammateMemory.ts";
 import * as TeammateRequestService from "../../../teammates/TeammateRequestService.ts";
 import * as TeammateStore from "../../../teammates/TeammateStore.ts";
@@ -13,6 +15,19 @@ import { callingThread, toNoteFailure } from "../secondBrain/noteAccess.ts";
 import { TeammateToolkit } from "./tools.ts";
 
 const JOB_PREVIEW_LENGTH = 300;
+/** Ended plans the Maestro reads again. Its own conversation has the older ones. */
+const ENDED_PLANS_SHOWN = 5;
+
+const maestroFailure = ({ reason, message }: MaestroError) =>
+  new OrchestratorMcpFailure({
+    code:
+      reason === "not-allowed"
+        ? "capability_denied"
+        : reason === "work" || reason === "storage"
+          ? "orchestration_error"
+          : "invalid_request",
+    message,
+  });
 
 const stateOf = (shell: OrchestrationV2ThreadShell | null) => {
   if (shell === null || shell.deletedAt !== null) return "unavailable" as const;
@@ -32,6 +47,7 @@ export const layer = McpToolAccess.toLayer(TeammateToolkit, {
           Effect.map((shell) => {
             const job = Array.from(teammate.job);
             return {
+              teammateId: teammate.id,
               name: teammate.name,
               job:
                 job.length > JOB_PREVIEW_LENGTH
@@ -48,6 +64,8 @@ export const layer = McpToolAccess.toLayer(TeammateToolkit, {
               ...(caller.scope.thread?.threadId === teammate.mainThreadId
                 ? { isYou: true as const }
                 : {}),
+              ...(teammate.leads === true ? { leads: true as const } : {}),
+              ...(isMaestro(teammate) ? { isMaestro: true as const } : {}),
             };
           }),
         ),
@@ -99,6 +117,59 @@ export const layer = McpToolAccess.toLayer(TeammateToolkit, {
           ),
         );
       return { next: "The user was asked. Say where the work stands and end your turn." };
+    }),
+  ),
+  t3_maestro_plan: McpToolAccess.actsAsCaller((draft) =>
+    Effect.gen(function* () {
+      const thread = yield* callingThread;
+      const plan = yield* (yield* MaestroService.MaestroService)
+        .propose(thread.id, draft)
+        .pipe(Effect.mapError(maestroFailure));
+      const waits = plan.status === "pending";
+      return {
+        planId: plan.id,
+        status: waits ? ("waits_for_approval" as const) : ("started" as const),
+        jobs: plan.jobs.map(({ id, person, status }) => ({ id, teammate: person.name, status })),
+        next: waits
+          ? "The user sees the plan with a button to start it. Nothing was sent yet. Introduce it in a sentence, without repeating the list, and end your turn."
+          : "The jobs are on their way. Say so in a sentence and end your turn. T3 Code writes to you when something ends or needs a decision.",
+      };
+    }),
+  ),
+  t3_maestro_status: McpToolAccess.readsAsCaller(() =>
+    Effect.gen(function* () {
+      const thread = yield* callingThread;
+      const data = yield* (yield* MaestroService.MaestroService)
+        .status(thread.id)
+        .pipe(Effect.mapError(maestroFailure));
+      const ended = data.plans.filter((plan) => !isMaestroPlanOpen(plan));
+      return {
+        plans: [...data.plans.filter(isMaestroPlanOpen), ...ended.slice(-ENDED_PLANS_SHOWN)],
+        waitingForUser: data.asks.flatMap(({ status, description }) =>
+          status === "open" ? [description] : [],
+        ),
+        decisions: data.decisions.map(({ text }) => text),
+      };
+    }),
+  ),
+  t3_maestro_decision: McpToolAccess.actsAsCaller(({ text }) =>
+    Effect.gen(function* () {
+      const thread = yield* callingThread;
+      yield* (yield* MaestroService.MaestroService)
+        .recordDecision(thread.id, text)
+        .pipe(Effect.mapError(maestroFailure));
+      return { saved: true as const };
+    }),
+  ),
+  t3_maestro_ask: McpToolAccess.actsAsCaller((input) =>
+    Effect.gen(function* () {
+      const thread = yield* callingThread;
+      yield* (yield* MaestroService.MaestroService)
+        .ask(thread.id, input)
+        .pipe(Effect.mapError(maestroFailure));
+      return {
+        next: "The user was asked. Do not do it yet, in any way. Say where the work stands and end your turn. The answer comes as a message.",
+      };
     }),
   ),
 });

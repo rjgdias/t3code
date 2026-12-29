@@ -14,6 +14,7 @@ import {
   type GuestRedeemRequest,
   type GuestSubmitRequest,
 } from "@t3tools/contracts/guestShare";
+import { isMaestro } from "@t3tools/contracts/maestro";
 import type { GuestStreamEvent } from "@t3tools/contracts/guestStream";
 import type {
   OrchestrationV2AppThread,
@@ -51,6 +52,7 @@ import {
   threadHtmlRenderAttachmentIds,
 } from "../attachmentStore.ts";
 import * as ServerConfig from "../config.ts";
+import * as TeammateStore from "../teammates/TeammateStore.ts";
 import { CloudManagedEndpointRuntime } from "../cloud/ManagedEndpointRuntime.ts";
 import * as CommandOutputHub from "../orchestration-v2/CommandOutputHub.ts";
 import { GUEST_FAILURE } from "../orchestration-v2/GuestShareDecider.ts";
@@ -270,6 +272,7 @@ const make = Effect.gen(function* () {
   const random = yield* SecureRandom.SecureRandom;
   const analytics = yield* AnalyticsService.AnalyticsService;
   const documents = yield* DocumentText.DocumentText;
+  const teammates = yield* Effect.serviceOption(TeammateStore.TeammateStore);
   const signer = yield* PayloadSigner.make(SIGNING_SECRET_NAME);
   /** A truncated HMAC keeps invite links short. 128 bits is still far beyond guessing range. */
   const inviteSignature = (shareId: string) =>
@@ -401,6 +404,13 @@ const make = Effect.gen(function* () {
   const create = Effect.fn("GuestShareService.create")(function* (input: GuestShareCreateInput) {
     if (!(yield* sharingEnabled)) {
       return yield* new GuestShareCreateError({ reason: "disabled" });
+    }
+    // The Maestro's conversation shows every project's plans, which are not a guest's to read.
+    const teammate = Option.isNone(teammates)
+      ? undefined
+      : yield* teammates.value.findByThread(input.threadId);
+    if (teammate !== undefined && isMaestro(teammate)) {
+      return yield* new GuestShareCreateError({ reason: "thread_unavailable" });
     }
     const host = yield* connectHostname;
     if (host === null) {

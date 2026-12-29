@@ -1,4 +1,5 @@
 import type { ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { isMaestro } from "@t3tools/contracts/maestro";
 import type { TeammateId } from "@t3tools/contracts/teammate";
 import {
   isTeammateRequestOpen,
@@ -35,6 +36,10 @@ export interface CanvasTeammateCard {
   readonly state: TeammateState;
   /** Set when it belongs to another project than the canvas. */
   readonly projectTitle: string | null;
+  /** Whether it is the environment's Maestro, or leads its project. */
+  readonly crown: "maestro" | "lead" | null;
+  /** The group it is drawn in, on the canvas of all projects. */
+  readonly group: ProjectId | null;
   readonly moreSubagents: number;
 }
 
@@ -55,6 +60,7 @@ export interface CanvasSubagentCard {
   readonly state: TeammateState | "done";
   /** Who called it: the teammate, or another subagent, even one that is not drawn. */
   readonly callerName: string;
+  readonly group: ProjectId | null;
 }
 
 export type CanvasCard = CanvasTeammateCard | CanvasConversationCard | CanvasSubagentCard;
@@ -95,7 +101,14 @@ export interface CanvasLine {
   readonly openCount: number;
 }
 
+export interface CanvasGroup {
+  readonly id: ProjectId;
+  readonly title: string;
+}
+
 export interface TeammateCanvas {
+  /** The projects of the canvas of all projects. Empty on the canvas of one. */
+  readonly groups: ReadonlyArray<CanvasGroup>;
   /** In the order the keyboard goes through them. */
   readonly cards: ReadonlyArray<CanvasCard>;
   readonly lines: ReadonlyArray<CanvasLine>;
@@ -107,6 +120,21 @@ export interface TeammateCanvas {
 
 export const isCanvasLineOpen = ({ state }: Pick<CanvasLine, "state">) =>
   state !== "done" && state !== "stopped" && state !== "failed";
+
+/** `Map.groupBy`, which Hermes does not have. */
+export function groupInOrder<T, K>(
+  values: ReadonlyArray<T>,
+  keyOf: (value: T) => K,
+): ReadonlyMap<K, ReadonlyArray<T>> {
+  const groups = new Map<K, T[]>();
+  for (const value of values) {
+    const key = keyOf(value);
+    const group = groups.get(key);
+    if (group) group.push(value);
+    else groups.set(key, [value]);
+  }
+  return groups;
+}
 
 const teammateCardId = (id: TeammateId) => `teammate:${id}`;
 
@@ -178,7 +206,8 @@ const isOver = (request: TeammateRequest) =>
   !isTeammateRequestOpen(request) && request.runs.every((run) => run.ended);
 
 export function buildTeammateCanvas(input: {
-  readonly projectId: ProjectId;
+  /** Null draws the teammates of all projects, grouped by project. */
+  readonly projectId: ProjectId | null;
   /** Every teammate of the environment: some of other projects take part in the requests. */
   readonly entries: ReadonlyArray<TeammateEntry>;
   readonly requests: ReadonlyArray<TeammateRequest>;
@@ -197,6 +226,14 @@ export function buildTeammateCanvas(input: {
     return true;
   };
   const foreignTitle = (id: ProjectId) => (id === projectId ? null : input.projectTitle(id));
+  const groups = new Map<ProjectId, CanvasGroup>();
+  // The Maestro works for all projects, whatever folder its own conversation has.
+  const groupOf = (entry: TeammateEntry) => {
+    if (projectId !== null || isMaestro(entry.teammate)) return null;
+    const id = canvasProjectOf(entry);
+    if (!groups.has(id)) groups.set(id, { id, title: input.projectTitle(id) ?? "" });
+    return id;
+  };
 
   const entryById = new Map(entries.map((entry) => [entry.teammate.id, entry]));
   const entryByThread = new Map(
@@ -222,7 +259,16 @@ export function buildTeammateCanvas(input: {
         face,
         color,
         state: entry.state,
-        projectTitle: foreignTitle(canvasProjectOf(entry)),
+        projectTitle:
+          projectId === null || isMaestro(entry.teammate)
+            ? null
+            : foreignTitle(canvasProjectOf(entry)),
+        crown: isMaestro(entry.teammate)
+          ? "maestro"
+          : entry.teammate.leads === true
+            ? "lead"
+            : null,
+        group: groupOf(entry),
         moreSubagents: 0,
       });
     }
@@ -244,6 +290,8 @@ export function buildTeammateCanvas(input: {
         color,
         state: "idle",
         projectTitle: null,
+        crown: null,
+        group: null,
         moreSubagents: 0,
       });
     }
@@ -267,7 +315,19 @@ export function buildTeammateCanvas(input: {
     return id;
   };
 
-  for (const entry of entries) if (canvasProjectOf(entry) === projectId) addEntry(entry);
+  if (projectId === null) {
+    const rank = ({ teammate }: TeammateEntry) =>
+      isMaestro(teammate) ? 0 : teammate.leads ? 1 : 2;
+    const ranked = [...entries].sort((left, right) => rank(left) - rank(right));
+    // Teammates of a project stay together, for the keyboard goes through them in this order.
+    for (const team of groupInOrder(ranked, (entry) =>
+      isMaestro(entry.teammate) ? null : canvasProjectOf(entry),
+    ).values()) {
+      for (const entry of team) addEntry(entry);
+    }
+  } else {
+    for (const entry of entries) if (canvasProjectOf(entry) === projectId) addEntry(entry);
+  }
 
   const isWaitingForUser = (threadId: ThreadId) => {
     const shell = input.threadShell(threadId);
@@ -356,6 +416,7 @@ export function buildTeammateCanvas(input: {
         threadId: shell.id,
         title: formatSubagentDisplayTitle(shell.title),
         state,
+        group: owner.group,
         callerName: caller === undefined ? owner.name : formatSubagentDisplayTitle(caller.title),
       };
       subagentsByOwner.set(ownerId, [...(subagentsByOwner.get(ownerId) ?? []), card]);
@@ -390,7 +451,13 @@ export function buildTeammateCanvas(input: {
     (left, right) =>
       order.get(left.from)! - order.get(right.from)! || order.get(left.to)! - order.get(right.to)!,
   );
-  return { cards, lines, waitingRequests: waitingRequests.size, nextExpiryAt };
+  return {
+    groups: [...groups.values()],
+    cards,
+    lines,
+    waitingRequests: waitingRequests.size,
+    nextExpiryAt,
+  };
 }
 
 /** Only what is going on: open lines and the cards at their ends. */
@@ -420,10 +487,12 @@ export function keepCanvasIdentity(
   if (previous === null) return next;
   const cards = reuseEqual(previous.cards, next.cards);
   const lines = reuseEqual(previous.lines, next.lines);
+  const groups = reuseEqual(previous.groups, next.groups);
   return cards === previous.cards &&
     lines === previous.lines &&
+    groups === previous.groups &&
     next.waitingRequests === previous.waitingRequests &&
     next.nextExpiryAt === previous.nextExpiryAt
     ? previous
-    : { ...next, cards, lines };
+    : { ...next, cards, lines, groups };
 }

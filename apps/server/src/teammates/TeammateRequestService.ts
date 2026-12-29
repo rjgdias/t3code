@@ -9,7 +9,8 @@ import type {
   OrchestrationV2Run,
   OrchestrationV2ThreadShell,
 } from "@t3tools/contracts/orchestrationV2";
-import type { Teammate } from "@t3tools/contracts/teammate";
+import { isMaestro } from "@t3tools/contracts/maestro";
+import type { Teammate, TeammateId } from "@t3tools/contracts/teammate";
 import {
   isTeammateRequestOpen,
   TEAMMATE_ANSWER_MAX_CHARS,
@@ -60,6 +61,7 @@ import { userFacingDispatchErrorMessage } from "../orchestration-v2/UserFacingEr
 import * as ProjectService from "../project/ProjectService.ts";
 import * as DocumentText from "../provider/DocumentText.ts";
 import { forkParked, withoutParentSpan } from "../serverActivation.ts";
+import { resumeMessage } from "./maestro.logic.ts";
 import * as TeammateRequestStore from "./TeammateRequestStore.ts";
 import type { StoredTeammateRequest } from "./TeammateRequestStore.ts";
 import * as TeammateService from "./TeammateService.ts";
@@ -68,6 +70,7 @@ import * as TeammateStore from "./TeammateStore.ts";
 const WAIT_MS = Duration.toMillis(Duration.hours(24));
 const EXCERPT_MAX_CHARS = 400;
 const SUMMARY_MAX_CHARS = 1_000;
+const REPORT_MAX_CHARS = 4_000;
 
 /** What an agent's send needs to know about the request it counts against. */
 export interface TeammatePass {
@@ -116,6 +119,29 @@ export class TeammateRequestService extends Context.Service<
       readonly senderThreadId: ThreadId;
       readonly summary: string;
     }) => Effect.Effect<void, TeammateRequestError>;
+    /**
+     * Sends one job of the Maestro's plan, as the Maestro and never as the person. The id is the
+     * job's own, so a repeat finds what the first one made.
+     */
+    readonly sendJob: (input: {
+      readonly id: TeammateRequestId;
+      readonly planId: string;
+      readonly teammateId: TeammateId;
+      readonly originThreadId: ThreadId;
+      readonly title: string;
+      readonly text: string;
+    }) => Effect.Effect<void, TeammateRequestError>;
+    /** Pauses the Maestro's job a teammate works on until the person answers `summary`. */
+    readonly askApproval: (input: {
+      readonly senderThreadId: ThreadId;
+      readonly summary: string;
+      readonly askId: string;
+    }) => Effect.Effect<StoredTeammateRequest, TeammateRequestError>;
+    /** Gives the person's answer to whoever asked. Does nothing once the job no longer waits. */
+    readonly answerApproval: (
+      id: TeammateRequestId,
+      text: string,
+    ) => Effect.Effect<void, TeammateRequestError>;
   }
 >()("t3/teammates/TeammateRequestService") {}
 
@@ -138,11 +164,18 @@ const excerptOf = (text: string) => {
   return cut(plain.trim(), EXCERPT_MAX_CHARS);
 };
 
-const canRetry = ({ status, outgoing }: StoredTeammateRequest) =>
-  status === "failed" && outgoing !== null;
+/** The Maestro is told of a job that could not be sent, and plans it again. */
+const canRetry = ({ status, outgoing, planId }: StoredTeammateRequest) =>
+  status === "failed" && outgoing !== null && planId === undefined;
 
 const shown = (stored: StoredTeammateRequest): TeammateRequest => {
-  const { outgoing: _outgoing, ...request } = stored;
+  const {
+    outgoing: _outgoing,
+    askId: _askId,
+    reports: _reports,
+    owesResume: _owesResume,
+    ...request
+  } = stored;
   return { ...request, canRetry: canRetry(stored) };
 };
 
@@ -202,6 +235,30 @@ const withProgress = (request: StoredTeammateRequest): StoredTeammateRequest => 
     status: request.runs.some((run) => run.started) ? "working" : "queued",
   };
 };
+
+/** Works on a job of the Maestro that somebody else answers for. */
+const helpsWith = (request: StoredTeammateRequest, person: TeammateRequestPerson) =>
+  request.planId !== undefined && person.teammateId !== request.person.teammateId;
+
+/** Gives the job back to the one who answers for it, with what the others said. */
+const backToResponsible = (request: StoredTeammateRequest): StoredTeammateRequest => ({
+  ...request,
+  status: "sending",
+  error: null,
+  reports: [],
+  owesResume: false,
+  outgoing: {
+    teammateId: request.person.teammateId,
+    messageId: MessageId.make(
+      `message:teammate-request:${request.id}:resume:${request.runs.length}`,
+    ),
+    attempt: 0,
+    text: resumeMessage(request.excerpt, request.reports ?? []),
+    attachments: [],
+    context: null,
+    ...(request.originThreadId === null ? {} : { senderThreadId: request.originThreadId }),
+  },
+});
 
 const make = Effect.gen(function* () {
   const store = yield* TeammateRequestStore.TeammateRequestStore;
@@ -295,8 +352,15 @@ const make = Effect.gen(function* () {
 
   type Ending = { readonly run: OrchestrationV2Run; readonly text: string } | { error: string };
 
-  /** Ends the request once nothing of it is left to run or to send. */
-  const endRun = (id: TeammateRequestId, messageId: MessageId, ending: Ending) =>
+  /**
+   * Ends the request once nothing of it is left to run or to send. A job of the Maestro ends only
+   * with the answer of the one who got it, who is sent for when somebody else ended last.
+   */
+  const endRun = (
+    id: TeammateRequestId,
+    messageId: MessageId,
+    ending: Ending,
+  ): Effect.Effect<void, TeammateRequestError> =>
     update(id, (request) => {
       const current = request.runs.find((run) => run.messageId === messageId);
       if (current === undefined || current.ended) return request;
@@ -304,8 +368,9 @@ const make = Effect.gen(function* () {
       const completed = "run" in ending && ending.run.status === "completed";
       const failure =
         "error" in ending ? ending.error : ending.run.status === "failed" ? ending.text : null;
+      const helps = helpsWith(request, current.person);
       const answer =
-        completed && "text" in ending && (ending.text !== "" || next.answer === null)
+        completed && !helps && "text" in ending && (ending.text !== "" || next.answer === null)
           ? {
               person: current.person,
               threadId: current.threadId,
@@ -313,7 +378,32 @@ const make = Effect.gen(function* () {
               truncated: ending.text.length > TEAMMATE_ANSWER_MAX_CHARS,
             }
           : next.answer;
-      const settled = { ...next, answer, error: failure };
+      const settled: StoredTeammateRequest = {
+        ...next,
+        answer,
+        error: failure,
+        ...(helps
+          ? {
+              reports: [
+                ...(next.reports ?? []).filter(
+                  ({ teammateId }) => teammateId !== current.person.teammateId,
+                ),
+                {
+                  teammateId: current.person.teammateId,
+                  name: current.person.name,
+                  text: cut(
+                    failure === null
+                      ? "text" in ending
+                        ? ending.text
+                        : ""
+                      : `The turn failed: ${failure}`,
+                    REPORT_MAX_CHARS,
+                  ),
+                },
+              ],
+            }
+          : {}),
+      };
       if (
         !isTeammateRequestOpen(next) ||
         next.status === "needs-decision" ||
@@ -322,11 +412,18 @@ const make = Effect.gen(function* () {
       ) {
         return settled;
       }
+      if (helps ? completed || failure !== null : completed && settled.owesResume === true) {
+        return backToResponsible(settled);
+      }
       return {
         ...settled,
         status: failure !== null ? "failed" : completed ? "done" : "stopped",
       };
-    });
+    }).pipe(
+      Effect.flatMap((request) =>
+        request?.status === "sending" ? Effect.asVoid(deliver(id)) : Effect.void,
+      ),
+    );
 
   const followRun = Effect.fn("TeammateRequestService.followRun")(function* (
     id: TeammateRequestId,
@@ -475,8 +572,13 @@ const make = Effect.gen(function* () {
           attachments: outgoing.attachments,
           ...(outgoing.context === null ? {} : { context: outgoing.context }),
           mode: "queue",
-          createdBy: "user",
-          creationSource: "web",
+          ...(outgoing.senderThreadId === undefined
+            ? { createdBy: "user", creationSource: "web" }
+            : {
+                createdBy: "agent",
+                creationSource: "mcp",
+                senderThreadId: outgoing.senderThreadId,
+              }),
         }).pipe(Effect.provideContext(intake));
         yield* attach(id, outgoing.messageId, {
           runId: sent.run.id,
@@ -640,6 +742,12 @@ const make = Effect.gen(function* () {
         message: "This was already decided.",
       });
     }
+    if (decision.reason === "approval") {
+      return yield* new TeammateRequestError({
+        reason: "not-allowed",
+        message: "Answer this with yes or no on its card.",
+      });
+    }
     if (action === "end") return yield* stop(id);
     yield* update(id, (current) =>
       current.status !== "needs-decision" || current.decision === null
@@ -649,6 +757,7 @@ const make = Effect.gen(function* () {
             status: "sending",
             decision: null,
             maxPasses: current.passes + TEAMMATE_PASS_LIMIT,
+            ...(helpsWith(current, current.decision.person) ? { owesResume: true } : {}),
             outgoing: {
               teammateId: current.decision.person.teammateId,
               messageId: MessageId.make(
@@ -723,6 +832,14 @@ const make = Effect.gen(function* () {
     if (target === undefined) return null;
     const sender = yield* readSender(senderThreadId, known);
     if (sender === null || sender.teammate.id === target.id) return null;
+    if (isMaestro(target)) {
+      return yield* refusal(
+        "Do not write to the Maestro. Your final answer reaches them by itself when this job ends. Finish your turn with it.",
+      );
+    }
+    if (isMaestro(sender.teammate)) {
+      return yield* refusal("Give work out with `t3_maestro_plan`, not with a message.");
+    }
     const targetShell = yield* readShell(targetThreadId);
     if (targetShell === null) return null;
     const at = yield* now;
@@ -742,7 +859,7 @@ const make = Effect.gen(function* () {
       if (current?.status === "needs-decision") {
         return Effect.succeed([
           refusal(
-            "This request waits for the user's decision. Do not pass it on. Say where it stands and end your turn.",
+            `This request waits for the user's decision. Do not pass it on. Say where it stands and end your turn.${current.planId === undefined ? "" : " T3 Code writes to you when you can go on."}`,
           ),
           requests,
         ] as const);
@@ -841,21 +958,19 @@ const make = Effect.gen(function* () {
           requests.filter((request) => request !== current),
         ] as const);
       }
+      const left = { ...current, runs, passes, updatedAt: at };
       const over = current.status === "working" && runs.every((entry) => entry.ended);
-      const next: StoredTeammateRequest = {
-        ...current,
-        runs,
-        passes,
-        ...(over
-          ? { status: current.error === null ? ("done" as const) : ("failed" as const) }
-          : {}),
-        updatedAt: at,
-      };
+      const next: StoredTeammateRequest = !over
+        ? left
+        : current.owesResume === true || (current.reports ?? []).length > 0
+          ? backToResponsible(left)
+          : { ...left, status: current.error === null ? "done" : "failed" };
       return Effect.succeed([
         undefined,
         requests.map((request) => (request === current ? next : request)),
       ] as const);
     });
+    yield* deliver(pass.requestId);
   });
 
   const settlePass: TeammateRequestService["Service"]["settlePass"] = Effect.fn(
@@ -911,6 +1026,133 @@ const make = Effect.gen(function* () {
     }
   });
 
+  const sendJob: TeammateRequestService["Service"]["sendJob"] = Effect.fn(
+    "TeammateRequestService.sendJob",
+  )(function* (input) {
+    const teammate = (yield* teammateStore.list).find(({ id }) => id === input.teammateId);
+    if (teammate === undefined) {
+      return yield* new TeammateRequestError({
+        reason: "not-found",
+        message: "This teammate no longer exists.",
+      });
+    }
+    const origin = yield* readShell(input.originThreadId);
+    const createdAt = yield* now;
+    yield* store.modify((requests) =>
+      Effect.succeed([
+        undefined,
+        requests.some(({ id }) => id === input.id)
+          ? requests
+          : [
+              ...requests,
+              {
+                id: input.id,
+                groupId: input.planId,
+                originThreadId: input.originThreadId,
+                originProjectId: origin?.projectId ?? null,
+                planId: input.planId,
+                person: personOf(teammate),
+                excerpt: excerptOf(input.title),
+                runs: [],
+                passes: 0,
+                maxPasses: TEAMMATE_PASS_LIMIT,
+                status: "sending",
+                decision: null,
+                answer: null,
+                error: null,
+                createdAt,
+                updatedAt: createdAt,
+                outgoing: {
+                  teammateId: teammate.id,
+                  messageId: MessageId.make(`message:teammate-request:${input.id}`),
+                  attempt: 0,
+                  text: input.text,
+                  attachments: [],
+                  context: null,
+                  senderThreadId: input.originThreadId,
+                },
+              } satisfies StoredTeammateRequest,
+            ],
+      ] as const),
+    );
+    yield* deliver(input.id);
+  }, Effect.uninterruptible);
+
+  const askApproval: TeammateRequestService["Service"]["askApproval"] = Effect.fn(
+    "TeammateRequestService.askApproval",
+  )(function* ({ senderThreadId, summary, askId }) {
+    const sender = yield* readSender(senderThreadId, yield* teammateStore.list);
+    const at = yield* now;
+    return yield* store.modify((requests) => {
+      const current = sender === null ? undefined : requestOf(requests, sender);
+      if (
+        sender === null ||
+        current === undefined ||
+        current.planId === undefined ||
+        !isTeammateRequestOpen(current)
+      ) {
+        return Effect.fail(
+          refusal(
+            "You are not working on a job from the Maestro. Ask the user in your answer instead.",
+          ),
+        );
+      }
+      if (current.status === "needs-decision") {
+        return Effect.fail(refusal("This job already waits for the user. End your turn."));
+      }
+      const next: StoredTeammateRequest = {
+        ...current,
+        status: "needs-decision",
+        decision: {
+          reason: "approval",
+          person: personOf(sender.teammate),
+          summary: cut(summary.trim(), SUMMARY_MAX_CHARS),
+        },
+        askId,
+        updatedAt: at,
+      };
+      return Effect.succeed([
+        next,
+        requests.map((request) => (request === current ? next : request)),
+      ] as const);
+    });
+  });
+
+  const answerApproval: TeammateRequestService["Service"]["answerApproval"] = Effect.fn(
+    "TeammateRequestService.answerApproval",
+  )(function* (id, text) {
+    yield* update(id, (current) =>
+      current.status !== "needs-decision" || current.decision?.reason !== "approval"
+        ? current
+        : {
+            ...current,
+            status: "sending",
+            decision: null,
+            ...(helpsWith(current, current.decision.person) ? { owesResume: true } : {}),
+            outgoing: {
+              teammateId: current.decision.person.teammateId,
+              messageId: MessageId.make(
+                `message:teammate-request:${id}:answer:${current.runs.length}`,
+              ),
+              attempt: 0,
+              text,
+              attachments: [],
+              context: null,
+            },
+          },
+    );
+    yield* deliver(id);
+  }, Effect.uninterruptible);
+
+  /** Every request that is open or ended a short while ago, for the canvas of all projects. */
+  const allChanges = store.changes.pipe(
+    Stream.mapEffect((requests) =>
+      Effect.map(DateTime.now, ({ epochMilliseconds }) =>
+        requests.filter((request) => isRecent(request, epochMilliseconds)),
+      ),
+    ),
+  );
+
   const projectChanges = (projectId: ProjectId) => {
     const members = teammateStore.changes.pipe(
       Stream.map(
@@ -935,17 +1177,19 @@ const make = Effect.gen(function* () {
 
   const changes: TeammateRequestService["Service"]["changes"] = (input) =>
     asUpdates(
-      "projectId" in input
-        ? projectChanges(input.projectId)
-        : store.changes.pipe(
-            Stream.map((requests) =>
-              requests.filter(
-                (request) =>
-                  request.originThreadId === input.threadId ||
-                  request.runs.some((run) => run.threadId === input.threadId),
+      "all" in input
+        ? allChanges
+        : "projectId" in input
+          ? projectChanges(input.projectId)
+          : store.changes.pipe(
+              Stream.map((requests) =>
+                requests.filter(
+                  (request) =>
+                    request.originThreadId === input.threadId ||
+                    request.runs.some((run) => run.threadId === input.threadId),
+                ),
               ),
             ),
-          ),
     );
 
   /** Picks a request up where the last server left it. */
@@ -985,6 +1229,9 @@ const make = Effect.gen(function* () {
     admitPass,
     settlePass,
     askDecision,
+    sendJob,
+    askApproval,
+    answerApproval,
   });
 });
 

@@ -118,6 +118,7 @@
     "./teammate-templates": "./src/teammateTemplates.ts",
     "./teammate-mentions": "./src/teammateMentions.ts",
     "./teammate-requests": "./src/teammateRequests.ts",
+    "./maestro": "./src/maestro.ts",
     "./teammate-canvas": "./src/teammateCanvas.ts",
     "./teammate-canvas-layout": "./src/teammateCanvasLayout.ts",
     "./code-team": "./src/codeTeam.ts",

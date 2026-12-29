@@ -27,6 +27,13 @@ import {
 } from "@t3tools/client-runtime/user-message";
 import type { CutOffRun } from "@t3tools/client-runtime/state/thread-history-merge";
 import type { HandoffTimelineRun } from "@t3tools/client-runtime/handoff";
+import type { MaestroCards } from "@t3tools/client-runtime/maestro";
+import {
+  isMaestroPlanOpen,
+  MAESTRO_NEWS_SUMMARY,
+  type MaestroAsk,
+  type MaestroPlan,
+} from "@t3tools/contracts/maestro";
 import type { TeammateRequest } from "@t3tools/contracts/teammateRequest";
 import { renderCodexDirectivesForCopy } from "~/markdown/markdownText";
 import {
@@ -178,6 +185,8 @@ export function workEntryDisplayLabel(
   resolve: MessageResolver = mSource,
 ) {
   if (entry.itemType === "system_notice") return entry.label;
+  if (entry.itemType === "notification" && entry.label === MAESTRO_NEWS_SUMMARY)
+    return resolve(msg("News from the teammates"));
   if (entry.itemType === "reasoning" || entry.tone === "thinking") {
     const thought = entry.detail?.trim().replace(/\s+/g, " ");
     return thought || entry.label;
@@ -772,6 +781,8 @@ type MessagesTimelineRowContent =
       createdAt: string;
       requests: ReadonlyArray<TeammateRequest>;
     }
+  | { kind: "maestro-plan"; id: string; createdAt: string; plan: MaestroPlan }
+  | { kind: "maestro-ask"; id: string; createdAt: string; ask: MaestroAsk }
   | {
       kind: "home-widget";
       id: string;
@@ -793,27 +804,56 @@ export interface StableMessagesTimelineRowsState {
   result: MessagesTimelineRow[];
 }
 
-/** Puts each message to teammates where it was sent, without splitting a work log in two. */
-export function withTeammateRequestRows(
+/**
+ * Puts each message to teammates, and each plan and question of the Maestro, where it was made,
+ * without splitting a work log in two.
+ */
+export function withTeammateRows(
   rows: MessagesTimelineRow[],
   groups: ReadonlyArray<ReadonlyArray<TeammateRequest>>,
+  maestro: MaestroCards | null,
   hasMoreHistory: boolean,
 ): MessagesTimelineRow[] {
   // Older ones come with the history around them.
   const oldest = hasMoreHistory ? rows.find((row) => row.createdAt)?.createdAt : undefined;
-  const shown = groups.filter(
-    ([first]) => first !== undefined && (!oldest || first.createdAt >= oldest),
+  const placed = [
+    ...groups.flatMap((requests) => {
+      const [first] = requests;
+      return first === undefined
+        ? []
+        : [
+            {
+              kind: "teammate-request" as const,
+              id: `teammates:${first.groupId}`,
+              createdAt: first.createdAt,
+              requests,
+            },
+          ];
+    }),
+    ...(maestro?.plans ?? []).map((plan) => ({
+      kind: "maestro-plan" as const,
+      id: `maestro-plan:${plan.id}`,
+      createdAt: plan.createdAt,
+      plan,
+    })),
+    ...(maestro?.asks ?? []).map((ask) => ({
+      kind: "maestro-ask" as const,
+      id: `maestro-ask:${ask.id}`,
+      createdAt: ask.createdAt,
+      ask,
+    })),
+  ].filter(
+    (row) =>
+      !oldest ||
+      row.createdAt >= oldest ||
+      // The user can still act on these.
+      (row.kind === "maestro-plan" && isMaestroPlanOpen(row.plan)) ||
+      (row.kind === "maestro-ask" && row.ask.status === "open"),
   );
-  if (shown.length === 0) return rows;
+  if (placed.length === 0) return rows;
   const result = [...rows];
-  for (const requests of shown) {
-    const { groupId, createdAt } = requests[0]!;
-    const row = {
-      kind: "teammate-request" as const,
-      id: `teammates:${groupId}`,
-      createdAt,
-      requests,
-    };
+  for (const row of placed) {
+    const { createdAt } = row;
     const next = result.findIndex(
       (candidate) =>
         candidate.kind === "working" ||
@@ -3550,6 +3590,12 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
         a.requests.every((request, index) => request === requests[index])
       );
     }
+
+    case "maestro-plan":
+      return a.plan === (b as typeof a).plan;
+
+    case "maestro-ask":
+      return a.ask === (b as typeof a).ask;
 
     case "sent-message": {
       const bs = b as typeof a;

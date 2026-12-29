@@ -57,7 +57,7 @@ export function teammateRequestState(
   }
 }
 
-/** The requests a thread made, those of one message together, oldest first. */
+/** The requests a thread made, those of one message together, oldest first. A plan shows its own. */
 export function teammateRequestGroups(
   requests: ReadonlyArray<TeammateRequest>,
   originThreadId: ThreadId | null,
@@ -65,6 +65,7 @@ export function teammateRequestGroups(
   const groups = new Map<string, TeammateRequest[]>();
   for (const request of requests) {
     if (originThreadId === null || request.originThreadId !== originThreadId) continue;
+    if (request.planId !== undefined) continue;
     const group = groups.get(request.groupId);
     if (group) group.push(request);
     else groups.set(request.groupId, [request]);

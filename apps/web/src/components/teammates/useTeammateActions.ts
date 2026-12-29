@@ -6,6 +6,7 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { nextWaitingThread, type TeammateEntry } from "@t3tools/client-runtime/state/teammates";
+import { isMaestro } from "@t3tools/contracts/maestro";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { type TeammateId, TeammateError } from "@t3tools/contracts/teammate";
 import { useRouter } from "@tanstack/react-router";
@@ -58,6 +59,10 @@ export function useTeammateActions() {
   const saveTeammate = useAtomCommand(serverEnvironment.saveTeammate, { reportFailure: false });
   const deleteTeammate = useAtomCommand(serverEnvironment.deleteTeammate, { reportFailure: false });
   const setTeamThread = useAtomCommand(serverEnvironment.setTeammateTeamThread, {
+    reportFailure: false,
+  });
+
+  const setTeammateLead = useAtomCommand(serverEnvironment.setTeammateLead, {
     reportFailure: false,
   });
 
@@ -148,12 +153,20 @@ export function useTeammateActions() {
         : activeRoutines === null
           ? gt`The threads are kept. Any routines will be paused.`
           : gt`${plural({ count: activeRoutines }, { one: part`The threads are kept. ${{ count: activeRoutines }} routine will be paused.`, other: part`The threads are kept. ${{ count: activeRoutines }} routines will be paused.` })}`;
+    const maestroNote = isMaestro(entry.teammate)
+      ? `\n${gt`The other teammates stay. Jobs that already started go on, and those still waiting are not done.`}`
+      : "";
     const { memoryFolder } = entry.teammate;
     const notes =
       memoryFolder === undefined
         ? ""
         : `\n${gt`Its notes stay in ${{ folder: memoryFolder }} in the Second Brain.`}`;
-    if (!(await confirm(`${gt`Delete ${{ name }}?`}\n${consequences}${notes}`, "destructive")))
+    if (
+      !(await confirm(
+        `${gt`Delete ${{ name }}?`}\n${consequences}${maestroNote}${notes}`,
+        "destructive",
+      ))
+    )
       return;
     const result = await deleteTeammate({
       environmentId: entry.environmentId,
@@ -168,6 +181,15 @@ export function useTeammateActions() {
       title: gt`${{ name }} was deleted`,
       description: gt`The threads are back in the thread list.`,
     });
+  };
+
+  /** Makes a teammate the lead of its project, in the place of any other, or takes that back. */
+  const setLead = async ({ environmentId, teammate }: TeammateEntry, leads: boolean) => {
+    const result = await setTeammateLead({
+      environmentId,
+      input: { projectId: teammate.projectId, teammateId: leads ? teammate.id : null },
+    });
+    if (result._tag === "Failure") reportFailure(gt`Could not change the project's lead`, result);
   };
 
   /** Hands a thread to a teammate, or takes it out of its team with null. Sends no message. */
@@ -210,6 +232,7 @@ export function useTeammateActions() {
     hide,
     show: (entry: TeammateEntry) => saveHidden(entry, false),
     remove,
+    setLead,
     moveThread,
   };
 }

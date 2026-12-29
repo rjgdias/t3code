@@ -11,6 +11,7 @@ import {
   type TeammateState,
 } from "@t3tools/client-runtime/state/teammates";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import { isMaestro } from "@t3tools/contracts/maestro";
 import { useNavigate } from "@tanstack/react-router";
 import * as Schema from "effect/Schema";
 import { part, plural, T, useGT, useMessages } from "gt-react";
@@ -18,6 +19,7 @@ import {
   ArrowLeftIcon,
   ArrowRightIcon,
   CircleAlertIcon,
+  CrownIcon,
   EllipsisIcon,
   PlusIcon,
   Settings2Icon,
@@ -36,8 +38,10 @@ import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/men
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { useSidebarMobile } from "../ui/sidebar";
 import { openTeammateDialog, projectOfThread } from "./teammateDialogStore";
+import { useCrownLabel } from "./TeammateCrown";
 import { TeammateFace, TEAMMATE_STATE_LABELS, TeammateStateIcon } from "./TeammateFace";
 import { TeammateMenuItems } from "./TeammateMenu";
+import { useCreateMaestro } from "./useCreateMaestro";
 import { useTeammateActions } from "./useTeammateActions";
 
 const Order = Schema.Array(Schema.String);
@@ -85,8 +89,10 @@ function FaceButton({
   const m = useMessages();
   const { name, face, color } = entry.teammate;
   const count = entry.openThreads.length;
+  const crown = useCrownLabel(entry);
   const label = [
     name,
+    ...(crown === null ? [] : [crown]),
     m(TEAMMATE_STATE_LABELS[entry.state]),
     ...(count === 0
       ? []
@@ -114,6 +120,11 @@ function FaceButton({
     >
       <span className={cn("relative", !entry.connected && "opacity-60")}>
         <TeammateFace face={face} color={color} className="size-5" />
+        {crown === null ? null : (
+          <span className="absolute -end-1 -top-1.5 flex rounded-full bg-sidebar p-px">
+            <CrownIcon aria-hidden className="size-2.5 text-warning-foreground" />
+          </span>
+        )}
         <StateBadge state={entry.state} />
       </span>
     </SharedTooltipTrigger>
@@ -131,6 +142,7 @@ export function TeammatesStrip(props: {
   const { isMobile, setOpenMobile } = useSidebarMobile();
   const { openConversation } = useTeammateActions();
   const createTeammate = useCreateTeammate(props.excludedEnvironmentIds, props.routeThreadKey);
+  const createMaestro = useCreateMaestro(props.excludedEnvironmentIds);
   const [order, setOrder] = useLocalStorage("t3code:sidebar:teammate-order", NO_ORDER, Order);
   const [fitting, setFitting] = useState(6);
   const slotRef = useRef<HTMLSpanElement>(null);
@@ -157,7 +169,8 @@ export function TeammatesStrip(props: {
     if (isMobile) setOpenMobile(false);
     void openConversation(entry);
   };
-  const keys = entries.map(({ key }) => key);
+  // The Maestro is always first, so it has no place to move to.
+  const keys = entries.filter(({ teammate }) => !isMaestro(teammate)).map(({ key }) => key);
   const menuEntry = entries.find(({ key }) => key === menu?.key);
   const moreLabel =
     waiting > 0
@@ -197,21 +210,25 @@ export function TeammatesStrip(props: {
           {menuEntry ? (
             <>
               <TeammateMenuItems entry={menuEntry} />
-              <MenuSeparator />
-              <MenuItem
-                disabled={keys[0] === menuEntry.key}
-                onClick={() => setOrder(moveTeammate(keys, order, menuEntry.key, -1))}
-              >
-                <ArrowLeftIcon />
-                <T>Move left</T>
-              </MenuItem>
-              <MenuItem
-                disabled={keys.at(-1) === menuEntry.key}
-                onClick={() => setOrder(moveTeammate(keys, order, menuEntry.key, 1))}
-              >
-                <ArrowRightIcon />
-                <T>Move right</T>
-              </MenuItem>
+              {isMaestro(menuEntry.teammate) ? null : (
+                <>
+                  <MenuSeparator />
+                  <MenuItem
+                    disabled={keys[0] === menuEntry.key}
+                    onClick={() => setOrder(moveTeammate(keys, order, menuEntry.key, -1))}
+                  >
+                    <ArrowLeftIcon />
+                    <T>Move left</T>
+                  </MenuItem>
+                  <MenuItem
+                    disabled={keys.at(-1) === menuEntry.key}
+                    onClick={() => setOrder(moveTeammate(keys, order, menuEntry.key, 1))}
+                  >
+                    <ArrowRightIcon />
+                    <T>Move right</T>
+                  </MenuItem>
+                </>
+              )}
             </>
           ) : null}
         </MenuPopup>
@@ -256,6 +273,17 @@ export function TeammatesStrip(props: {
             <MenuItem onClick={createTeammate}>
               <PlusIcon />
               <T>New teammate</T>
+            </MenuItem>
+          ) : null}
+          {createMaestro ? (
+            <MenuItem
+              onClick={() => {
+                if (isMobile) setOpenMobile(false);
+                createMaestro();
+              }}
+            >
+              <CrownIcon />
+              <T context="title and button, makes the environment's Maestro">Create the Maestro</T>
             </MenuItem>
           ) : null}
           <MenuItem

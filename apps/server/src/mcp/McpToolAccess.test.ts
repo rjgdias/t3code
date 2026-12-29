@@ -729,6 +729,49 @@ it.effect("waits for the run of a turn that the agent started on its own", () =>
   ),
 );
 
+it.effect("keeps the tools that start or steer work from the Maestro's threads", () =>
+  Effect.gen(function* () {
+    const WorkToolkit = Toolkit.make(
+      Tool.make("delegate_task", probe),
+      Tool.make("t3_thread_send", probe),
+      Tool.make("t3_thread_read", probe),
+    );
+    const results = yield* Effect.gen(function* () {
+      const built = yield* WorkToolkit;
+      return yield* Effect.forEach(
+        [true, false].flatMap((maestroThread) =>
+          (["delegate_task", "t3_thread_send", "t3_thread_read"] as const).map((tool) => ({
+            maestroThread,
+            tool,
+          })),
+        ),
+        ({ maestroThread, tool }) =>
+          built.handle(tool, {}).pipe(
+            Stream.unwrap,
+            Stream.run(Sink.last()),
+            Effect.flatMap(Effect.fromOption),
+            Effect.provideService(McpInvocationContext.McpInvocationContext, {
+              ...fullAccessClient,
+              maestroThread,
+            }),
+            Effect.map(({ result }) => ("code" in result ? result.code : "ran")),
+          ),
+      );
+    }).pipe(
+      Effect.provide(
+        McpToolAccess.HandlersLayer.layer(
+          McpToolAccess.toLayer(WorkToolkit, {
+            delegate_task: McpToolAccess.reads(() => ran),
+            t3_thread_send: McpToolAccess.reads(() => ran),
+            t3_thread_read: McpToolAccess.reads(() => ran),
+          }),
+        ).pipe(Layer.provideMerge(makeSeededThreadsLayer())),
+      ),
+    );
+    expect(results).toEqual(["capability_denied", "capability_denied", "ran", "ran", "ran", "ran"]);
+  }),
+);
+
 it.effect("refuses to build a thread-bound tool that outside clients would be offered", () =>
   Effect.gen(function* () {
     const CallerToolkit = Toolkit.make(Tool.make("reads_as_caller", probe));

@@ -1,5 +1,6 @@
 import {
   type CanvasCard as Card,
+  type CanvasGroup,
   type CanvasLine,
   isCanvasLineOpen,
 } from "@t3tools/client-runtime/teammate-canvas";
@@ -7,6 +8,7 @@ import {
   canvasCardSize,
   type CanvasCurve,
   canvasCurve,
+  canvasGroupRects,
   type CanvasPoint,
   type CanvasPositions,
   type CanvasRect,
@@ -160,6 +162,8 @@ export function CanvasStage(props: {
   readonly label: string;
   readonly cards: ReadonlyArray<Card>;
   readonly lines: ReadonlyArray<CanvasLine>;
+  /** Projects to frame, in the canvas that shows them all. */
+  readonly groups: ReadonlyArray<CanvasGroup>;
   readonly places: CanvasPositions;
   readonly selectedId: string | null;
   readonly onSelect: (id: string) => void;
@@ -185,6 +189,7 @@ export function CanvasStage(props: {
   const rects = new Map<string, CanvasRect>(
     cards.map((card) => [card.id, { ...placeOf(card.id), ...canvasCardSize(card) }]),
   );
+  const frames = canvasGroupRects(props.groups, cards, (id) => rects.get(id));
   const byId = new Map(cards.map((card) => [card.id, card]));
   const lineIds = new Set(lines.map(({ id }) => id));
   const curves = new Map<string, CanvasCurve>(
@@ -223,12 +228,11 @@ export function CanvasStage(props: {
   const fit = (positions: CanvasPositions) => {
     const stage = stageRef.current;
     if (!stage) return;
-    setView(
-      fitCanvas(
-        cards.map((card) => ({ ...positions[card.id]!, ...canvasCardSize(card) })),
-        sizeOf(stage),
-      ),
+    const placed = new Map<string, CanvasRect>(
+      cards.map((card) => [card.id, { ...positions[card.id]!, ...canvasCardSize(card) }]),
     );
+    const framed = canvasGroupRects(props.groups, cards, (id) => placed.get(id));
+    setView(fitCanvas([...placed.values(), ...framed.map(({ rect }) => rect)], sizeOf(stage)));
   };
   const zoomBy = (factor: number, at?: CanvasPoint) => {
     const stage = stageRef.current;
@@ -396,6 +400,20 @@ export function CanvasStage(props: {
         }}
         className="absolute inset-0 origin-top-left"
       >
+        {frames.map(({ id, title, rect }) => (
+          <div
+            key={id}
+            style={{ left: rect.x, top: rect.y, width: rect.width, height: rect.height }}
+            className="pointer-events-none absolute rounded-xl border border-dashed"
+          >
+            <p
+              dir="auto"
+              className="absolute inset-x-3 top-2 truncate text-xs text-muted-foreground"
+            >
+              {title === "" ? <T>Project removed</T> : title}
+            </p>
+          </div>
+        ))}
         <svg aria-hidden className="absolute top-0 left-0 size-px overflow-visible">
           {lines.map((line) => {
             const curve = curves.get(line.id)!;

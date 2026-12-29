@@ -12,6 +12,7 @@ import {
   type TeamChoice,
   teamChoicesAfterRoute,
   type TeammateEntry,
+  orderTeammates,
 } from "@t3tools/client-runtime/state/teammates";
 import {
   hasUnseenCompletion,
@@ -25,6 +26,7 @@ import { part, plural, T, useGT, useMessages } from "gt-react";
 import {
   ChevronDownIcon,
   CircleAlertIcon,
+  CrownIcon,
   MoreHorizontalIcon,
   PlusIcon,
   Settings2Icon,
@@ -47,8 +49,10 @@ import { Menu, MenuTrigger } from "../ui/menu";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { SidebarGroup, useSidebarMobile } from "../ui/sidebar";
 import { openTeammateDialog, projectOfThread } from "./teammateDialogStore";
+import { TeammateCrown } from "./TeammateCrown";
 import { TeammateFace, TEAMMATE_STATE_LABELS, TeammateStateIcon } from "./TeammateFace";
 import { TeammateMenuPopup } from "./TeammateMenu";
+import { useCreateMaestro } from "./useCreateMaestro";
 import { useTeammateActions } from "./useTeammateActions";
 
 const COLLAPSED_TEAMMATES = 4;
@@ -317,6 +321,7 @@ function TeammateRow(props: {
           >
             {teammate.name}
           </span>
+          <TeammateCrown entry={entry} className="size-3.5" />
           <TeammateStateIcon state={state} />
         </SharedTooltipTrigger>
         {hasThreads ? (
@@ -387,10 +392,14 @@ export function TeammatesSection(props: {
     ({ environmentId }) => !props.excludedEnvironmentIds.has(environmentId),
   );
   const canCreate = useEnvironmentsWithScope(supporting, AuthOrchestrationOperateScope).size > 0;
-  const entries = useTeammates().filter(
-    ({ environmentId, teammate }) =>
-      !teammate.hidden && !props.excludedEnvironmentIds.has(environmentId),
+  const entries = orderTeammates(
+    useTeammates().filter(
+      ({ environmentId, teammate }) =>
+        !teammate.hidden && !props.excludedEnvironmentIds.has(environmentId),
+    ),
+    [],
   );
+  const createMaestro = useCreateMaestro(props.excludedEnvironmentIds);
   const limit = useTeammatesSection((section) => section.limit);
   const { routeThreadKey } = props;
 
@@ -468,6 +477,28 @@ export function TeammatesSection(props: {
             }
           >
             <PlusIcon />
+          </SharedTooltipTrigger>
+        ) : null}
+        {createMaestro ? (
+          <SharedTooltipTrigger
+            label={gt({
+              context: "title and button, makes the environment's Maestro",
+            })`Create the Maestro`}
+            render={
+              <Button
+                size="icon-xs"
+                variant="ghost-muted"
+                aria-label={gt({
+                  context: "title and button, makes the environment's Maestro",
+                })`Create the Maestro`}
+                onClick={() => {
+                  closeSheet();
+                  createMaestro();
+                }}
+              />
+            }
+          >
+            <CrownIcon />
           </SharedTooltipTrigger>
         ) : null}
         <SharedTooltipTrigger

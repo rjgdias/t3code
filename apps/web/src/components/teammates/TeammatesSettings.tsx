@@ -1,8 +1,8 @@
-import type { TeammateEntry } from "@t3tools/client-runtime/state/teammates";
+import { orderTeammates, type TeammateEntry } from "@t3tools/client-runtime/state/teammates";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import { Link } from "@tanstack/react-router";
 import { T, useGT, useMessages, Var } from "gt-react";
-import { MoreHorizontalIcon, NetworkIcon, PlusIcon, UsersRoundIcon } from "lucide-react";
+import { CrownIcon, MoreHorizontalIcon, NetworkIcon, PlusIcon, UsersRoundIcon } from "lucide-react";
 
 import { useEnvironments } from "../../state/environments";
 import { useEnvironmentsWithScope } from "../../state/session";
@@ -15,8 +15,10 @@ import { Button } from "../ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "../ui/empty";
 import { Menu, MenuTrigger } from "../ui/menu";
 import { openTeammateDialog } from "./teammateDialogStore";
+import { TeammateCrown } from "./TeammateCrown";
 import { TEAMMATE_STATE_LABELS, TeammateFace } from "./TeammateFace";
 import { teammatePageParams, TeammateMenuPopup } from "./TeammateMenu";
+import { useCreateMaestro } from "./useCreateMaestro";
 
 function TeammateSettingsRow({ entry }: { readonly entry: TeammateEntry }) {
   const gt = useGT();
@@ -35,6 +37,7 @@ function TeammateSettingsRow({ entry }: { readonly entry: TeammateEntry }) {
           >
             {teammate.name}
           </Link>
+          <TeammateCrown entry={entry} />
         </span>
       }
       description={
@@ -75,6 +78,7 @@ export function TeammatesSettings() {
   const entries = useTeammates();
   const { environments } = useEnvironments();
   const canCreate = useEnvironmentsWithScope(supporting, AuthOrchestrationOperateScope).size > 0;
+  const createMaestro = useCreateMaestro();
   const labelOf = (id: string) =>
     environments.find(({ environmentId }) => environmentId === id)?.label ?? id;
   return (
@@ -94,6 +98,14 @@ export function TeammatesSettings() {
               <Button size="xs" variant="ghost-muted" render={<Link to="/canvas" />}>
                 <NetworkIcon />
                 {m(SIDEBAR_NAVIGATION_LABELS.canvas)}
+              </Button>
+            ) : null}
+            {createMaestro ? (
+              <Button size="xs" variant="ghost-muted" onClick={createMaestro}>
+                <CrownIcon />
+                <T context="title and button, makes the environment's Maestro">
+                  Create the Maestro
+                </T>
               </Button>
             ) : null}
             <Button
@@ -134,7 +146,10 @@ export function TeammatesSettings() {
         ) : (
           <div className="space-y-8">
             {supporting.map(({ environmentId, storageProblem, loaded, failed }) => {
-              const own = entries.filter((entry) => entry.environmentId === environmentId);
+              const own = orderTeammates(
+                entries.filter((entry) => entry.environmentId === environmentId),
+                [],
+              );
               const label = labelOf(environmentId);
               return (
                 <SettingsSection

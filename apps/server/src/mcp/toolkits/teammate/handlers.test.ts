@@ -1,6 +1,7 @@
 import { expect, it } from "@effect/vitest";
 import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
+import { MAESTRO_ROLE, MaestroError } from "@t3tools/contracts/maestro";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { type Teammate, TeammateId } from "@t3tools/contracts/teammate";
 import * as DateTime from "effect/DateTime";
@@ -10,6 +11,7 @@ import * as Stream from "effect/Stream";
 
 import * as McpToolkitSupport from "../../../../testkit/McpToolkitSupport.ts";
 import * as ThreadManagement from "../../../orchestration-v2/ThreadManagementService.ts";
+import * as MaestroService from "../../../teammates/MaestroService.ts";
 import * as TeammateStore from "../../../teammates/TeammateStore.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
@@ -64,6 +66,22 @@ const linkedClient = {
   linked: true,
 } as const;
 
+const refusedByMaestro = () =>
+  Effect.fail(
+    new MaestroError({ reason: "not-allowed", message: "Only the Maestro can do this." }),
+  );
+const layerNoMaestro = Layer.succeed(MaestroService.MaestroService, {
+  changes: Stream.empty,
+  save: refusedByMaestro,
+  decidePlan: refusedByMaestro,
+  answerAsk: refusedByMaestro,
+  deleteDecision: refusedByMaestro,
+  propose: refusedByMaestro,
+  recordDecision: refusedByMaestro,
+  status: refusedByMaestro,
+  ask: refusedByMaestro,
+});
+
 const list = (
   scope: McpInvocationContext.McpInvocationScope,
   teammates: ReadonlyArray<Teammate>,
@@ -89,11 +107,13 @@ const list = (
             threads,
             Layer.succeed(TeammateStore.TeammateStore, {
               list: Effect.succeed(teammates),
+              isReadable: Effect.succeed(true),
               changes: Stream.empty,
               findByThread: () => Effect.undefined,
               modify: () => Effect.die("unused"),
               joinTeamOf: () => Effect.void,
             }),
+            layerNoMaestro,
             Layer.succeed(McpInvocationContext.McpInvocationContext, scope),
           ),
         ),
@@ -113,7 +133,8 @@ it.effect("lists each teammate with its state, marks the caller and cuts a long 
       teammate("busy"),
       teammate("asking", "🦊".repeat(301)),
       teammate("deleted"),
-      teammate("missing"),
+      { ...teammate("missing"), leads: true },
+      { ...teammate("chief"), role: MAESTRO_ROLE },
     ];
     const result = yield* list(callerScope(callingThread), teammates, [
       shell("caller"),
@@ -131,7 +152,8 @@ it.effect("lists each teammate with its state, marks the caller and cuts a long 
         { name: "busy", state: "working", mainThreadId: "main-busy", job: "Review changes" },
         { name: "asking", state: "waiting_for_user", job: `${"🦊".repeat(299)}…` },
         { name: "deleted", state: "unavailable" },
-        { name: "missing", state: "unavailable", projectId: "project:saved" },
+        { name: "missing", state: "unavailable", projectId: "project:saved", leads: true },
+        { name: "chief", teammateId: "chief", isMaestro: true },
       ],
     });
     const rows = (result as { teammates: ReadonlyArray<object> }).teammates;
@@ -147,6 +169,29 @@ it.effect("refuses work from a linked environment below full access", () =>
       [shell("lia")],
     );
     expect(result).toMatchObject({ code: "capability_denied" });
+  }),
+);
+
+it.effect("offers plans to the Maestro alone, and questions to its teammates too", () =>
+  Effect.gen(function* () {
+    const offered = (scope: Partial<McpInvocationContext.McpInvocationScope>) =>
+      Effect.sync(() => [
+        McpInvocationContext.maestroThreadsOnly(),
+        McpInvocationContext.maestroTeamOnly(),
+      ]).pipe(Effect.provideService(McpInvocationContext.McpInvocationContext, callerScope(scope)));
+    const { thread } = callingThread;
+    const teammateOf = { thread, teammates: true, teammateThread: true };
+    expect(yield* offered({ ...teammateOf, maestro: true, maestroThread: true })).toEqual([
+      true,
+      true,
+    ]);
+    expect(yield* offered({ ...teammateOf, maestro: true })).toEqual([false, true]);
+    expect(yield* offered(teammateOf)).toEqual([false, false]);
+    expect(yield* offered({ thread, maestro: true })).toEqual([false, false]);
+    expect(yield* offered({ client: linkedClient, maestro: true, maestroThread: true })).toEqual([
+      false,
+      false,
+    ]);
   }),
 );
 

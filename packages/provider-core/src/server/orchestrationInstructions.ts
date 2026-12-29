@@ -201,9 +201,9 @@ function isT3RuntimeBlock(text: string): boolean {
   );
   if (afterFolders === null) return false;
   const afterJob = skipSection(afterFolders, "<teammate>", "</teammate>");
-  return (
-    afterJob !== null && skipSection(afterJob, "<teammate_memory>", "</teammate_memory>") === ""
-  );
+  if (afterJob === null) return false;
+  const afterMemory = skipSection(afterJob, "<teammate_memory>", "</teammate_memory>");
+  return afterMemory !== null && skipSection(afterMemory, "<maestro>", "</maestro>") === "";
 }
 
 /** The request in T3's request-first envelope; the last close wins because a request can quote an envelope. */

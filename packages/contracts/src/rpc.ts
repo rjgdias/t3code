@@ -578,6 +578,8 @@ import {
   TeammateOpenConversationResult,
   TeammateSaveInput,
   TeammateSaveResult,
+  TeammateSetLeadInput,
+  TeammateSetLeadResult,
   TeammateSetMemoryArchivedInput,
   TeammateSetTeamThreadInput,
   TeammateSetTeamThreadResult,
@@ -615,6 +617,16 @@ import {
   TeammateRequestResult,
   TeammateRequestSubscribeInput,
 } from "./teammateRequest.ts";
+import {
+  MaestroAnswerAskInput,
+  MaestroDecidePlanInput,
+  MaestroDeleteDecisionInput,
+  MaestroError,
+  MaestroSaveInput,
+  MaestroSaveResult,
+  MaestroSubscribeInput,
+  MaestroUpdate,
+} from "./maestro.ts";
 import {
   SecretRequestAnswerInput,
   SecretRequestError,
@@ -891,6 +903,12 @@ export const WS_METHODS = {
   teammateRequestsRetry: "teammateRequests.retry",
   teammateRequestsStop: "teammateRequests.stop",
   teammateRequestsDecide: "teammateRequests.decide",
+  teammatesSetLead: "teammates.setLead",
+  maestroSubscribe: "maestro.subscribe",
+  maestroSave: "maestro.save",
+  maestroDecidePlan: "maestro.decidePlan",
+  maestroAnswerAsk: "maestro.answerAsk",
+  maestroDeleteDecision: "maestro.deleteDecision",
   scheduledTasksUpsert: "scheduledTasks.upsert",
   scheduledTasksSetEnabled: "scheduledTasks.setEnabled",
   scheduledTasksDelete: "scheduledTasks.delete",
@@ -3242,6 +3260,43 @@ const WsTeammateRequestsDecideRpc = Rpc.make(WS_METHODS.teammateRequestsDecide, 
   error: Schema.Union([TeammateRequestError, EnvironmentAuthorizationError]),
 });
 
+const WsTeammatesSetLeadRpc = Rpc.make(WS_METHODS.teammatesSetLead, {
+  payload: TeammateSetLeadInput,
+  success: TeammateSetLeadResult,
+  error: Schema.Union([TeammateError, EnvironmentAuthorizationError]),
+});
+
+const WsMaestroSubscribeRpc = Rpc.make(WS_METHODS.maestroSubscribe, {
+  payload: MaestroSubscribeInput,
+  success: MaestroUpdate,
+  error: Schema.Union([MaestroError, EnvironmentAuthorizationError]),
+  stream: true,
+});
+
+const WsMaestroSaveRpc = Rpc.make(WS_METHODS.maestroSave, {
+  payload: MaestroSaveInput,
+  success: MaestroSaveResult,
+  error: Schema.Union([MaestroError, TeammateError, EnvironmentAuthorizationError]),
+});
+
+const WsMaestroDecidePlanRpc = Rpc.make(WS_METHODS.maestroDecidePlan, {
+  payload: MaestroDecidePlanInput,
+  success: Schema.Void,
+  error: Schema.Union([MaestroError, EnvironmentAuthorizationError]),
+});
+
+const WsMaestroAnswerAskRpc = Rpc.make(WS_METHODS.maestroAnswerAsk, {
+  payload: MaestroAnswerAskInput,
+  success: Schema.Void,
+  error: Schema.Union([MaestroError, EnvironmentAuthorizationError]),
+});
+
+const WsMaestroDeleteDecisionRpc = Rpc.make(WS_METHODS.maestroDeleteDecision, {
+  payload: MaestroDeleteDecisionInput,
+  success: Schema.Void,
+  error: Schema.Union([MaestroError, EnvironmentAuthorizationError]),
+});
+
 const WsGuestShareCreateRpc = Rpc.make(WS_METHODS.guestShareCreate, {
   payload: GuestShareCreateInput,
   success: GuestShareCreateResult,
@@ -3471,6 +3526,12 @@ export const WsRpcGroup = RpcGroup.make(
   WsTeammateRequestsRetryRpc,
   WsTeammateRequestsStopRpc,
   WsTeammateRequestsDecideRpc,
+  WsTeammatesSetLeadRpc,
+  WsMaestroSubscribeRpc,
+  WsMaestroSaveRpc,
+  WsMaestroDecidePlanRpc,
+  WsMaestroAnswerAskRpc,
+  WsMaestroDeleteDecisionRpc,
   WsScheduledTasksUpsertRpc,
   WsScheduledTasksSetEnabledRpc,
   WsScheduledTasksDeleteRpc,

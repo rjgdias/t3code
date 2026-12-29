@@ -37,6 +37,48 @@ Each teammate works in its own conversation and gets your message with its attac
 - **Handoffs are limited.** Teammates can pass a request between them up to six times, which is three round trips. At the limit, or when they disagree, they stop and ask you to end the request or allow six more.
 - **After a restart** of the environment, requests in progress are picked up again or shown as interrupted.
 
+## The Maestro
+
+The Maestro is a teammate that splits work between the others. You ask once, in one conversation, and it decides who does what, follows the work across your projects, and brings the results back. Each environment has at most one. It has a crown and comes first in the sidebar. You can still talk directly to any teammate.
+
+**It uses more of your plan** than talking directly to one teammate: the Maestro thinks about the split, and each teammate does its part. For a small request in one project, go straight to the teammate.
+
+### Create it
+
+Select **Create the Maestro** under **New teammate**, in **Settings → Teammates**, or in the command palette. Besides its name, face, provider, model and permission mode, you choose:
+
+- **Show the plan before starting**: when it involves more than one teammate, always, or never.
+- **What always needs my yes**: tick the actions, and add your own.
+- **Who leads each project**: one of the project's teammates, or nobody. A project without teammates offers to create a team.
+
+Creating the Maestro does not run a model. Change any of this later with **Edit** in its menu.
+
+### Ask and follow the plan
+
+Write to the Maestro as to any teammate. When the plan waits for you, a card lists each job with its project and who does it. Nothing starts before you select **You can start**. To change it, select **Change the plan** and say what should be different: the new plan replaces the old one.
+
+The card then shows how each job is going. **Stop the plan** ends the jobs in progress and does not start the others. Up to three jobs run at the same time; the others wait their turn.
+
+**Where it stopped**, at the top of the conversation, sums up what is in progress, what waits for you, and the decisions the Maestro kept for later plans. Select one to see the list. Delete a decision that no longer holds.
+
+### What needs your yes
+
+Before an action on your list, the teammate stops and a card asks for your yes in the Maestro's conversation. A yes is for that one action.
+
+The list is a rule the teammates are given, not a lock. A teammate that ignores it can still act, and answering no cannot undo what was already done. To really block something, use the [permission mode](./permission-modes.md) too. A yes grants no permissions.
+
+### Project leads
+
+A lead gets the Maestro's jobs for its project and splits them between the project's other teammates. Without a lead, the Maestro talks directly to each one. A project has at most one lead. Choose it when you edit the Maestro, or with **Make project lead** in a teammate's menu.
+
+### See every project
+
+Choose **All projects** at the top of the **Canvas** to see the Maestro and all teammates, grouped by project.
+
+### Delete it
+
+Deleting the Maestro keeps the other teammates. Jobs that already started go on, and the ones still waiting are not done.
+
 ## See who is working on what
 
 The **Canvas** draws one project: its teammates, the conversations that asked them for something, and the subagents they are using. Open it from the sidebar, the command palette, **Settings → Teammates**, or a teammate's page, and switch projects at the top.

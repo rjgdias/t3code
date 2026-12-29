@@ -1,9 +1,8 @@
 import type { CanvasCard, CanvasLine } from "@t3tools/client-runtime/teammate-canvas";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import type { EnvironmentProject } from "@t3tools/client-runtime/state/models";
 import type { TeammateEntry } from "@t3tools/client-runtime/state/teammates";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
-import type { ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { TeammateRequest } from "@t3tools/contracts/teammateRequest";
 import { Link } from "@tanstack/react-router";
 import { part, plural, T, useGT, useMessages } from "gt-react";
@@ -40,8 +39,8 @@ const Muted = ({ children }: { readonly children: ReactNode }) => (
   </p>
 );
 
-function OpenThread(props: { readonly project: EnvironmentProject; readonly threadId: ThreadId }) {
-  const ref = scopeThreadRef(props.project.environmentId, props.threadId);
+function OpenThread(props: { readonly environmentId: EnvironmentId; readonly threadId: ThreadId }) {
+  const ref = scopeThreadRef(props.environmentId, props.threadId);
   return (
     <Button
       size="sm"
@@ -95,9 +94,9 @@ function TeammateDetail(props: {
   );
 }
 
-function CardDetail(props: { readonly card: CanvasCard; readonly project: EnvironmentProject }) {
+function CardDetail(props: { readonly card: CanvasCard; readonly environmentId: EnvironmentId }) {
   const gt = useGT();
-  const { card, project } = props;
+  const { card, environmentId } = props;
   const entry = useTeammate(card.kind === "teammate" ? card.entryKey : null);
   if (card.kind === "teammate") {
     return entry === null ? (
@@ -114,7 +113,7 @@ function CardDetail(props: { readonly card: CanvasCard; readonly project: Enviro
         <Muted>{gt`Subagent of ${{ name: card.callerName }}`}</Muted>
         <CanvasStateRow state={card.state} />
         <div className="flex">
-          <OpenThread project={project} threadId={card.threadId} />
+          <OpenThread environmentId={environmentId} threadId={card.threadId} />
         </div>
       </>
     );
@@ -130,7 +129,7 @@ function CardDetail(props: { readonly card: CanvasCard; readonly project: Enviro
         <T>The request came from here. The final answer comes back to this conversation.</T>
       </p>
       <div className="flex">
-        <OpenThread project={project} threadId={card.threadId} />
+        <OpenThread environmentId={environmentId} threadId={card.threadId} />
       </div>
     </>
   );
@@ -139,12 +138,13 @@ function CardDetail(props: { readonly card: CanvasCard; readonly project: Enviro
 function LineDetail(props: {
   readonly line: CanvasLine;
   readonly requests: ReadonlyArray<TeammateRequest>;
-  readonly project: EnvironmentProject;
+  readonly environmentId: EnvironmentId;
+  readonly cwd: string | undefined;
 }) {
   const gt = useGT();
   const m = useMessages();
-  const { line, project } = props;
-  const canOperate = useEnvironmentScope(project.environmentId, AuthOrchestrationOperateScope);
+  const { line, environmentId } = props;
+  const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const { icon: Icon, color } = LINE_LOOKS[line.state];
   const count = line.requestIds.length;
   return (
@@ -171,10 +171,10 @@ function LineDetail(props: {
                 {request.excerpt}
               </p>
               <TeammateRequestCard
-                environmentId={project.environmentId}
+                environmentId={environmentId}
                 request={request}
                 canOperate={canOperate}
-                cwd={project.workspaceRoot}
+                cwd={props.cwd}
                 outsideConversation
               />
             </li>
@@ -189,7 +189,8 @@ function LineDetail(props: {
 export function CanvasDetail(props: {
   readonly selection: CanvasSelection;
   readonly requests: ReadonlyArray<TeammateRequest>;
-  readonly project: EnvironmentProject;
+  readonly environmentId: EnvironmentId;
+  readonly cwd: string | undefined;
   readonly onClose: () => void;
   readonly onClosed: () => void;
 }) {
@@ -228,9 +229,14 @@ export function CanvasDetail(props: {
       </header>
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 pt-1 pb-4">
         {selection.kind === "card" ? (
-          <CardDetail card={selection.card} project={props.project} />
+          <CardDetail card={selection.card} environmentId={props.environmentId} />
         ) : (
-          <LineDetail line={selection.line} requests={props.requests} project={props.project} />
+          <LineDetail
+            line={selection.line}
+            requests={props.requests}
+            environmentId={props.environmentId}
+            cwd={props.cwd}
+          />
         )}
       </div>
     </aside>

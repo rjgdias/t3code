@@ -6,6 +6,7 @@ import type { ScopedProjectRef } from "@t3tools/contracts/environment";
 import type { CommandId, ScheduledTaskId } from "@t3tools/contracts/baseSchemas";
 import { create } from "zustand";
 
+import type { MaestroDraft } from "./maestroDraft";
 import type { RoutineDraft } from "./teammateDraft";
 
 /** Where the routines dialog opens. Without one it shows the list. */
@@ -22,7 +23,14 @@ export type RoutinesStart =
 
 export type TeammateDialogRequest =
   | { readonly kind: "create"; readonly project?: ScopedProjectRef }
-  | { readonly kind: "team"; readonly project?: ScopedProjectRef | undefined }
+  | {
+      readonly kind: "team";
+      readonly project?: ScopedProjectRef | undefined;
+      /** The dialog that comes back, with its draft, once this one closes. */
+      readonly returnTo?: TeammateDialogRequest;
+    }
+  /** Creates the Maestro, or changes it when `key` names one. */
+  | { readonly kind: "maestro"; readonly key?: string; readonly draft?: MaestroDraft }
   | { readonly kind: "edit"; readonly key: string }
   | {
       readonly kind: "routines";
@@ -41,7 +49,9 @@ export function openTeammateDialog(request: TeammateDialogRequest) {
 
 export function closeTeammateDialog(request: TeammateDialogRequest) {
   if (useTeammateDialog.getState().request === request) {
-    useTeammateDialog.setState({ request: null });
+    useTeammateDialog.setState({
+      request: request.kind === "team" ? (request.returnTo ?? null) : null,
+    });
   }
 }
 

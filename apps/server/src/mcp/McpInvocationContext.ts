@@ -180,6 +180,10 @@ export interface McpInvocationScope {
   readonly teammates?: boolean;
   /** True for a thread of a teammate or its team; `/mcp` reads it per request. Unset is not. */
   readonly teammateThread?: boolean;
+  /** True while this environment has a Maestro; `/mcp` reads it per request. Unset is none. */
+  readonly maestro?: boolean;
+  /** True for a thread of the Maestro, which gives work out only through its plans. */
+  readonly maestroThread?: boolean;
   /**
    * The origin this `/mcp` request reached, e.g. a T3 Connect tunnel. Hosted clients cannot
    * see the URL they were configured with, so links they must fetch carry it. Unset in-process.
@@ -297,6 +301,23 @@ export const teammateThreadsOnly = (): boolean => {
   return (
     scope?.thread !== undefined && scope.teammateThread === true && scope.client?.linked !== true
   );
+};
+
+/** `teammateThreadsOnly`, for the Maestro's own threads. */
+export const maestroThreadsOnly = (): boolean => {
+  const fiber = Fiber.getCurrent();
+  const scope = fiber && Context.getOrUndefined(fiber.context, McpInvocationContext);
+  return scope?.thread !== undefined && scope.maestroThread === true;
+};
+
+/**
+ * `teammateThreadsOnly`, where there is a Maestro to work for. Not only while a job runs: a
+ * session that opened before the job would keep a tool list without it.
+ */
+export const maestroTeamOnly = (): boolean => {
+  const fiber = Fiber.getCurrent();
+  const scope = fiber && Context.getOrUndefined(fiber.context, McpInvocationContext);
+  return scope?.thread !== undefined && scope.maestro === true && scope.teammateThread === true;
 };
 
 /** `McpSchema.EnabledWhen` for agent feedback tools, for every client including `t3 feedback`. */

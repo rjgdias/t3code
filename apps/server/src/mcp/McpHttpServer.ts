@@ -33,6 +33,7 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import { AuthSessionId, ThreadId, type RunId } from "@t3tools/contracts/baseSchemas";
 import { DeviceToolError } from "@t3tools/contracts/device";
 import { managedCapabilityDenial } from "@t3tools/contracts/managedPolicy";
+import { isMaestro } from "@t3tools/contracts/maestro";
 import { OrchestrationV2LinkedSender } from "@t3tools/contracts/orchestrationV2";
 import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import { PreviewAutomationError } from "@t3tools/contracts/previewAutomation";
@@ -505,6 +506,14 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
         teammates.some(
           ({ mainThreadId, teamThreadIds }) =>
             mainThreadId === threadId || teamThreadIds.includes(threadId),
+        ),
+      maestro: teammates.some(isMaestro),
+      maestroThread:
+        threadId !== undefined &&
+        teammates.some(
+          (teammate) =>
+            isMaestro(teammate) &&
+            (teammate.mainThreadId === threadId || teammate.teamThreadIds.includes(threadId)),
         ),
       origin,
       ...(forge === undefined ? {} : { forge }),

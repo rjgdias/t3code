@@ -1,4 +1,9 @@
-import type { CanvasCard, CanvasLine } from "./teammateCanvas.ts";
+import {
+  type CanvasCard,
+  type CanvasGroup,
+  type CanvasLine,
+  groupInOrder,
+} from "./teammateCanvas.ts";
 
 export interface CanvasPoint {
   readonly x: number;
@@ -24,6 +29,9 @@ const SUBAGENT_GAP = 12;
 const CARD_MARGIN = 20;
 const ROW_WIDTH = 1_240;
 const SUBAGENTS_PER_ROW = 3;
+const GROUP_GAP = 32;
+/** Between a group's border and its cards. The top has its title too. */
+const GROUP_PADDING = { side: 16, top: 38, bottom: 16 };
 
 export function canvasCardSize(card: CanvasCard): CanvasSize {
   if (card.kind === "subagent") return { width: 150, height: 58 };
@@ -69,6 +77,12 @@ function arrange(
   lines: ReadonlyArray<CanvasLine>,
 ): CanvasPositions {
   const levels = levelsOf(cards, lines);
+  // Whoever leads the others is above them, even before any work goes between them.
+  for (const card of cards) {
+    if (card.kind === "teammate" && card.crown === "lead" && card.group !== null) {
+      levels.set(card.id, -1);
+    }
+  }
   const owners = new Map<string, string>();
   for (const { kind, from, to } of lines) {
     if (kind === "subagent") owners.set(to, owners.get(from) ?? from);
@@ -149,6 +163,100 @@ function arrange(
   return positions;
 }
 
+const groupOf = (card: CanvasCard) => (card.kind === "conversation" ? null : card.group);
+
+function boundsOf(rects: ReadonlyArray<CanvasRect>): CanvasRect {
+  const x = Math.min(...rects.map((rect) => rect.x));
+  const y = Math.min(...rects.map((rect) => rect.y));
+  return {
+    x,
+    y,
+    width: Math.max(...rects.map((rect) => rect.x + rect.width)) - x,
+    height: Math.max(...rects.map((rect) => rect.y + rect.height)) - y,
+  };
+}
+
+/** The box around the cards of each project. It follows them when they are moved. */
+export function canvasGroupRects(
+  groups: ReadonlyArray<CanvasGroup>,
+  cards: ReadonlyArray<CanvasCard>,
+  rectOf: (cardId: string) => CanvasRect | undefined,
+): ReadonlyArray<CanvasGroup & { readonly rect: CanvasRect }> {
+  return groups.flatMap((group) => {
+    const rects = cards.flatMap((card) =>
+      groupOf(card) === group.id ? (rectOf(card.id) ?? []) : [],
+    );
+    if (rects.length === 0) return [];
+    const { x, y, width, height } = boundsOf(rects);
+    const { side, top, bottom } = GROUP_PADDING;
+    return [
+      {
+        ...group,
+        rect: { x: x - side, y: y - top, width: width + side * 2, height: height + top + bottom },
+      },
+    ];
+  });
+}
+
+/** What belongs to no project on top, and the projects in rows below, each arranged by itself. */
+function arrangeGroups(
+  cards: ReadonlyArray<CanvasCard>,
+  lines: ReadonlyArray<CanvasLine>,
+): CanvasPositions {
+  const parts = [...groupInOrder(cards, groupOf)].map(([group, members]) => {
+    const ids = new Set(members.map(({ id }) => id));
+    const positions = arrange(
+      members,
+      lines.filter(({ from, to }) => ids.has(from) && ids.has(to)),
+    );
+    const bounds = boundsOf(
+      members.map((card) => ({ ...positions[card.id]!, ...canvasCardSize(card) })),
+    );
+    const padding = group === null ? { side: 0, top: 0, bottom: 0 } : GROUP_PADDING;
+    return {
+      group,
+      positions,
+      bounds,
+      padding,
+      width: bounds.width + padding.side * 2,
+      height: bounds.height + padding.top + padding.bottom,
+    };
+  });
+  const rows: Array<{ readonly parts: Array<(typeof parts)[number]>; width: number }> = [];
+  for (const part of [...parts].sort(
+    (left, right) => Number(left.group !== null) - Number(right.group !== null),
+  )) {
+    const row = rows.at(-1);
+    if (
+      row === undefined ||
+      row.parts[0]!.group === null ||
+      row.width + GROUP_GAP + part.width > ROW_WIDTH
+    ) {
+      rows.push({ parts: [part], width: part.width });
+    } else {
+      row.parts.push(part);
+      row.width += GROUP_GAP + part.width;
+    }
+  }
+  const width = Math.max(0, ...rows.map((row) => row.width));
+  const placed: Record<string, CanvasPoint> = {};
+  let y = 0;
+  for (const row of rows) {
+    let x = (width - row.width) / 2;
+    for (const part of row.parts) {
+      for (const [id, point] of Object.entries(part.positions)) {
+        placed[id] = {
+          x: Math.round(x + part.padding.side + point.x - part.bounds.x),
+          y: Math.round(y + part.padding.top + point.y - part.bounds.y),
+        };
+      }
+      x += part.width + GROUP_GAP;
+    }
+    y += Math.max(...row.parts.map(({ height }) => height)) + ROW_GAP;
+  }
+  return placed;
+}
+
 /** The free place closest to the wanted one, looked for in growing squares around it. */
 function nearestFree(wanted: CanvasRect, taken: ReadonlyArray<CanvasRect>): CanvasPoint {
   const step = { x: 28, y: 22 };
@@ -190,7 +298,11 @@ export function placeTeammateCards(input: {
   const missing = cards.filter(({ id }) => known[id] === undefined);
   if (missing.length === 0 && kept.length === Object.keys(known).length) return known;
   if (!kept.some(([id]) => byId.has(id))) {
-    return { ...Object.fromEntries(kept), ...arrange(cards, lines) };
+    const grouped = cards.some((card) => groupOf(card) !== null);
+    return {
+      ...Object.fromEntries(kept),
+      ...(grouped ? arrangeGroups(cards, lines) : arrange(cards, lines)),
+    };
   }
   const positions: Record<string, CanvasPoint> = Object.fromEntries(kept);
   const rectOf = (id: string): CanvasRect | null => {
@@ -202,12 +314,30 @@ export function placeTeammateCards(input: {
   const taken = Object.keys(positions).map((id) => rectOf(id)!);
   const wantedFor = (card: CanvasCard, isLast: boolean): CanvasPoint | null => {
     const { width, height } = canvasCardSize(card);
-    const caller = lines.find(({ from, to }) => to === card.id && positions[from]);
+    const group = groupOf(card);
+    if (group !== null && card.kind === "teammate") {
+      // With its own project, not next to whoever of another one gave it work.
+      const team = cards.flatMap((other) =>
+        groupOf(other) === group && positions[other.id] ? [rectOf(other.id)!] : [],
+      );
+      if (team.length > 0) {
+        const bounds = boundsOf(team);
+        return { x: bounds.x, y: bounds.y + bounds.height + SUBAGENT_GAP };
+      }
+      if (!isLast) return null;
+    }
+    const caller =
+      group !== null && card.kind === "teammate"
+        ? undefined
+        : lines.find(({ from, to }) => to === card.id && positions[from]);
     if (caller) {
       const rect = rectOf(caller.from)!;
       return { x: rect.x + (rect.width - width) / 2, y: rect.y + rect.height + ROW_GAP };
     }
-    const called = lines.find(({ from, to }) => from === card.id && positions[to]);
+    const called =
+      group !== null && card.kind === "teammate"
+        ? undefined
+        : lines.find(({ from, to }) => from === card.id && positions[to]);
     if (called) {
       const rect = rectOf(called.to)!;
       return { x: rect.x + (rect.width - width) / 2, y: rect.y - height - ROW_GAP };
@@ -215,7 +345,10 @@ export function placeTeammateCards(input: {
     if (!isLast) return null;
     return {
       x: Math.min(...taken.map((rect) => rect.x)),
-      y: Math.max(...taken.map((rect) => rect.y + rect.height)) + ROW_GAP,
+      y:
+        Math.max(...taken.map((rect) => rect.y + rect.height)) +
+        ROW_GAP +
+        (group === null ? 0 : GROUP_PADDING.top),
     };
   };
   // A card tied only to another new one waits for that one to be placed.

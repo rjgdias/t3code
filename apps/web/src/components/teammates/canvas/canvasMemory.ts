@@ -4,6 +4,9 @@ import * as Schema from "effect/Schema";
 
 import { readLocalStorageValue, writeLocalStorageValue } from "../../../hooks/useLocalStorage";
 
+/** Stands for a project in the address and the key of the canvas that shows them all. */
+export const ALL_PROJECTS = "*";
+
 const STORAGE_KEY = "t3code:teammate-canvas:v1";
 const CanvasMemory = Schema.Struct({
   /** The canvas that was open last, as `environment:project`. */

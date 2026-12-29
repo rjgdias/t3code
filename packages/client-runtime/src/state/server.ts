@@ -13,6 +13,7 @@ import type {
   TeammateRequest,
   TeammateRequestListResult,
 } from "@t3tools/contracts/teammateRequest";
+import type { MaestroUpdate } from "@t3tools/contracts/maestro";
 import {
   type ServerConfig,
   type ServerFeatureFlags,
@@ -71,6 +72,7 @@ import {
 import * as EnvironmentRegistry from "../connection/registry.ts";
 import * as EnvironmentSupervisor from "../connection/supervisor.ts";
 import { safeErrorLogAttributes } from "../errors/safeLog.ts";
+import { foldMaestro, type MaestroState } from "../maestro.ts";
 import { foldTeammateRequests } from "../teammateRequests.ts";
 import * as Persistence from "../platform/persistence.ts";
 import { persistQuery, type QueryPersistence } from "./queryPersistence.ts";
@@ -1078,6 +1080,12 @@ const collectTeammateRequests = <E, R>(changes: Stream.Stream<TeammateRequestLis
     Stream.drop(1),
   );
 
+const collectMaestro = <E, R>(changes: Stream.Stream<MaestroUpdate, E, R>) =>
+  changes.pipe(
+    Stream.scan<MaestroState | null, MaestroUpdate>(() => null, foldMaestro),
+    Stream.filter((state) => state !== null),
+  );
+
 /**
  * The config subscription's options come from `EnvironmentServers.layer`, which takes the
  * session's own options so only one config subscription opens per environment.
@@ -1894,7 +1902,12 @@ export function createServerEnvironmentAtoms<R, E>(
       tag: WS_METHODS.teammateRequestsSubscribe,
       transform: collectTeammateRequests,
     }),
-    /** Takes a project. Unlike a thread's, it ends as soon as its page closes. */
+    maestroLive: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+      label: "environment-data:server:maestro:live",
+      tag: WS_METHODS.maestroSubscribe,
+      transform: collectMaestro,
+    }),
+    /** Takes a project, or all. Unlike a thread's, it ends as soon as its page closes. */
     teammateCanvasRequestsLive: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
       label: "environment-data:server:teammate-canvas-requests:live",
       tag: WS_METHODS.teammateRequestsSubscribe,
@@ -2335,6 +2348,30 @@ export function createServerEnvironmentAtoms<R, E>(
       tag: WS_METHODS.teammatesSetTeamThread,
       scheduler: configScheduler,
       concurrency: configConcurrency,
+    }),
+    setTeammateLead: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:teammate:set-lead",
+      tag: WS_METHODS.teammatesSetLead,
+      scheduler: configScheduler,
+      concurrency: configConcurrency,
+    }),
+    saveMaestro: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:maestro:save",
+      tag: WS_METHODS.maestroSave,
+      scheduler: configScheduler,
+      concurrency: configConcurrency,
+    }),
+    decideMaestroPlan: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:maestro:decide-plan",
+      tag: WS_METHODS.maestroDecidePlan,
+    }),
+    answerMaestroAsk: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:maestro:answer-ask",
+      tag: WS_METHODS.maestroAnswerAsk,
+    }),
+    deleteMaestroDecision: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:maestro:delete-decision",
+      tag: WS_METHODS.maestroDeleteDecision,
     }),
     saveTeammateEvent: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:teammate-events:save",

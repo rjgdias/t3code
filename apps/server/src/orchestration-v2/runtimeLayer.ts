@@ -21,6 +21,8 @@ import * as ProjectService from "../project/ProjectService.ts";
 import * as ProjectSetupScriptRunner from "../project/ProjectSetupScriptRunner.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as ThreadWorkspaceService from "../project/ThreadWorkspaceService.ts";
+import * as MaestroService from "../teammates/MaestroService.ts";
+import * as MaestroStore from "../teammates/MaestroStore.ts";
 import * as TeammateMemory from "../teammates/TeammateMemory.ts";
 import * as TeammateService from "../teammates/TeammateService.ts";
 import * as TeammateEventService from "../teammates/TeammateEventService.ts";
@@ -98,7 +100,13 @@ const layerRuntimePolicyProvided = RuntimePolicy.layerFromProjectStore.pipe(
   Layer.provide(layerWorkspaceFoldersProvided),
   Layer.provide(AgentSourceControlEnvironment.layer),
   Layer.provide(
-    Layer.mergeAll(ProjectStore.layer, TeammateStore.layer, layerTeammateMemoryProvided),
+    Layer.mergeAll(
+      ProjectStore.layer,
+      TeammateStore.layer,
+      TeammateRequestStore.layer,
+      MaestroStore.layer,
+      layerTeammateMemoryProvided,
+    ),
   ),
 );
 
@@ -365,6 +373,7 @@ const layerTeammatesProvided = TeammateService.layer.pipe(
       layerThreadManagementProvided,
       layerThreadWorkspaceServiceProvided,
       layerScheduledTaskProvided,
+      layerManagedProjectFoldersProvided,
     ),
   ),
   // Layers memoize by reference, so runtime policy and the MCP tools read this same store.
@@ -377,6 +386,19 @@ const layerTeammateRequestsProvided = TeammateRequestService.layer.pipe(
       layerThreadManagementProvided,
       layerProjectService,
       TeammateRequestStore.layer,
+    ),
+  ),
+);
+const layerMaestroProvided = MaestroService.layer.pipe(
+  Layer.provide(
+    Layer.mergeAll(
+      layerTeammateRequestsProvided,
+      layerTeammatesProvided,
+      layerThreadManagementProvided,
+      layerScheduledTaskProvided,
+      layerProjectService,
+      TeammateRequestStore.layer,
+      MaestroStore.layer,
     ),
   ),
 );
@@ -502,9 +524,12 @@ export const layerProduction = Layer.mergeAll(
   layerTeammatesProvided,
   layerTeammateEventsProvided,
   layerTeammateRequestsProvided,
+  layerMaestroProvided,
   layerSecretRequestsProvided,
   layerFeedbackStoreProvided,
-  GuestShareService.layer.pipe(Layer.provide(layerOrchestratorProvided)),
+  GuestShareService.layer.pipe(
+    Layer.provide(Layer.merge(layerOrchestratorProvided, TeammateStore.layer)),
+  ),
   UsageLimitRecoveryWorker.layer.pipe(
     Layer.provide(Layer.merge(layerThreadManagementProvided, layerOrchestratorProvided)),
   ),

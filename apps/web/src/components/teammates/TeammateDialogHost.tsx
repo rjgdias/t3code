@@ -1,13 +1,22 @@
-import { lazy, Suspense } from "react";
+import { isMaestro } from "@t3tools/contracts/maestro";
+import { lazy, Suspense, useState } from "react";
 
+import { useTeammate } from "../../state/teammates";
 import { DialogWindow } from "../DialogWindow";
-import { closeTeammateDialog, useTeammateDialog } from "./teammateDialogStore";
+import {
+  closeTeammateDialog,
+  type TeammateDialogRequest,
+  useTeammateDialog,
+} from "./teammateDialogStore";
 
 const TeammateDialog = lazy(() =>
   import("./TeammateDialog").then((module) => ({ default: module.TeammateDialog })),
 );
 const CodeTeamDialog = lazy(() =>
   import("./CodeTeamDialog").then((module) => ({ default: module.CodeTeamDialog })),
+);
+const MaestroDialog = lazy(() =>
+  import("./MaestroDialog").then((module) => ({ default: module.MaestroDialog })),
 );
 const TeammateRoutinesDialog = lazy(() =>
   import("./TeammateRoutinesDialog").then((module) => ({ default: module.TeammateRoutinesDialog })),
@@ -16,6 +25,12 @@ const TeammateRoutinesDialog = lazy(() =>
 /** Hosted once at the root, so the sidebar, the palette and Settings open the same dialogs. */
 export function TeammateDialogHost() {
   const request = useTeammateDialog((state) => state.request);
+  const edited = useTeammate(
+    request?.kind === "edit" || request?.kind === "maestro" ? (request.key ?? null) : null,
+  );
+  // The list drops out with the connection, and the dialog must not turn into another one then.
+  const [ofMaestro, setOfMaestro] = useState<TeammateDialogRequest | null>(null);
+  if (edited !== null && isMaestro(edited.teammate) && request !== ofMaestro) setOfMaestro(request);
   if (request === null) return null;
   const close = () => closeTeammateDialog(request);
   return (
@@ -31,6 +46,14 @@ export function TeammateDialogHost() {
           />
         ) : request.kind === "team" ? (
           <CodeTeamDialog key="team" project={request.project} onClose={close} />
+        ) : request.kind === "maestro" || (request.kind === "edit" && request === ofMaestro) ? (
+          <MaestroDialog
+            key="maestro"
+            entry={edited}
+            isNew={request.kind === "maestro" && request.key === undefined}
+            draft={request.kind === "maestro" ? request.draft : undefined}
+            onClose={close}
+          />
         ) : (
           <TeammateDialog
             key={request.kind === "edit" ? request.key : "create"}

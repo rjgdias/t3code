@@ -474,8 +474,42 @@ const linksUnavailable = new OrchestratorMcpFailure({
 const THREAD_ONLY = new Set<unknown>([
   McpInvocationContext.hiddenFromOutsideClients,
   McpInvocationContext.teammateThreadsOnly,
+  McpInvocationContext.maestroThreadsOnly,
+  McpInvocationContext.maestroTeamOnly,
   McpInvocationContext.hiddenWithoutBackgroundWait,
 ]);
+
+/**
+ * What would let the Maestro start, steer or answer for work beside its plans, and so past the
+ * user's approval, the limit of jobs and what the user is shown. One list, because these tools have
+ * different access rules and one of them would be missed there.
+ */
+const REFUSED_TO_MAESTRO = new Set([
+  "t3_thread_send",
+  "t3_thread_send_attachments",
+  "t3_thread_launch",
+  "t3_thread_import",
+  "t3_thread_transfer",
+  "t3_thread_handoff",
+  "t3_thread_interrupt",
+  "t3_thread_force_stop",
+  "t3_thread_configure",
+  "t3_pending_request",
+  "t3_queue",
+  "t3_worktree_handoff",
+  "t3_workflow",
+  "t3_workflow_stop",
+  "create_threads",
+  "delegate_task",
+  "schedule_task",
+  "run_scheduled_task_now",
+]);
+
+const refusedToMaestro = new OrchestratorMcpFailure({
+  code: "capability_denied",
+  message:
+    "The Maestro cannot use this tool. Give work out with `t3_maestro_plan`, and read how it stands with `t3_maestro_status`. The user stops a plan with the button on its card.",
+});
 
 /**
  * Every tool that takes a linked environment runs there the same way: its
@@ -527,6 +561,18 @@ const routed = Effect.fn("McpToolAccess.routed")(function* <Tools extends Record
         });
         return forwarded === undefined ? result : yield* forwarded(params, target, result);
       });
+  }
+  for (const name of Object.keys(handlers).filter((name) => REFUSED_TO_MAESTRO.has(name))) {
+    // Each of these tools declares this failure, on its own or in a union.
+    const handle = handlers[name] as (
+      params: unknown,
+    ) => Effect.Effect<unknown, OrchestratorMcpFailure>;
+    handlers[name] = (params: unknown) =>
+      Effect.flatMap(Effect.serviceOption(McpInvocationContext.McpInvocationContext), (scope) =>
+        Option.isSome(scope) && scope.value.maestroThread === true
+          ? Effect.fail(refusedToMaestro)
+          : handle(params),
+      );
   }
   // The MCP result of a declared failure is its message, so its code is noted here for analytics.
   for (const [name, handle] of Object.entries(handlers)) {

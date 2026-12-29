@@ -1,4 +1,4 @@
-import { MessageId } from "@t3tools/contracts/baseSchemas";
+import { MessageId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { ChatAttachment } from "@t3tools/contracts/chatAttachment";
 import { OrchestrationMessageContext } from "@t3tools/contracts/composerContext";
 import { TeammateId } from "@t3tools/contracts/teammate";
@@ -37,8 +37,20 @@ export const StoredTeammateRequest = Schema.Struct({
       text: Schema.String,
       attachments: Schema.Array(ChatAttachment),
       context: Schema.NullOr(OrchestrationMessageContext),
+      /** The thread whose agent it comes from. Unset for a person's message. */
+      senderThreadId: Schema.optionalKey(ThreadId),
     }),
   ),
+  /** The Maestro's card for the approval this waits for, so an old answer never settles a new one. */
+  askId: Schema.optionalKey(Schema.String),
+  /** For a job of the Maestro: what those who helped with it said, for the one who answers for it. */
+  reports: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({ teammateId: TeammateId, name: Schema.String, text: Schema.String }),
+    ),
+  ),
+  /** The one who answers for the job may have ended while somebody else's question held it up. */
+  owesResume: Schema.optionalKey(Schema.Boolean),
 });
 export type StoredTeammateRequest = typeof StoredTeammateRequest.Type;
 
@@ -112,6 +124,8 @@ export class TeammateRequestStore extends Context.Service<
     /** Oldest first. */
     readonly list: Effect.Effect<ReadonlyArray<StoredTeammateRequest>>;
     readonly changes: Stream.Stream<ReadonlyArray<StoredTeammateRequest>>;
+    /** Whether the file could be read. When not, an empty list says nothing about the requests. */
+    readonly isReadable: Effect.Effect<boolean>;
     /** Changes the list under the file's lock. It holds only once it is on disk. */
     readonly modify: <A, E, R>(
       change: (
@@ -215,6 +229,7 @@ const make = Effect.gen(function* () {
   return TeammateRequestStore.of({
     list: Effect.map(SubscriptionRef.get(state), requestsOf),
     changes: Stream.map(SubscriptionRef.changes(state), requestsOf),
+    isReadable: Effect.map(SubscriptionRef.get(state), ({ problem }) => problem === null),
     modify,
   });
 });

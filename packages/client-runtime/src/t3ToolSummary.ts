@@ -1702,6 +1702,98 @@ export function summarizeT3ToolCalls(
           );
       break;
     }
+    case "maestro-plan": {
+      const count = selected.length;
+      label = done
+        ? resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Made plans for the teammates ${{ count }} time`,
+                other: part`Made plans for the teammates ${{ count }} times`,
+              },
+            )}`,
+          )
+        : resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Tried to make plans for the teammates ${{ count }} time`,
+                other: part`Tried to make plans for the teammates ${{ count }} times`,
+              },
+            )}`,
+          );
+      break;
+    }
+    case "maestro-status": {
+      const count = selected.length;
+      label = done
+        ? resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Checked the plans ${{ count }} time`,
+                other: part`Checked the plans ${{ count }} times`,
+              },
+            )}`,
+          )
+        : resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Tried to check the plans ${{ count }} time`,
+                other: part`Tried to check the plans ${{ count }} times`,
+              },
+            )}`,
+          );
+      break;
+    }
+    case "maestro-decision": {
+      const count = selected.length;
+      label = done
+        ? resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Kept decisions ${{ count }} time`,
+                other: part`Kept decisions ${{ count }} times`,
+              },
+            )}`,
+          )
+        : resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Tried to keep decisions ${{ count }} time`,
+                other: part`Tried to keep decisions ${{ count }} times`,
+              },
+            )}`,
+          );
+      break;
+    }
+    case "maestro-ask": {
+      const count = selected.length;
+      label = done
+        ? resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Asked for your yes ${{ count }} time`,
+                other: part`Asked for your yes ${{ count }} times`,
+              },
+            )}`,
+          )
+        : resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Tried to ask for your yes ${{ count }} time`,
+                other: part`Tried to ask for your yes ${{ count }} times`,
+              },
+            )}`,
+          );
+      break;
+    }
     case "note-search": {
       const count = selected.length;
       label = done

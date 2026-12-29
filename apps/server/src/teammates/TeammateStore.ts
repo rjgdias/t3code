@@ -134,6 +134,8 @@ export class TeammateStore extends Context.Service<
     readonly list: Effect.Effect<ReadonlyArray<Teammate>>;
     /** The list now, then again after each change. */
     readonly changes: Stream.Stream<TeammateListResult>;
+    /** Whether the file could be read. When not, an empty list says nothing about the teammates. */
+    readonly isReadable: Effect.Effect<boolean>;
     /** The teammate this is the main thread or a team thread of. */
     readonly findByThread: (threadId: ThreadId) => Effect.Effect<Teammate | undefined>;
     /** Changes the list under the file's lock. Subscribers hear about it once it is on disk. */
@@ -263,6 +265,7 @@ const make = Effect.gen(function* () {
         ...(current.problem === null ? {} : { storageProblem: current.problem }),
       })),
     ),
+    isReadable: Effect.map(SubscriptionRef.get(state), ({ problem }) => problem === null),
     findByThread: Effect.fn("TeammateStore.findByThread")(function* (threadId) {
       return teammateOf(teammatesOf(yield* SubscriptionRef.get(state)), threadId);
     }),

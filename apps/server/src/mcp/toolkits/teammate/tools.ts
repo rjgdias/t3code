@@ -1,4 +1,12 @@
 import { ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import {
+  MAESTRO_DECISION_MAX_LENGTH,
+  MAESTRO_INSTRUCTION_MAX_CHARS,
+  MAESTRO_MAX_JOBS,
+  MaestroAction,
+  MaestroJobStatus,
+  MaestroPlan,
+} from "@t3tools/contracts/maestro";
 import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import { SECOND_BRAIN_NOTE_MAX_BYTES } from "@t3tools/contracts/secondBrain";
 import * as Schema from "effect/Schema";
@@ -7,12 +15,15 @@ import * as Tool from "effect/ai/Tool";
 import * as Toolkit from "effect/ai/Toolkit";
 
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
+import { TeammateId } from "@t3tools/contracts/teammate";
+import * as MaestroService from "../../../teammates/MaestroService.ts";
 import * as TeammateMemory from "../../../teammates/TeammateMemory.ts";
 import * as TeammateRequestService from "../../../teammates/TeammateRequestService.ts";
 import * as TeammateStore from "../../../teammates/TeammateStore.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 
 const TeammateRow = Schema.Struct({
+  teammateId: TeammateId,
   name: Schema.String,
   /** Cut to its first 300 characters. */
   job: Schema.String,
@@ -21,6 +32,10 @@ const TeammateRow = Schema.Struct({
   link: Schema.String,
   state: Schema.Literals(["idle", "working", "waiting_for_user", "unavailable"]),
   isYou: Schema.optionalKey(Schema.Literal(true)),
+  /** Leads its project: the Maestro gives them that project's work. */
+  leads: Schema.optionalKey(Schema.Literal(true)),
+  /** Splits work between the others, and takes none. */
+  isMaestro: Schema.optionalKey(Schema.Literal(true)),
 });
 
 const TeammateListTool = Tool.make("t3_teammate_list", {
@@ -108,8 +123,128 @@ const TeammateAskDecisionTool = Tool.make("t3_teammate_ask_decision", {
   .annotate(Tool.Idempotent, true)
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWithoutTeammates);
 
+const maestroDependencies = [
+  McpInvocationContext.McpInvocationContext,
+  ThreadManagementService.ThreadManagementService,
+  MaestroService.MaestroService,
+];
+
+const JobId = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(40));
+
+const MaestroPlanTool = Tool.make("t3_maestro_plan", {
+  description:
+    "Give work to teammates. T3 Code decides whether the user has to approve the plan first; until then nothing is sent. Jobs run at the same time unless `after` says otherwise. A new plan replaces one that still waits for approval. After this, end your turn.",
+  parameters: Schema.Struct({
+    jobs: Schema.Array(
+      Schema.Struct({
+        id: JobId.annotate({ description: "Short and unique in this plan, for `after`." }),
+        title: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(120)).annotate({
+          description: "A few words the user reads on the card, in their language.",
+        }),
+        projectId: ProjectId,
+        teammateId: Schema.optionalKey(TeammateId).annotate({
+          description:
+            "From `t3_teammate_list`, a teammate of this project. Omit to give the job to the project's lead.",
+        }),
+        instruction: Schema.String.check(
+          Schema.isMinLength(1),
+          Schema.isMaxLength(MAESTRO_INSTRUCTION_MAX_CHARS),
+        ).annotate({
+          description:
+            "The whole job for someone who has not read this conversation: what to do, where, and how to know it is done.",
+        }),
+        after: Schema.optionalKey(Schema.Array(JobId)).annotate({
+          description: "Ids of jobs that must be done first. Their results are passed on.",
+        }),
+      }),
+    ).check(Schema.isMinLength(1), Schema.isMaxLength(MAESTRO_MAX_JOBS)),
+  }),
+  success: Schema.Struct({
+    planId: Schema.String,
+    status: Schema.Literals(["waits_for_approval", "started"]),
+    jobs: Schema.Array(
+      Schema.Struct({ id: Schema.String, teammate: Schema.String, status: MaestroJobStatus }),
+    ),
+    next: Schema.String,
+  }),
+  failure: OrchestratorMcpFailure,
+  failureMode: "return",
+  dependencies: maestroDependencies,
+})
+  .annotate(Tool.Title, "Plan work for teammates")
+  // It writes in no project: the user's choice decides what is sent, so a read-only Maestro plans too.
+  .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.maestroThreadsOnly);
+
+const MaestroStatusTool = Tool.make("t3_maestro_status", {
+  description:
+    "Read how your plans stand: the open ones and the latest ended ones with their results, what waits for the user, and the decisions you kept.",
+  success: Schema.Struct({
+    plans: Schema.Array(MaestroPlan),
+    waitingForUser: Schema.Array(Schema.String),
+    decisions: Schema.Array(Schema.String),
+  }),
+  failure: OrchestratorMcpFailure,
+  failureMode: "return",
+  dependencies: maestroDependencies,
+})
+  .annotate(Tool.Title, "Read the plans")
+  .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, true)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.maestroThreadsOnly);
+
+const MaestroDecisionTool = Tool.make("t3_maestro_decision", {
+  description:
+    "Keep one choice the user made about the work, for later plans. The user sees the list and can delete from it. Facts about the user or a project belong in `t3_memory_suggest`.",
+  parameters: Schema.Struct({
+    text: Schema.String.check(
+      Schema.isMinLength(1),
+      Schema.isMaxLength(MAESTRO_DECISION_MAX_LENGTH),
+    ).annotate({ description: "One short sentence, in the user's language." }),
+  }),
+  success: Schema.Struct({ saved: Schema.Literal(true) }),
+  failure: OrchestratorMcpFailure,
+  failureMode: "return",
+  dependencies: maestroDependencies,
+})
+  .annotate(Tool.Title, "Keep a decision")
+  .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, true)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.maestroThreadsOnly);
+
+const MaestroAskTool = Tool.make("t3_maestro_ask", {
+  description:
+    "For the Maestro, and for teammates on a job from it: ask the user for a yes before one action. Shows them a card with Yes and No. Their answer comes to you as a message and covers only that action. After this, end your turn.",
+  parameters: Schema.Struct({
+    action: MaestroAction.annotate({
+      description:
+        "`github`: push, open or merge. `deploy`: publish. `delete`: files, data or branches. `spend`: money or a message to someone. `install`: a new dependency. `other`: anything else.",
+    }),
+    description: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(300)).annotate({
+      description:
+        "Exactly what you would do and to what, in one sentence, in the user's language.",
+    }),
+  }),
+  success: Schema.Struct({ next: Schema.String }),
+  failure: OrchestratorMcpFailure,
+  failureMode: "return",
+  dependencies: maestroDependencies,
+})
+  .annotate(Tool.Title, "Ask the user for a yes")
+  // It only pauses and asks, like `t3_teammate_ask_decision`.
+  .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.maestroTeamOnly);
+
 export const TeammateToolkit = Toolkit.make(
   TeammateListTool,
   MemorySuggestTool,
   TeammateAskDecisionTool,
+  MaestroPlanTool,
+  MaestroStatusTool,
+  MaestroDecisionTool,
+  MaestroAskTool,
 );

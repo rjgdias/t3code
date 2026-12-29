@@ -1,11 +1,13 @@
 import { nextWaitingThread, type TeammateEntry } from "@t3tools/client-runtime/state/teammates";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import { isMaestro } from "@t3tools/contracts/maestro";
 import { useNavigate } from "@tanstack/react-router";
 import { T } from "gt-react";
 import {
   CalendarClockIcon,
   CircleAlertIcon,
   ContactRoundIcon,
+  CrownIcon,
   EyeIcon,
   EyeOffIcon,
   MessageSquareIcon,
@@ -13,6 +15,7 @@ import {
   Trash2Icon,
 } from "lucide-react";
 
+import { useMaestroSupported } from "../../state/maestro";
 import { useEnvironmentConnected } from "../../state/environments";
 import { useEnvironmentScope } from "../../state/session";
 import { MenuItem, MenuPopup, MenuSeparator } from "../ui/menu";
@@ -39,6 +42,9 @@ export function TeammateMenuItems({ entry }: { readonly entry: TeammateEntry }) 
   const actions = useTeammateActions();
   const canChange = useCanChangeTeammate(entry);
   const { routines } = useTeammateRoutines(entry);
+  const hasLeads = useMaestroSupported(entry.environmentId);
+  const leadsAll = isMaestro(entry.teammate);
+  const leads = entry.teammate.leads === true;
   return (
     <>
       <MenuItem onClick={() => void actions.openConversation(entry)}>
@@ -73,8 +79,14 @@ export function TeammateMenuItems({ entry }: { readonly entry: TeammateEntry }) 
         <PencilIcon />
         <T>Edit teammate…</T>
       </MenuItem>
+      {hasLeads && !leadsAll ? (
+        <MenuItem disabled={!canChange} onClick={() => void actions.setLead(entry, !leads)}>
+          <CrownIcon />
+          {leads ? <T>Remove as project lead</T> : <T>Make project lead</T>}
+        </MenuItem>
+      ) : null}
       <MenuSeparator />
-      {entry.teammate.hidden ? (
+      {leadsAll ? null : entry.teammate.hidden ? (
         <MenuItem disabled={!canChange} onClick={() => void actions.show(entry)}>
           <EyeIcon />
           <T>Show in sidebar</T>

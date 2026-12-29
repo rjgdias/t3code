@@ -4,6 +4,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useGT, useMessages } from "gt-react";
 import {
   ContactRoundIcon,
+  CrownIcon,
   EyeIcon,
   NetworkIcon,
   UserRoundPlusIcon,
@@ -11,12 +12,15 @@ import {
 } from "lucide-react";
 
 import { useEnvironments } from "../state/environments";
+import { useMaestroEnvironmentIds } from "../state/maestro";
 import { useEnvironmentsWithScope } from "../state/session";
 import { useTeammateEnvironments, useTeammates } from "../state/teammates";
 import { type CommandPaletteActionItem, ITEM_ICON_CLASS } from "./CommandPalette.logic";
+import { ALL_PROJECTS } from "./teammates/canvas/canvasMemory";
 import { TEAMMATE_STATE_LABELS, TeammateFace } from "./teammates/TeammateFace";
 import { teammatePageParams } from "./teammates/TeammateMenu";
 import { openTeammateDialog, projectOfThread } from "./teammates/teammateDialogStore";
+import { useCreateMaestro } from "./teammates/useCreateMaestro";
 import { useTeammateActions } from "./teammates/useTeammateActions";
 
 export function useCommandPaletteTeammateItems(
@@ -30,6 +34,12 @@ export function useCommandPaletteTeammateItems(
   const teammates = useTeammates();
   const { environments } = useEnvironments();
   const actions = useTeammateActions();
+  const createMaestro = useCreateMaestro();
+  const maestroIds = useMaestroEnvironmentIds();
+  const overview =
+    activeThread !== null && maestroIds.has(activeThread.environmentId)
+      ? activeThread.environmentId
+      : supporting.find(({ environmentId }) => maestroIds.has(environmentId))?.environmentId;
   if (supporting.length === 0) return [];
 
   const severalEnvironments = new Set(teammates.map((entry) => entry.environmentId)).size > 1;
@@ -53,6 +63,37 @@ export function useCommandPaletteTeammateItems(
             title: gt`Create a code team`,
             icon: <UsersRoundIcon className={ITEM_ICON_CLASS} />,
             run: async () => openTeammateDialog({ kind: "team", ...projectOfThread(activeThread) }),
+          },
+        ]),
+    ...(createMaestro === null
+      ? []
+      : [
+          {
+            kind: "action" as const,
+            value: "action:create-maestro",
+            searchTerms: ["create maestro", "orchestrator", "coordinator", "plan", "split work"],
+            title: gt({
+              context: "title and button, makes the environment's Maestro",
+            })`Create the Maestro`,
+            icon: <CrownIcon className={ITEM_ICON_CLASS} />,
+            run: async () => createMaestro(),
+          },
+        ]),
+    ...(overview === undefined
+      ? []
+      : [
+          {
+            kind: "action" as const,
+            value: "action:teammate-canvas-all",
+            searchTerms: ["canvas", "all projects", "maestro", "map", "who is working"],
+            title: gt`Open the canvas of all projects`,
+            icon: <NetworkIcon className={ITEM_ICON_CLASS} />,
+            run: async () => {
+              await navigate({
+                to: "/canvas",
+                search: { env: overview, project: ALL_PROJECTS },
+              });
+            },
           },
         ]),
     {

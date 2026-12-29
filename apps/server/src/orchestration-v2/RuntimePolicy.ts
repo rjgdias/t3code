@@ -1,5 +1,6 @@
 import { ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { managedRuntimeModeCeilingMessage } from "@t3tools/contracts/managedPolicy";
+import { isMaestro } from "@t3tools/contracts/maestro";
 import { ModelSelection } from "@t3tools/contracts/modelSelection";
 import { OrchestrationV2AppThread } from "@t3tools/contracts/orchestrationV2";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
@@ -13,7 +14,15 @@ import * as Schema from "effect/Schema";
 import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as ServerSettings from "../serverSettings.ts";
+import * as MaestroStore from "../teammates/MaestroStore.ts";
+import { isPlanJobOpen } from "../teammates/maestro.logic.ts";
+import {
+  maestroStandingInstructions,
+  maestroStateInstructions,
+  maestroWorkInstructions,
+} from "../teammates/maestroInstructions.ts";
 import * as TeammateMemory from "../teammates/TeammateMemory.ts";
+import * as TeammateRequestStore from "../teammates/TeammateRequestStore.ts";
 import * as TeammateStore from "../teammates/TeammateStore.ts";
 import {
   teamThreadInstructions,
@@ -140,7 +149,9 @@ export const layerFromProjectStore: Layer.Layer<
   | ServerSettings.ServerSettingsService
   | WorkspaceFolders.WorkspaceFolders
   | AgentSourceControlEnvironment.AgentSourceControlEnvironment
+  | MaestroStore.MaestroStore
   | TeammateMemory.TeammateMemory
+  | TeammateRequestStore.TeammateRequestStore
   | TeammateStore.TeammateStore
 > = Layer.effect(
   RuntimePolicyV2,
@@ -150,6 +161,8 @@ export const layerFromProjectStore: Layer.Layer<
     const workspaceFolders = yield* WorkspaceFolders.WorkspaceFolders;
     const teammates = yield* TeammateStore.TeammateStore;
     const teammateMemory = yield* TeammateMemory.TeammateMemory;
+    const maestroStore = yield* MaestroStore.MaestroStore;
+    const teammateRequests = yield* TeammateRequestStore.TeammateRequestStore;
     const providerInstances = yield* ProviderInstanceRegistry.ProviderInstanceRegistry;
     // The same ceiling the orchestrator enforces, fixed for the server's life.
     const serverSettings = yield* ServerSettings.ServerSettingsService;
@@ -225,6 +238,19 @@ export const layerFromProjectStore: Layer.Layer<
           concurrency: 2,
         });
         const teammate = yield* teammates.findByThread(input.thread.id);
+        const maestro = yield* maestroStore.read;
+        const leadsMaestro =
+          teammate !== undefined &&
+          isMaestro(teammate) &&
+          teammate.mainThreadId === input.thread.id;
+        const maestroJobs =
+          teammate === undefined
+            ? []
+            : (yield* teammateRequests.list).filter(
+                (request) =>
+                  isPlanJobOpen(request) &&
+                  request.runs.some(({ person }) => person.teammateId === teammate.id),
+              );
         return ProviderAdapter.ProviderAdapterRuntimePolicy.make({
           ...policy,
           ...(teammate === undefined
@@ -235,13 +261,37 @@ export const layerFromProjectStore: Layer.Layer<
                     id: "teammate" as const,
                     text:
                       teammate.mainThreadId === input.thread.id
-                        ? teammateStandingInstructions(teammate)
+                        ? leadsMaestro
+                          ? maestroStandingInstructions(teammate, maestro.preferences)
+                          : teammateStandingInstructions(teammate)
                         : teamThreadInstructions(teammate),
                   },
                   {
                     id: "teammate_memory" as const,
                     text: yield* teammateMemory.instructionsFor(teammate),
                   },
+                  ...(leadsMaestro || maestroJobs.length > 0
+                    ? [
+                        {
+                          id: "maestro" as const,
+                          text: leadsMaestro
+                            ? maestroStateInstructions(maestro)
+                            : maestroWorkInstructions(maestro.preferences, {
+                                leads: teammate.leads === true,
+                                answers: maestroJobs.some(
+                                  ({ person }) => person.teammateId === teammate.id,
+                                ),
+                                helps: [
+                                  ...new Set(
+                                    maestroJobs.flatMap(({ person }) =>
+                                      person.teammateId === teammate.id ? [] : [person.name],
+                                    ),
+                                  ),
+                                ],
+                              }),
+                        },
+                      ]
+                    : []),
                 ],
               }),
           ...(workspace === undefined || workspace.folders.length === 0 ? {} : { workspace }),

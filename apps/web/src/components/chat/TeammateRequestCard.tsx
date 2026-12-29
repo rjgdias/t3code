@@ -105,7 +105,7 @@ function useTeammateRequestActions(environmentId: EnvironmentId, request: Teamma
 }
 
 /** The question a paused request asks, with its two answers. */
-function TeammateDecisionPanel(props: {
+export function TeammateDecisionPanel(props: {
   readonly environmentId: EnvironmentId;
   readonly request: TeammateRequest;
   readonly disabled: boolean;
@@ -116,6 +116,9 @@ function TeammateDecisionPanel(props: {
   const { decision } = request;
   if (decision === null) return null;
   const { name } = decision.person;
+  if (decision.reason === "approval") {
+    return <p className="text-sm">{gt`${{ name }} needs your yes. Answer in the conversation.`}</p>;
+  }
   return (
     <div className="space-y-2 text-sm">
       <p className="font-medium wrap-anywhere">
@@ -160,6 +163,8 @@ export function teammateDecisionBannerItems(
     .filter(
       (request) =>
         request.status === "needs-decision" &&
+        // Its own card in the conversation asks that.
+        request.decision?.reason !== "approval" &&
         request.originThreadId !== thread.threadId &&
         request.runs.some((run) => run.threadId === thread.threadId),
     )

@@ -29,10 +29,13 @@ const NO_REQUESTS: ReadonlyArray<TeammateRequest> = [];
 /** `outdated`: the server keeps teammates but cannot list the requests of a project. */
 export type CanvasRequestsStatus = "outdated" | "loading" | "failed" | "ready";
 
-const requestsAtom = (environmentId: EnvironmentId, projectId: ProjectId) =>
-  serverEnvironment.teammateCanvasRequestsLive({ environmentId, input: { projectId } });
+const requestsAtom = (environmentId: EnvironmentId, projectId: ProjectId | null) =>
+  serverEnvironment.teammateCanvasRequestsLive({
+    environmentId,
+    input: projectId === null ? { all: true } : { projectId },
+  });
 
-const parseKey = (key: string) => JSON.parse(key) as [EnvironmentId, ProjectId];
+const parseKey = (key: string) => JSON.parse(key) as [EnvironmentId, ProjectId | null];
 
 const canvasRequestsAtom = Atom.family((key: string) => {
   const [environmentId, projectId] = parseKey(key);
@@ -46,7 +49,10 @@ const canvasRequestsAtom = Atom.family((key: string) => {
       const capabilities = get(environmentServerConfigsAtom).get(environmentId)?.environment
         .capabilities;
       // An older server would refuse the subscription.
-      if (capabilities?.teammateCanvas !== true) {
+      if (
+        capabilities?.teammateCanvas !== true ||
+        (projectId === null && capabilities.maestro !== true)
+      ) {
         return { status: "outdated", requests: NO_REQUESTS };
       }
       const result = get(requestsAtom(environmentId, projectId));
@@ -114,8 +120,8 @@ export const useCanvasProjectsReady = () => useAtomValue(canvasProjectsReadyAtom
 export const useRetryTeammates = (environmentId: EnvironmentId) =>
   useAtomRefresh(teammateListAtom(environmentId));
 
-/** What the canvas of one project draws. Its subscription ends when the page closes. */
-export function useTeammateCanvas(environmentId: EnvironmentId, projectId: ProjectId) {
+/** What the canvas of one project draws, or of all with null. Its subscription ends when the page closes. */
+export function useTeammateCanvas(environmentId: EnvironmentId, projectId: ProjectId | null) {
   const key = JSON.stringify([environmentId, projectId]);
   const { status, requests } = useAtomValue(canvasRequestsAtom(key));
   return {

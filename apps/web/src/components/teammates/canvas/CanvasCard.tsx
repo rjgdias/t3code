@@ -11,6 +11,7 @@ import { type KeyboardEvent, memo } from "react";
 
 import { cn } from "../../../lib/utils";
 import { useTeammate } from "../../../state/teammates";
+import { TeammateCrown } from "../TeammateCrown";
 import { TEAMMATE_STATE_LABELS, TeammateFace, TeammateStateIcon } from "../TeammateFace";
 import { useModelText } from "../useModelText";
 import { useCanvasText } from "./canvasText";
@@ -60,8 +61,11 @@ function TeammateContent({ card }: { readonly card: CanvasTeammateCard }) {
       <span className="flex min-w-0 items-center gap-2.25">
         <TeammateFace face={card.face} color={card.color} className="size-8.5 rounded-lg" />
         <span className="min-w-0 flex-1">
-          <span dir="auto" className="block truncate text-sm leading-4.5 font-semibold">
-            {card.name}
+          <span className="flex min-w-0 items-center gap-1.5">
+            <span dir="auto" className="truncate text-sm leading-4.5 font-semibold">
+              {card.name}
+            </span>
+            {card.crown === null || entry === null ? null : <TeammateCrown entry={entry} />}
           </span>
           <span className="block truncate text-xs text-muted-foreground">
             {entry === null ? <T>Teammate removed</T> : <ModelText entry={entry} />}

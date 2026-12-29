@@ -1,4 +1,5 @@
 import { CommandId, type ThreadId } from "@t3tools/contracts/baseSchemas";
+import { isMaestro, MAESTRO_ROLE } from "@t3tools/contracts/maestro";
 import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
 import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import {
@@ -11,6 +12,8 @@ import {
   type TeammateOpenConversationResult,
   type TeammateSaveInput,
   type TeammateSaveResult,
+  type TeammateSetLeadInput,
+  type TeammateSetLeadResult,
   type TeammateSetTeamThreadInput,
   type TeammateSetTeamThreadResult,
 } from "@t3tools/contracts/teammate";
@@ -25,6 +28,7 @@ import * as Semaphore from "effect/Semaphore";
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import { userFacingDispatchErrorMessage } from "../orchestration-v2/UserFacingErrors.ts";
+import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as ThreadWorkspaceService from "../project/ThreadWorkspaceService.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
 import * as TeammateMemory from "./TeammateMemory.ts";
@@ -50,6 +54,17 @@ export class TeammateService extends Context.Service<
     readonly setTeamThread: (
       input: TeammateSetTeamThreadInput,
     ) => Effect.Effect<TeammateSetTeamThreadResult, TeammateError>;
+    /**
+     * Creates or changes the one teammate that plans for the others. Its conversation belongs to
+     * no project, because it works in none.
+     */
+    readonly saveMaestro: (
+      input: Omit<TeammateSaveInput, "projectId" | "role" | "hidden" | "reuseMemory">,
+    ) => Effect.Effect<TeammateSaveResult, TeammateError>;
+    /** Gives a project its lead, in the place of any other. */
+    readonly setLead: (
+      input: TeammateSetLeadInput,
+    ) => Effect.Effect<TeammateSetLeadResult, TeammateError>;
     /** The main thread, unarchived, or a new one when the user deleted it. */
     readonly openConversation: (
       input: TeammateOpenConversationInput,
@@ -64,7 +79,7 @@ const refused = (fallback: string) => (cause: unknown) =>
     cause,
   });
 
-const holdsInput = (teammate: Teammate, input: TeammateSaveInput) =>
+const holdsInput = (teammate: Teammate, input: Omit<TeammateSaveInput, "role">) =>
   teammate.name === input.name &&
   teammate.job === input.job &&
   teammate.face === input.face &&
@@ -89,6 +104,7 @@ const make = Effect.gen(function* () {
   const workspaces = yield* ThreadWorkspaceService.ThreadWorkspaceService;
   const scheduledTasks = yield* ScheduledTaskService.ScheduledTaskService;
   const memory = yield* TeammateMemory.TeammateMemory;
+  const folders = yield* ManagedProjectFolders.ManagedProjectFolders;
   const random = yield* SecureRandom.SecureRandom;
   // One change at a time, so two clients opening a deleted conversation do not make two threads.
   const lock = yield* Semaphore.make(1);
@@ -141,7 +157,12 @@ const make = Effect.gen(function* () {
       ),
     );
 
-  const create = Effect.fn("TeammateService.create")(function* (input: TeammateSaveInput) {
+  /** What is saved: a person's input, or the Maestro's, whose role no client may name. */
+  type SavedInput = Omit<TeammateSaveInput, "role"> & {
+    readonly role?: TeammateSaveInput["role"] | typeof MAESTRO_ROLE;
+  };
+
+  const create = Effect.fn("TeammateService.create")(function* (input: SavedInput) {
     if ((yield* store.list).length >= MAX_TEAMMATES) {
       return yield* new TeammateError({
         reason: "too-many",
@@ -151,12 +172,16 @@ const make = Effect.gen(function* () {
     if (
       input.role !== undefined &&
       (yield* store.list).some(
-        ({ role, projectId }) => role === input.role && projectId === input.projectId,
+        ({ role, projectId }) =>
+          role === input.role && (role === MAESTRO_ROLE || projectId === input.projectId),
       )
     ) {
       return yield* new TeammateError({
         reason: "role-taken",
-        message: "This project's team already has someone for this.",
+        message:
+          input.role === MAESTRO_ROLE
+            ? "There is already a Maestro here."
+            : "This project's team already has someone for this.",
       });
     }
     const memoryFolder = yield* memory.folderForNew(input);
@@ -189,7 +214,7 @@ const make = Effect.gen(function* () {
   const updateMainThread = Effect.fn("TeammateService.updateMainThread")(function* (
     thread: OrchestrationV2ThreadShell,
     previous: Teammate,
-    input: TeammateSaveInput,
+    input: Omit<TeammateSaveInput, "role">,
   ) {
     if (input.projectId !== thread.projectId) {
       yield* workspaces
@@ -233,8 +258,8 @@ const make = Effect.gen(function* () {
     }
   });
 
-  const save: TeammateService["Service"]["save"] = Effect.fn("TeammateService.save")(
-    function* (input) {
+  const saveLocked = Effect.fn("TeammateService.save")(
+    function* (input: SavedInput) {
       const existing = (yield* store.list).find(({ id }) => id === input.id);
       if (input.expectedUpdatedAt === undefined) {
         if (existing === undefined) return { teammate: yield* create(input) };
@@ -247,6 +272,14 @@ const make = Effect.gen(function* () {
         return yield* new TeammateError({
           reason: "changed-elsewhere",
           message: "This teammate changed since you opened it. Review the current version.",
+        });
+      }
+      if (isMaestro(previous) !== (input.role === MAESTRO_ROLE)) {
+        return yield* new TeammateError({
+          reason: "thread-not-allowed",
+          message: isMaestro(previous)
+            ? "Change the Maestro in its own form."
+            : "This teammate is not the Maestro.",
         });
       }
       const thread = yield* readThread(previous.mainThreadId);
@@ -265,6 +298,14 @@ const make = Effect.gen(function* () {
             hidden: input.hidden,
             projectId: input.projectId,
             modelSelection: input.modelSelection,
+            // A project keeps the lead it has when another one moves in.
+            ...(current.leads === true &&
+            input.projectId !== current.projectId &&
+            teammates.some(
+              ({ leads, projectId }) => leads === true && projectId === input.projectId,
+            )
+              ? { leads: false }
+              : {}),
             // Always a new version, also for two edits within one clock tick.
             updatedAt:
               now > current.updatedAt
@@ -279,6 +320,53 @@ const make = Effect.gen(function* () {
       return { teammate };
     },
     (effect) => lock.withPermit(effect),
+  );
+
+  const save: TeammateService["Service"]["save"] = (input) => saveLocked(input);
+
+  const saveMaestro: TeammateService["Service"]["saveMaestro"] = Effect.fn(
+    "TeammateService.saveMaestro",
+  )(function* (input) {
+    const existing = (yield* store.list).find(({ id }) => id === input.id);
+    const projectId =
+      existing?.projectId ??
+      (yield* folders.ensureScratchProject.pipe(
+        Effect.mapError(
+          (cause) => new TeammateError({ reason: "thread-refused", message: cause.message, cause }),
+        ),
+      )).projectId;
+    return yield* saveLocked({ ...input, projectId, hidden: false, role: MAESTRO_ROLE });
+  });
+
+  const setLead: TeammateService["Service"]["setLead"] = Effect.fn("TeammateService.setLead")(
+    ({ projectId, teammateId }) =>
+      store.modify(
+        Effect.fnUntraced(function* (teammates: ReadonlyArray<Teammate>) {
+          if (teammateId !== null) {
+            const next = yield* findTeammate(teammates, teammateId);
+            if (next.projectId !== projectId || isMaestro(next)) {
+              return yield* new TeammateError({
+                reason: "thread-not-allowed",
+                message: "Only a teammate of the project can lead it.",
+              });
+            }
+          }
+          const previous = teammates.find(
+            (teammate) => teammate.leads === true && teammate.projectId === projectId,
+          );
+          const result = { previousTeammateId: previous?.id ?? null };
+          if (result.previousTeammateId === teammateId) return [result, teammates] as const;
+          return [
+            result,
+            teammates.map((teammate) => {
+              if (teammate.projectId !== projectId) return teammate;
+              const leads = teammate.id === teammateId;
+              // Written as false, not left out: the file keeps fields a teammate does not name.
+              return leads === (teammate.leads ?? false) ? teammate : { ...teammate, leads };
+            }),
+          ] as const;
+        }),
+      ),
   );
 
   const remove: TeammateService["Service"]["delete"] = Effect.fn("TeammateService.delete")(
@@ -421,7 +509,14 @@ const make = Effect.gen(function* () {
     (effect) => lock.withPermit(effect),
   );
 
-  return TeammateService.of({ save, delete: remove, setTeamThread, openConversation });
+  return TeammateService.of({
+    save,
+    saveMaestro,
+    setLead,
+    delete: remove,
+    setTeamThread,
+    openConversation,
+  });
 });
 
 export const layer = Layer.effect(TeammateService, make);

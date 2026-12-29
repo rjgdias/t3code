@@ -280,6 +280,7 @@ const clientLaunchHarness = (input: {
     layerWrappedImport,
     Layer.succeed(TeammateStore.TeammateStore, {
       list: Effect.succeed([]),
+      isReadable: Effect.succeed(true),
       changes: Stream.empty,
       findByThread: () => Effect.undefined,
       modify: () => Effect.die("unused"),

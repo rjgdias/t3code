@@ -24,6 +24,7 @@ import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 
 import { makeScheduledTaskServiceLayer } from "../../testkit/ScheduledTaskHarness.ts";
+import { layerHomeProject } from "../../testkit/TeammateHarness.ts";
 import * as ServerConfig from "../config.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ProjectService from "../project/ProjectService.ts";
@@ -190,6 +191,7 @@ const boot = Effect.fnUntraced(function* (world: World) {
     ),
     Layer.provideMerge(TeammateService.layer),
     Layer.provideMerge(TeammateMemory.layer),
+    Layer.provide(layerHomeProject),
     Layer.provideMerge(
       Layer.mergeAll(TeammateStore.layer, ThreadWorkspaceService.layer, layerNotes),
     ),

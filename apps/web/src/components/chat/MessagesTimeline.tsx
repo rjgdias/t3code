@@ -126,7 +126,7 @@ import {
   type MessagesTimelineRow,
   type TimelineLatestRun,
   timelineEntryRunId,
-  withTeammateRequestRows,
+  withTeammateRows,
 } from "./MessagesTimeline.logic";
 import { type ThreadFindMatch } from "./threadFind";
 import { useThreadFindNavigation } from "./useThreadFindNavigation";
@@ -187,7 +187,11 @@ import { useThreadFindPositionReader } from "./useThreadFindPositionReader";
 import { ThreadActivityAnnouncer } from "./ThreadActivityAnnouncer";
 import { useStableHandoffRuns, useIncrementalTimelineRows, useStableRows } from "./useTimelineRows";
 import { useClientSettings } from "../../hooks/useSettings";
+import type { MaestroCards } from "@t3tools/client-runtime/maestro";
+import type { MaestroPlan } from "@t3tools/contracts/maestro";
 import type { TeammateRequest } from "@t3tools/contracts/teammateRequest";
+import { MaestroAskCard } from "./MaestroAskCard";
+import { MaestroPlanCard } from "./MaestroPlanCard";
 import { TeammateRequestGroup } from "./TeammateRequestCard";
 import { useAtomValue } from "@effect/atom-react";
 import { serverEnvironment } from "../../state/server";
@@ -333,6 +337,8 @@ interface MessagesTimelineProps {
   subagentRequests?: TimelineRowSharedState["subagentRequests"];
   /** This thread's messages to teammates, those of one message together. */
   teammateRequestGroups?: ReadonlyArray<ReadonlyArray<TeammateRequest>>;
+  maestroCards?: MaestroCards | null;
+  onReviseMaestroPlan?: ((plan: MaestroPlan) => void) | undefined;
   onOpenThread: (
     threadId: OrchestrationV2TurnItem["threadId"],
     environmentId?: EnvironmentId,
@@ -479,6 +485,8 @@ const ConversationTimeline = memo(function ConversationTimeline({
   onOpenThread,
   subagentRequests,
   teammateRequestGroups = NO_TEAMMATE_REQUESTS,
+  maestroCards = null,
+  onReviseMaestroPlan,
   renderHtmlRender,
   turnItemSource,
   parentThreadLink = null,
@@ -810,9 +818,10 @@ const ConversationTimeline = memo(function ConversationTimeline({
     revealedMessageId,
   });
   const rows = useStableRows(
-    withTeammateRequestRows(
+    withTeammateRows(
       rawRows,
       teammateRequestGroups,
+      maestroCards,
       historyControls?.hasMoreHistory === true,
     ),
     listIdentityKey,
@@ -1546,6 +1555,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     pendingApprovals: pendingApprovalsByRequestId,
     respondingRequestIds,
     canOperateThread,
+    onReviseMaestroPlan,
     onRespondToApproval,
     onCiteAssistantText,
     onAskAssistantTextInSideChat,
@@ -2281,6 +2291,8 @@ const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: Time
       {row.kind === "html-render" ? <HtmlRenderTimelineRow row={row} /> : null}
       {row.kind === "sent-message" ? <SentMessageTimelineRow row={row} /> : null}
       {row.kind === "teammate-request" ? <TeammateRequestTimelineRow row={row} /> : null}
+      {row.kind === "maestro-plan" ? <MaestroPlanTimelineRow row={row} /> : null}
+      {row.kind === "maestro-ask" ? <MaestroAskTimelineRow row={row} /> : null}
       {row.kind === "home-widget" ? <HomeWidgetTimelineRow /> : null}
       {row.kind === "viewed-images" ? <ViewedImagesTimelineRow row={row} /> : null}
       {row.kind === "mcp-app" ? <McpAppTimelineRow row={row} /> : null}
@@ -2303,6 +2315,28 @@ function TeammateRequestTimelineRow({
       requests={row.requests}
       canOperate={ctx.canOperateThread}
       cwd={ctx.markdownCwd}
+    />
+  );
+}
+
+function MaestroPlanTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "maestro-plan" }> }) {
+  const ctx = use(TimelineRowCtx);
+  return (
+    <MaestroPlanCard
+      environmentId={ctx.activeThreadEnvironmentId}
+      plan={row.plan}
+      onRevise={ctx.onReviseMaestroPlan}
+    />
+  );
+}
+
+function MaestroAskTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "maestro-ask" }> }) {
+  const ctx = use(TimelineRowCtx);
+  return (
+    <MaestroAskCard
+      environmentId={ctx.activeThreadEnvironmentId}
+      ask={row.ask}
+      threadId={ctx.threadRef?.threadId ?? null}
     />
   );
 }

@@ -9,6 +9,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 
 import { makeScheduledTaskServiceLayer } from "../../testkit/ScheduledTaskHarness.ts";
+import { layerHomeProject } from "../../testkit/TeammateHarness.ts";
 import * as ServerConfig from "../config.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as ProjectService from "../project/ProjectService.ts";
@@ -47,6 +48,7 @@ const layerTest = TeammateService.layer.pipe(
   Layer.provideMerge(TeammateMemory.layer),
   Layer.provideMerge(Layer.mergeAll(TeammateStore.layer, ThreadWorkspaceService.layer, layerNotes)),
   Layer.provideMerge(makeScheduledTaskServiceLayer()),
+  Layer.provideMerge(layerHomeProject),
   Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "t3-teammates-" })),
   Layer.provideMerge(NodeServices.layer),
 );

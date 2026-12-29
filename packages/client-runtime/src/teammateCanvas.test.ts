@@ -17,6 +17,7 @@ import {
 import {
   canvasCardSize,
   canvasCurve,
+  canvasGroupRects,
   type CanvasPositions,
   fitCanvas,
   placeCanvasLabels,
@@ -369,4 +370,66 @@ it("moves labels along their line, and the drawing under the pointer", () => {
   expect(revealInCanvas(fitted, top, room)).toBe(fitted);
   const shown = revealInCanvas(fitted, { ...top, x: 2_000 }, room);
   expect(2_100 * shown.zoom + shown.x).toBeLessThanOrEqual(800);
+});
+
+it("draws all projects with the Maestro on top and each lead above the others", () => {
+  const crowned = (id: string, projectId: string, over: object) => {
+    const one = entry(id, projectId);
+    return { ...one, teammate: { ...one.teammate, ...over } } as TeammateEntry;
+  };
+  const canvas = build([request("1", [run("bia", null)], { originThreadId: "main-chief" })], {
+    projectId: null,
+    entries: [
+      entry("ana"),
+      entry("dora", "shop"),
+      crowned("bia", "app", { leads: true }),
+      crowned("chief", "home", { role: "maestro" }),
+    ],
+  });
+  expect(canvas.groups.map(({ title }) => title)).toEqual(["Project app", "Project shop"]);
+  expect(
+    canvas.cards.map((card) =>
+      card.kind === "teammate" ? [card.name, card.crown, card.group] : [],
+    ),
+  ).toEqual([
+    ["chief", "maestro", null],
+    ["bia", "lead", "app"],
+    ["ana", null, "app"],
+    ["dora", null, "shop"],
+  ]);
+  expect(drawn(canvas.lines)).toEqual(["teammate:chief > teammate:bia: working"]);
+
+  const place = (known: CanvasPositions, cards = canvas.cards) =>
+    placeTeammateCards({ cards, lines: canvas.lines, known, keeps: () => true });
+  const places = place({});
+  const y = (id: string) => places[`teammate:${id}`]!.y;
+  expect(y("chief")).toBeLessThan(y("bia"));
+  expect(y("bia")).toBeLessThan(y("ana"));
+  const boxes = (positions: CanvasPositions, cards = canvas.cards) =>
+    canvasGroupRects(canvas.groups, cards, (id) => {
+      const card = cards.find((one) => one.id === id);
+      return card && { ...positions[id]!, ...canvasCardSize(card) };
+    });
+  const [app, shop] = boxes(places);
+  expect(app!.rect.x + app!.rect.width).toBeLessThanOrEqual(shop!.rect.x);
+  expect(y("chief") + 86).toBeLessThan(app!.rect.y);
+
+  // A new teammate joins its own project, and nothing else moves.
+  const joined = [
+    ...canvas.cards,
+    { ...canvas.cards.at(-1)!, id: "teammate:eva", name: "eva" } as CanvasCard,
+  ];
+  const after = place(places, joined);
+  expect(after).toMatchObject(places);
+  expect(boxes(after, joined)[1]!.rect.x).toBe(shop!.rect.x);
+  expect(boxes(after, joined)[0]!.rect).toEqual(app!.rect);
+});
+
+it("crowns the lead in its own project's canvas, and leaves the rest of it as it was", () => {
+  const lead = entry("ana");
+  const canvas = build([], {
+    entries: [{ ...lead, teammate: { ...lead.teammate, leads: true } }, entry("dora", "shop")],
+  });
+  expect(canvas.groups).toEqual([]);
+  expect(canvas.cards).toMatchObject([{ id: "teammate:ana", crown: "lead", group: null }]);
 });

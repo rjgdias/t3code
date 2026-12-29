@@ -64,7 +64,8 @@ export const TeammateRequestStatus = Schema.Literals([
 export type TeammateRequestStatus = typeof TeammateRequestStatus.Type;
 
 export const TeammateRequestDecision = Schema.Struct({
-  reason: Schema.Literals(["limit", "disagreement"]),
+  /** `approval`: a teammate asks for a yes to one action. Only `maestro.answerAsk` settles it. */
+  reason: Schema.Literals(["limit", "disagreement", "approval"]),
   /** Who stopped, and who goes on if the person says so. */
   person: TeammateRequestPerson,
   summary: Schema.String,
@@ -88,6 +89,8 @@ export const TeammateRequest = Schema.Struct({
   originThreadId: Schema.NullOr(ThreadId),
   /** The project that thread was in when it asked. Unset before this was kept. */
   originProjectId: Schema.optionalKey(Schema.NullOr(ProjectId)),
+  /** The plan of the Maestro this is a job of. A string: `maestro.ts` builds on this file. */
+  planId: Schema.optionalKey(Schema.String),
   /** The teammate that was asked. */
   person: TeammateRequestPerson,
   excerpt: Schema.String,
@@ -108,10 +111,14 @@ export type TeammateRequest = typeof TeammateRequest.Type;
 export const isTeammateRequestOpen = (request: Pick<TeammateRequest, "status">): boolean =>
   request.status !== "done" && request.status !== "failed" && request.status !== "stopped";
 
-/** An older server knows only `threadId`; the `teammateCanvas` capability says it takes both. */
+/**
+ * An older server knows only `threadId`; `teammateCanvas` says it takes a project, and `maestro`
+ * that it takes all of them.
+ */
 export const TeammateRequestSubscribeInput = Schema.Union([
   Schema.Struct({ threadId: ThreadId }),
   Schema.Struct({ projectId: ProjectId }),
+  Schema.Struct({ all: Schema.Literal(true) }),
 ]);
 export type TeammateRequestSubscribeInput = typeof TeammateRequestSubscribeInput.Type;
 

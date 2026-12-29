@@ -1,6 +1,7 @@
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { Teammate, TeammateListResult } from "@t3tools/contracts/teammate";
+import { isMaestro } from "@t3tools/contracts/maestro";
 import * as DateTime from "effect/DateTime";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
@@ -95,6 +96,8 @@ export function teammateEntry(input: {
   /** Whether "nothing running" can be told from threads that are out of date or not there yet. */
   readonly threads: "current" | "loading" | "offline";
   readonly now: string;
+  /** A plan or question waits for the user in the main thread, though its turn is over. */
+  readonly isAsked?: boolean;
 }): TeammateEntry {
   const { environmentId, teammate, threadShell, now } = input;
   const mainThread = threadShell(teammate.mainThreadId);
@@ -111,7 +114,12 @@ export function teammateEntry(input: {
     teammate,
     mainThread,
     openThreads,
-    state: state === "idle" && input.threads !== "current" ? input.threads : state,
+    state:
+      input.isAsked === true
+        ? "waiting"
+        : state === "idle" && input.threads !== "current"
+          ? input.threads
+          : state,
     connected: input.threads !== "offline",
   };
 }
@@ -196,15 +204,15 @@ export function limitTeammateRows<T>(
   return rows.filter((row) => shown.has(row));
 }
 
-/** The user's order first; teammates it does not name follow in the order they came. */
-export function orderTeammates<T extends { readonly key: string }>(
+/** The Maestro, then the user's order; teammates it does not name follow in the order they came. */
+export function orderTeammates<T extends Pick<TeammateEntry, "key" | "teammate">>(
   entries: ReadonlyArray<T>,
   order: ReadonlyArray<string>,
 ): ReadonlyArray<T> {
   const rank = new Map(order.map((key, index) => [key, index]));
-  return [...entries].sort(
-    (left, right) => (rank.get(left.key) ?? order.length) - (rank.get(right.key) ?? order.length),
-  );
+  const rankOf = ({ key, teammate }: T) =>
+    isMaestro(teammate) ? -1 : (rank.get(key) ?? order.length);
+  return [...entries].sort((left, right) => rankOf(left) - rankOf(right));
 }
 
 /**
@@ -287,6 +295,8 @@ export function createTeammateAtoms(input: {
   ) => Atom.Atom<EnvironmentThreadShell["connectionPhase"]>;
   readonly hasThreadsAtom: (environmentId: EnvironmentId) => Atom.Atom<boolean>;
   readonly quietThreadShellAtom: (ref: ScopedThreadRef) => Atom.Atom<EnvironmentThreadShell | null>;
+  /** Threads where the Maestro's plan or a teammate's question waits. Omit where neither shows. */
+  readonly askedThreadsAtom?: (environmentId: EnvironmentId) => Atom.Atom<ReadonlySet<ThreadId>>;
   /** Threads a tag filter hides, which must not come back under a teammate. */
   readonly hiddenThreadKeysAtom: Atom.Atom<ReadonlySet<string>>;
   /** What {@link rememberTeammateThreads} kept, for the environments that await their teammates. */
@@ -312,6 +322,9 @@ export function createTeammateAtoms(input: {
           teammateEntry({
             environmentId,
             teammate,
+            isAsked:
+              input.askedThreadsAtom !== undefined &&
+              get(input.askedThreadsAtom(environmentId)).has(teammate.mainThreadId),
             threads:
               get(input.connectionPhaseAtom(environmentId)) !== "connected"
                 ? "offline"

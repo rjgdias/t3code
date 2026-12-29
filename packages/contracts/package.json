@@ -84,6 +84,7 @@
     "./speech": "./src/speech.ts",
     "./t3ProjectFile": "./src/t3ProjectFile.ts",
     "./teammate": "./src/teammate.ts",
+    "./maestro": "./src/maestro.ts",
     "./teammateRequest": "./src/teammateRequest.ts",
     "./teammateEvents": "./src/teammateEvents.ts",
     "./threadActivity": "./src/threadActivity.ts",

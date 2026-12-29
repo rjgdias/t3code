@@ -65,6 +65,8 @@ export const Teammate = Schema.Struct({
   memoryFolder: Schema.optionalKey(TrimmedNonEmptyString),
   /** A free string for the same reason as `face`. Unset for a teammate made one by one. */
   role: Schema.optionalKey(TrimmedNonEmptyString),
+  /** Leads its project: the Maestro gives them that project's work. At most one per project. */
+  leads: Schema.optionalKey(Schema.Boolean),
   /** Newest first. */
   teamThreadIds: Schema.Array(ThreadId),
   createdAt: IsoDateTime,
@@ -143,6 +145,18 @@ export const TeammateSetTeamThreadResult = Schema.Struct({
   previousTeammateId: Schema.NullOr(TeammateId),
 });
 export type TeammateSetTeamThreadResult = typeof TeammateSetTeamThreadResult.Type;
+
+export const TeammateSetLeadInput = Schema.Struct({
+  projectId: ProjectId,
+  /** Takes the place of whoever led the project. Null leaves it without a lead. */
+  teammateId: Schema.NullOr(TeammateId),
+});
+export type TeammateSetLeadInput = typeof TeammateSetLeadInput.Type;
+
+export const TeammateSetLeadResult = Schema.Struct({
+  previousTeammateId: Schema.NullOr(TeammateId),
+});
+export type TeammateSetLeadResult = typeof TeammateSetLeadResult.Type;
 
 export const TeammateOpenConversationInput = Schema.Struct({ id: TeammateId });
 export type TeammateOpenConversationInput = typeof TeammateOpenConversationInput.Type;

@@ -133,6 +133,31 @@ it("goes around the threads waiting for the user, starting after the open one", 
 describe("createTeammateAtoms", () => {
   afterEach(() => void vi.useRealTimers());
 
+  it("shows a teammate as waiting while the Maestro's plan or question waits for the user", () => {
+    const asked = Atom.make<ReadonlySet<ThreadId>>(new Set([ThreadId.make("main-lia")]));
+    const { teammatesAtom } = createTeammateAtoms({
+      environmentIdsAtom: Atom.make([environmentId]),
+      listAtom: () =>
+        Atom.make(
+          AsyncResult.success({ teammates: [teammate("lia", false), teammate("noa", false)] }),
+        ),
+      connectionPhaseAtom: () => Atom.make("connected" as const),
+      hasThreadsAtom: () => Atom.make(true),
+      quietThreadShellAtom: () => Atom.make(null),
+      askedThreadsAtom: () => asked,
+      hiddenThreadKeysAtom: Atom.make(new Set<string>()),
+      awaitedThreadsAtom: Atom.make([]),
+    });
+    const registry = AtomRegistry.make();
+    const unmount = registry.mount(teammatesAtom);
+    const states = () => registry.get(teammatesAtom).map(({ state }) => state);
+    expect(states()).toEqual(["waiting", "idle"]);
+    registry.set(asked, new Set());
+    expect(states()).toEqual(["idle", "idle"]);
+    unmount();
+    registry.dispose();
+  });
+
   it("takes a snoozed thread back into its team when the snooze ends", () => {
     vi.useFakeTimers({ now: Date.parse("2026-02-01T08:00:00.000Z") });
     const snoozed = {
@@ -280,9 +305,16 @@ it("takes only the threads a visible teammate shows out of the sidebar's lists",
 describe("teammate order", () => {
   const order = (keys: string[], stored: ReadonlyArray<string>) =>
     orderTeammates(
-      keys.map((key) => ({ key })),
+      keys.map((key) => ({
+        key,
+        teammate: { ...teammate(key, false), ...(key === "chief" ? { role: "maestro" } : {}) },
+      })),
       stored,
     ).map(({ key }) => key);
+
+  it("puts the Maestro first, wherever the stored order has it", () => {
+    expect(order(["a", "b", "chief"], ["b", "a", "chief"])).toEqual(["chief", "b", "a"]);
+  });
 
   it("follows the stored order and lists new teammates last", () => {
     expect(order(["a", "b", "new", "c"], ["c", "gone", "a", "b"])).toEqual(["c", "a", "b", "new"]);

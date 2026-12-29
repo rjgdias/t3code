@@ -7,6 +7,7 @@ import {
   teammateIdOfCard,
 } from "@t3tools/client-runtime/teammate-canvas";
 import { placeTeammateCards } from "@t3tools/client-runtime/teammate-canvas-layout";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { TeammateRequest } from "@t3tools/contracts/teammateRequest";
 import { Navigate, useNavigate, useSearch } from "@tanstack/react-router";
 import { part, plural, T, useGT, useMessages } from "gt-react";
@@ -25,6 +26,7 @@ import {
   useRetryTeammates,
   useTeammateCanvas,
 } from "../../../state/teammateCanvas";
+import { useMaestroEnvironmentIds } from "../../../state/maestro";
 import { useTeammateEnvironments, useTeammates } from "../../../state/teammates";
 import { textDirection } from "../../../textDirection";
 import { PageEmptyState } from "../../PageEmptyState";
@@ -42,6 +44,7 @@ import { CanvasDetail, type CanvasSelection } from "./CanvasDetail";
 import {
   readCanvasPlaces,
   readLastCanvas,
+  ALL_PROJECTS,
   rememberCanvasPlaces,
   rememberLastCanvas,
 } from "./canvasMemory";
@@ -76,38 +79,57 @@ function useCanvasProjects() {
     .toSorted((left, right) => rank(left) - rank(right));
 }
 
-function ProjectSelect(props: {
-  readonly projects: ReadonlyArray<EnvironmentProject>;
-  readonly project: EnvironmentProject | undefined;
+/** One project, or with null all of its environment's. */
+interface CanvasPlace {
+  readonly environmentId: EnvironmentId;
+  readonly project: EnvironmentProject | null;
+}
+const placeKey = ({ environmentId, project }: CanvasPlace) =>
+  projectKeyOf({ environmentId, id: project?.id ?? ALL_PROJECTS });
+const placeSearch = ({ environmentId, project }: CanvasPlace): TeammateCanvasSearch => ({
+  env: environmentId,
+  project: project?.id ?? ALL_PROJECTS,
+});
+
+/** Every canvas there is: the whole of each environment that can have a Maestro, then its projects. */
+function useCanvasPlaces(): ReadonlyArray<CanvasPlace> {
+  const projects = useCanvasProjects();
+  const withAll = useMaestroEnvironmentIds();
+  return [
+    ...[...new Set(projects.map(({ environmentId }) => environmentId))].flatMap((environmentId) =>
+      withAll.has(environmentId) ? [{ environmentId, project: null }] : [],
+    ),
+    ...projects.map((project) => ({ environmentId: project.environmentId, project })),
+  ];
+}
+
+function PlaceSelect(props: {
+  readonly places: ReadonlyArray<CanvasPlace>;
+  readonly place: CanvasPlace | undefined;
 }) {
   const gt = useGT();
   const navigate = useNavigate();
   const { environments } = useEnvironments();
-  const { projects, project } = props;
-  const severalEnvironments = new Set(projects.map((one) => one.environmentId)).size > 1;
+  const { places, place } = props;
+  const severalEnvironments = new Set(places.map((one) => one.environmentId)).size > 1;
+  const titleOf = ({ project }: CanvasPlace) => project?.title ?? gt`All projects`;
+  const title = place === undefined ? gt`Choose a project` : titleOf(place);
   return (
     <Select
-      value={project === undefined ? null : projectKeyOf(project)}
+      value={place === undefined ? null : placeKey(place)}
       onValueChange={(key) => {
-        const next = projects.find((one) => projectKeyOf(one) === key);
-        if (next) {
-          void navigate({
-            to: "/canvas",
-            search: { env: next.environmentId, project: next.id },
-          });
-        }
+        const next = places.find((one) => placeKey(one) === key);
+        if (next) void navigate({ to: "/canvas", search: placeSearch(next) });
       }}
     >
       <SelectTrigger size="sm" className="min-w-0" aria-label={gt`Project`}>
-        <SelectValue dir={textDirection(project?.title ?? "")}>
-          {project?.title ?? gt`Choose a project`}
-        </SelectValue>
+        <SelectValue dir={textDirection(title)}>{title}</SelectValue>
       </SelectTrigger>
       <SelectPopup>
-        {projects.map((one) => (
-          <SelectItem key={projectKeyOf(one)} value={projectKeyOf(one)} label={one.title}>
-            <span className="block truncate" dir={textDirection(one.title)}>
-              {one.title}
+        {places.map((one) => (
+          <SelectItem key={placeKey(one)} value={placeKey(one)} label={titleOf(one)}>
+            <span className="block truncate" dir={textDirection(titleOf(one))}>
+              {titleOf(one)}
             </span>
             {severalEnvironments ? (
               <span className="block max-w-72 truncate text-xs text-muted-foreground">
@@ -124,25 +146,28 @@ function ProjectSelect(props: {
   );
 }
 
-function Invitation({ project }: { readonly project: EnvironmentProject }) {
+function Invitation({ place }: { readonly place: CanvasPlace }) {
   const gt = useGT();
-  const canCreate = useCanChangeTeammate(project);
-  const ref = scopeProjectRef(project.environmentId, project.id);
+  const canCreate = useCanChangeTeammate(place);
+  const target =
+    place.project === null
+      ? {}
+      : { project: scopeProjectRef(place.environmentId, place.project.id) };
   return (
     <Centered>
       <PageEmptyState
         icon={<NetworkIcon />}
-        title={gt`No teammates in this project yet`}
+        title={place.project === null ? gt`No teammates yet` : gt`No teammates in this project yet`}
         description={gt`When there are some, you see here who is working and who asked whom for what.`}
       >
         {canCreate ? (
           <div className="flex flex-wrap justify-center gap-2">
-            <Button onClick={() => openTeammateDialog({ kind: "create", project: ref })}>
+            <Button onClick={() => openTeammateDialog({ kind: "create", ...target })}>
               <T>New teammate</T>
             </Button>
             <Button
               variant="outline"
-              onClick={() => openTeammateDialog({ kind: "team", project: ref })}
+              onClick={() => openTeammateDialog({ kind: "team", ...target })}
             >
               <T>Create a code team</T>
             </Button>
@@ -165,20 +190,21 @@ const Notice = ({ children }: { readonly children: ReactNode }) => (
 /** The drawing with its detail. Mounted once there is something to place, and once per project. */
 function CanvasBoard(props: {
   readonly canvasKey: string;
-  readonly project: EnvironmentProject;
+  readonly place: CanvasPlace;
   readonly canvas: TeammateCanvas;
   readonly requests: ReadonlyArray<TeammateRequest>;
   readonly onlyActive: boolean;
   readonly onShowAll: () => void;
 }) {
   const gt = useGT();
-  const { canvasKey, project, canvas } = props;
+  const { canvasKey, canvas } = props;
+  const { environmentId, project } = props.place;
   const boardRef = useRef<HTMLDivElement>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [known, setKnown] = useState(() => readCanvasPlaces(canvasKey));
   const existing = new Set(
     useTeammates()
-      .filter((entry) => entry.environmentId === project.environmentId)
+      .filter((entry) => entry.environmentId === environmentId)
       .map(({ teammate }) => teammate.id as string),
   );
   const places = placeTeammateCards({
@@ -239,7 +265,12 @@ function CanvasBoard(props: {
           : gt`${plural({ count }, { one: part`${{ count }} request needs you`, other: part`${{ count }} requests need you` })}`}
       </p>
       <CanvasStage
-        label={gt`Teammates of ${{ project: project.title }}`}
+        label={
+          project === null
+            ? gt`Teammates of all projects`
+            : gt`Teammates of ${{ project: project.title }}`
+        }
+        groups={canvas.groups}
         cards={shown.cards}
         lines={shown.lines}
         places={places}
@@ -270,7 +301,8 @@ function CanvasBoard(props: {
         <CanvasDetail
           selection={selection}
           requests={props.requests}
-          project={project}
+          environmentId={environmentId}
+          cwd={project?.workspaceRoot}
           onClose={() => setSelectedId(null)}
           onClosed={returnFocus}
         />
@@ -317,19 +349,22 @@ const Loading = () => (
   </Centered>
 );
 
-function ProjectCanvas(props: {
-  readonly project: EnvironmentProject;
+function PlaceCanvas(props: {
+  readonly place: CanvasPlace;
   readonly onlyActive: boolean;
   readonly onShowAll: () => void;
 }) {
   const gt = useGT();
-  const { project } = props;
-  const { environmentId } = project;
-  const canvasKey = projectKeyOf(project);
+  const { place } = props;
+  const { environmentId } = place;
+  const canvasKey = placeKey(place);
   const list = useTeammateEnvironments().find((one) => one.environmentId === environmentId);
   const connected = useEnvironmentConnected(environmentId);
   const retryTeammates = useRetryTeammates(environmentId);
-  const { canvas, status, requests, retry } = useTeammateCanvas(environmentId, project.id);
+  const { canvas, status, requests, retry } = useTeammateCanvas(
+    environmentId,
+    place.project?.id ?? null,
+  );
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- writes the open canvas to local storage
   useEffect(() => rememberLastCanvas(canvasKey), [canvasKey]);
 
@@ -367,11 +402,11 @@ function ProjectCanvas(props: {
     <>
       <RequestsNotice status={status} connected={connected} onRetry={retry} />
       {canvas.cards.length === 0 ? (
-        <Invitation project={project} />
+        <Invitation place={place} />
       ) : (
         <CanvasBoard
           canvasKey={canvasKey}
-          project={project}
+          place={place}
           canvas={canvas}
           requests={requests}
           onlyActive={props.onlyActive}
@@ -386,17 +421,21 @@ export function TeammateCanvasPage() {
   const gt = useGT();
   const m = useMessages();
   const search = useSearch({ from: "/_chat/canvas" });
-  const projects = useCanvasProjects();
+  const places = useCanvasPlaces();
   const ready = useCanvasProjectsReady();
   const [onlyActive, setOnlyActive] = useState(false);
   const isChosen = search.env !== undefined && search.project !== undefined;
-  const project = isChosen
-    ? projects.find((one) => one.environmentId === search.env && one.id === search.project)
+  const place = isChosen
+    ? places.find((one) => {
+        const { env, project } = placeSearch(one);
+        return env === search.env && project === search.project;
+      })
     : undefined;
   const last = isChosen ? null : readLastCanvas();
   const start = isChosen
     ? undefined
-    : (projects.find((one) => projectKeyOf(one) === last) ?? (ready ? projects[0] : undefined));
+    : (places.find((one) => placeKey(one) === last) ??
+      (ready ? places.find(({ project }) => project !== null) : undefined));
   return (
     <SidebarInset
       {...workspaceAreaProps("teammate-canvas", 1)}
@@ -411,9 +450,9 @@ export function TeammateCanvasPage() {
         <WorkspacePageHeader electron={isElectron} className="border-b">
           <h1 className="shrink-0 text-sm font-semibold">{m(SIDEBAR_NAVIGATION_LABELS.canvas)}</h1>
           <div className="w-52 min-w-0 shrink [-webkit-app-region:no-drag]">
-            {projects.length > 0 ? <ProjectSelect projects={projects} project={project} /> : null}
+            {places.length > 0 ? <PlaceSelect places={places} place={place} /> : null}
           </div>
-          {project === undefined ? null : (
+          {place === undefined ? null : (
             <div className="ms-auto shrink-0 [-webkit-app-region:no-drag]">
               <Toggle
                 size="sm"
@@ -426,20 +465,20 @@ export function TeammateCanvasPage() {
             </div>
           )}
         </WorkspacePageHeader>
-        {project !== undefined ? (
-          <ProjectCanvas
-            key={projectKeyOf(project)}
-            project={project}
+        {place !== undefined ? (
+          <PlaceCanvas
+            key={placeKey(place)}
+            place={place}
             onlyActive={onlyActive}
             onShowAll={() => setOnlyActive(false)}
           />
         ) : start !== undefined ? (
-          <Navigate to="/canvas" search={{ env: start.environmentId, project: start.id }} replace />
+          <Navigate to="/canvas" search={placeSearch(start)} replace />
         ) : !ready ? (
           <Loading />
         ) : (
           <Centered>
-            {isChosen && projects.length > 0 ? (
+            {isChosen && places.length > 0 ? (
               <PageEmptyState
                 icon={<FolderXIcon />}
                 title={gt`This project is not available`}
