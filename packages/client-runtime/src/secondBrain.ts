@@ -48,7 +48,7 @@ export function secondBrainErrorMessage(error: unknown, resolve: M = mSource): s
       case "SecondBrainSecretRefusedError":
         return resolve(
           msg(
-            "This looks like it holds a password, key or token, which a teammate's memory must not keep. Nothing was saved.",
+            "This looks like it holds a password, key or token, which notes that agents are given must not keep. Nothing was saved.",
           ),
         );
       case "SecondBrainSuggestionLimitError":

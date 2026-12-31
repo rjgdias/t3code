@@ -17,6 +17,7 @@ import type {
   OrchestrationV2ThreadHistoryPage,
   OrchestrationV2TurnItem,
 } from "@t3tools/contracts/orchestrationV2";
+import { PROJECT_RULES_ANSWER_MESSAGE_PREFIX } from "@t3tools/contracts/projectRules";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
@@ -534,6 +535,17 @@ const writeItem = (
     | Pick<
         Extract<OrchestrationV2TurnItem, { type: "dynamic_tool" }>,
         "type" | "status" | "toolName" | "input" | "output"
+      >
+    | Pick<
+        Extract<OrchestrationV2TurnItem, { type: "user_message" }>,
+        | "type"
+        | "status"
+        | "createdBy"
+        | "creationSource"
+        | "messageId"
+        | "inputIntent"
+        | "text"
+        | "attachments"
       >,
 ) =>
   Effect.gen(function* () {
@@ -631,6 +643,34 @@ it.effect("gives the guest a command's detail and output, but no file diffs", ()
       ];
     for (const request of refused) {
       assert.isTrue(Exit.isFailure(yield* Effect.exit(request)));
+    }
+  }).pipe(Effect.provide(layerTest)),
+);
+
+it.effect("keeps a question about the project's rules, and its answer, from the guest", () =>
+  Effect.gen(function* () {
+    const { guestShares, credential } = yield* shareThread;
+    const { token: session } = yield* guestShares.redeem({ credential, name: "Sam" });
+    const ask = yield* writeItem("item:rules-ask", {
+      type: "dynamic_tool",
+      status: "completed",
+      toolName: "mcp__t3-code__t3_project_rules_ask",
+      input: { question: "Private price?" },
+      output: "Private price?",
+    });
+    const answer = yield* writeItem("item:rules-answer", {
+      type: "user_message",
+      status: "completed",
+      createdBy: "agent",
+      creationSource: "server",
+      messageId: MessageId.make(`${PROJECT_RULES_ANSWER_MESSAGE_PREFIX}1`),
+      inputIntent: "turn_start",
+      text: "Private price: 10",
+      attachments: [],
+    });
+    for (const id of [ask, answer]) {
+      const { item } = yield* guestShares.item(session, id);
+      assert.notInclude(JSON.stringify(item), "Private price");
     }
   }).pipe(Effect.provide(layerTest)),
 );

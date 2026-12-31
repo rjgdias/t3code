@@ -71,19 +71,23 @@ const noteText = (source: FolderNote): NoteText => {
 
 export const memoryNote = (source: FolderNote): TeammateMemoryNote => noteText(source).note;
 
-/** What of these notes a teammate is given: all of them within the limit, or else a list of them. */
-export function composeMemory(sources: ReadonlyArray<FolderNote>, partial: boolean) {
+/** What of these notes an agent is given: all of them within the limit, or else a list of them. */
+export function composeMemory(
+  sources: ReadonlyArray<FolderNote>,
+  partial: boolean,
+  maxBytes = TEAMMATE_MEMORY_MAX_BYTES,
+) {
   const given = sources.map(noteText).filter(({ note }) => note.excluded === undefined);
   const full = given.map(({ entry }) => entry).join(ENTRY_GAP);
   const totalBytes = byteLength(full);
-  if (totalBytes <= TEAMMATE_MEMORY_MAX_BYTES && !partial) {
+  if (totalBytes <= maxBytes && !partial) {
     return { mode: "full" as const, notes: full, totalBytes, sentBytes: totalBytes };
   }
   const lines: string[] = [];
   let bytes = MORE_LINE_BYTES;
   for (const { line } of given) {
     const next = byteLength(line) + 1;
-    if (bytes + next > TEAMMATE_MEMORY_MAX_BYTES) continue;
+    if (bytes + next > maxBytes) continue;
     lines.push(line);
     bytes += next;
   }

@@ -181,6 +181,7 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.teammatesMemory]: AuthFilesystemReadScope,
   [WS_METHODS.teammateRequestsSubscribe]: AuthOrchestrationReadScope,
   [WS_METHODS.maestroSubscribe]: AuthOrchestrationReadScope,
+  [WS_METHODS.projectRulesSubscribe]: AuthFilesystemReadScope,
   [WS_METHODS.workflowsSubscribe]: AuthOrchestrationReadScope,
   [WS_METHODS.workflowsCounts]: AuthOrchestrationReadScope,
   [WS_METHODS.workflowsGet]: AuthOrchestrationReadScope,

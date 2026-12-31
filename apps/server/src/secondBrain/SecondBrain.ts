@@ -79,7 +79,7 @@ import {
   isNoteName,
   isNoteSegment,
   isPortablePath,
-  isTeammateMemoryPath,
+  isGivenToAgents,
   nameKey,
   noteSegments,
 } from "./notePaths.ts";
@@ -412,9 +412,9 @@ const make = Effect.gen(function* () {
     return text;
   });
 
-  /** Checks what a write leaves in a teammate's memory. Other notes may hold anything. */
+  /** Checks what a write leaves in notes that agents are given. Other notes may hold anything. */
   const refuseSecret = (notePath: string, ...texts: ReadonlyArray<string>) =>
-    isTeammateMemoryPath(notePath) && [notePath, ...texts].some(looksLikeSecret)
+    isGivenToAgents(notePath) && [notePath, ...texts].some(looksLikeSecret)
       ? Effect.fail(new SecondBrainSecretRefusedError())
       : Effect.void;
 
@@ -729,7 +729,7 @@ const make = Effect.gen(function* () {
         const { root } = yield* writableFolder;
         const current = yield* expectRevision(root, from, input.revision);
         // Within the memory, moving a note that already holds one is how it gets out of the way.
-        if (!isTeammateMemoryPath(input.path)) yield* refuseSecret(input.newPath, current.text);
+        if (!isGivenToAgents(input.path)) yield* refuseSecret(input.newPath, current.text);
         const target = yield* locate(root, to);
         const sameFile =
           target.stat !== null &&
@@ -978,7 +978,7 @@ const make = Effect.gen(function* () {
     const segments = yield* segmentsOf(stored.path, false);
     const current = state === "ready" ? yield* readCurrent(root, segments) : null;
     const proposed = stored.archives === true ? "" : stored.contents;
-    const inMemory = isTeammateMemoryPath(stored.path);
+    const inMemory = isGivenToAgents(stored.path);
     const hidesProposed = inMemory && looksLikeSecret(proposed);
     const hidesCurrent = inMemory && current !== null && looksLikeSecret(current.text);
     return {

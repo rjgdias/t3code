@@ -85,6 +85,7 @@
     "./t3ProjectFile": "./src/t3ProjectFile.ts",
     "./teammate": "./src/teammate.ts",
     "./maestro": "./src/maestro.ts",
+    "./projectRules": "./src/projectRules.ts",
     "./teammateRequest": "./src/teammateRequest.ts",
     "./teammateEvents": "./src/teammateEvents.ts",
     "./threadActivity": "./src/threadActivity.ts",

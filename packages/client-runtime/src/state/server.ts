@@ -1920,6 +1920,12 @@ export function createServerEnvironmentAtoms<R, E>(
       tag: WS_METHODS.maestroSubscribe,
       transform: collectMaestro,
     }),
+    /** Only the Central and a project's rules follow this, so it ends as soon as they close. */
+    projectRulesLive: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+      label: "environment-data:server:project-rules:live",
+      tag: WS_METHODS.projectRulesSubscribe,
+      idleTtlMs: 1_000,
+    }),
     /** Takes a project, or all. Unlike a thread's, it ends as soon as its page closes. */
     teammateCanvasRequestsLive: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
       label: "environment-data:server:teammate-canvas-requests:live",
@@ -2386,6 +2392,22 @@ export function createServerEnvironmentAtoms<R, E>(
     deleteMaestroDecision: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:maestro:delete-decision",
       tag: WS_METHODS.maestroDeleteDecision,
+    }),
+    setProjectRulesFolder: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:project-rules:set-folder",
+      tag: WS_METHODS.projectRulesSetFolder,
+    }),
+    answerProjectRulesQuestion: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:project-rules:answer",
+      tag: WS_METHODS.projectRulesAnswer,
+    }),
+    retryProjectRulesSuggestion: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:project-rules:retry-suggestion",
+      tag: WS_METHODS.projectRulesRetrySuggestion,
+    }),
+    startProjectRulesInterview: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:project-rules:start-interview",
+      tag: WS_METHODS.projectRulesStartInterview,
     }),
     saveTeammateEvent: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:teammate-events:save",

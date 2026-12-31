@@ -28,6 +28,7 @@ import * as Stream from "effect/Stream";
 import { makeScheduledTaskServiceLayer } from "./ScheduledTaskHarness.ts";
 import * as ServerConfig from "../src/config.ts";
 import * as ServerEnvironment from "../src/environment/ServerEnvironment.ts";
+import * as ProjectStore from "../src/orchestration-v2/ProjectStore.ts";
 import * as ThreadLaunchService from "../src/orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadManagementService from "../src/orchestration-v2/ThreadManagementService.ts";
 import * as SqlitePersistence from "../src/persistence/Sqlite.ts";
@@ -35,6 +36,9 @@ import * as ManagedProjectFolders from "../src/project/ManagedProjectFolders.ts"
 import * as ProjectService from "../src/project/ProjectService.ts";
 import * as ThreadWorkspaceService from "../src/project/ThreadWorkspaceService.ts";
 import * as DocumentText from "../src/provider/DocumentText.ts";
+import * as ProjectRules from "../src/projectRules/ProjectRules.ts";
+import * as ProjectRulesService from "../src/projectRules/ProjectRulesService.ts";
+import * as ProjectRulesStore from "../src/projectRules/ProjectRulesStore.ts";
 import * as SecondBrain from "../src/secondBrain/SecondBrain.ts";
 import * as ServerSettings from "../src/serverSettings.ts";
 import * as MaestroService from "../src/teammates/MaestroService.ts";
@@ -96,7 +100,12 @@ const layerNotes = SecondBrain.layer.pipe(
 );
 
 export const boot = Effect.fnUntraced(function* (world: World) {
-  const layer = MaestroService.layer.pipe(
+  const layer = Layer.merge(MaestroService.layer, ProjectRulesService.layer).pipe(
+    Layer.provideMerge(ProjectRules.layer),
+    Layer.provideMerge(ProjectRulesStore.layer),
+    Layer.provideMerge(
+      ProjectStore.layer.pipe(Layer.provide(Layer.succeed(SqlClient.SqlClient, world.sql))),
+    ),
     Layer.provideMerge(TeammateRequestService.layer),
     Layer.provideMerge(MaestroStore.layer),
     Layer.provideMerge(TeammateRequestStore.layer),
@@ -215,6 +224,10 @@ export const boot = Effect.fnUntraced(function* (world: World) {
     store,
     threads,
     maestro: Context.get(context, MaestroService.MaestroService),
+    rules: Context.get(context, ProjectRulesService.ProjectRulesService),
+    rulesStore: Context.get(context, ProjectRulesStore.ProjectRulesStore),
+    rulesText: Context.get(context, ProjectRules.ProjectRules),
+    brain: Context.get(context, SecondBrain.SecondBrain),
     maestroStore: Context.get(context, MaestroStore.MaestroStore),
     teammateStore: Context.get(context, TeammateStore.TeammateStore),
     until,

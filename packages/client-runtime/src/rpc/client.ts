@@ -82,6 +82,7 @@ export type EnvironmentSubscriptionRpcTag =
   | typeof WS_METHODS.teammateEventsSubscribe
   | typeof WS_METHODS.teammateRequestsSubscribe
   | typeof WS_METHODS.maestroSubscribe
+  | typeof WS_METHODS.projectRulesSubscribe
   | typeof WS_METHODS.workflowsSubscribe
   | typeof WS_METHODS.workflowsCounts
   | typeof WS_METHODS.serverGetStorageCleanupReport

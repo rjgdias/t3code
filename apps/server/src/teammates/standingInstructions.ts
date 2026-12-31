@@ -2,7 +2,10 @@ import type { Teammate } from "@t3tools/contracts/teammate";
 
 /** Keeps what the user wrote inside its block: none of these blocks' own tags survive in it. */
 export const quoted = (text: string) =>
-  text.replaceAll(/<(?=\s*\/?\s*(?:job|notes|teammate|teammate_memory|maestro)\b)/gi, "[");
+  text.replaceAll(
+    /<(?=\s*\/?\s*(?:job|notes|teammate|teammate_memory|project_rules|maestro)\b)/gi,
+    "[",
+  );
 
 /**
  * What the main thread of a teammate is told on every turn. It names no team thread, so a team

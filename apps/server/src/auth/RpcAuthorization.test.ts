@@ -104,6 +104,22 @@ describe("RPC authorization scopes", () => {
     );
   });
 
+  it("keeps a project's rules to sessions that read notes, and its answers to those that operate", () => {
+    expect(requiredScopeForRpcMethod(WS_METHODS.projectRulesSubscribe)).toBe(
+      requiredScopeForRpcMethod(WS_METHODS.secondBrainRead),
+    );
+    expect(requiredScopeForRpcMethod(WS_METHODS.projectRulesSetFolder)).toBe(
+      requiredScopeForRpcMethod(WS_METHODS.secondBrainSave),
+    );
+    for (const method of [
+      WS_METHODS.projectRulesAnswer,
+      WS_METHODS.projectRulesRetrySuggestion,
+      WS_METHODS.projectRulesStartInterview,
+    ]) {
+      expect(requiredScopeForRpcMethod(method)).toBe(AuthOrchestrationOperateScope);
+    }
+  });
+
   it("lets a session that reads notes see their sync, and only one that changes them control it", () => {
     expect(requiredScopeForRpcMethod(WS_METHODS.secondBrainSyncSubscribe)).toBe(
       requiredScopeForRpcMethod(WS_METHODS.secondBrainRead),

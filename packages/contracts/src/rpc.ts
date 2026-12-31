@@ -628,6 +628,18 @@ import {
   MaestroUpdate,
 } from "./maestro.ts";
 import {
+  ProjectRulesAnswerInput,
+  ProjectRulesError,
+  ProjectRulesInterviewInput,
+  ProjectRulesInterviewResult,
+  ProjectRulesQuestionInput,
+  ProjectRulesQuestionResult,
+  ProjectRulesSetFolderInput,
+  ProjectRulesSetFolderResult,
+  ProjectRulesSubscribeInput,
+  ProjectRulesUpdate,
+} from "./projectRules.ts";
+import {
   SecretRequestAnswerInput,
   SecretRequestError,
   SecretStorePastedInput,
@@ -909,6 +921,11 @@ export const WS_METHODS = {
   maestroDecidePlan: "maestro.decidePlan",
   maestroAnswerAsk: "maestro.answerAsk",
   maestroDeleteDecision: "maestro.deleteDecision",
+  projectRulesSubscribe: "projectRules.subscribe",
+  projectRulesSetFolder: "projectRules.setFolder",
+  projectRulesAnswer: "projectRules.answer",
+  projectRulesRetrySuggestion: "projectRules.retrySuggestion",
+  projectRulesStartInterview: "projectRules.startInterview",
   scheduledTasksUpsert: "scheduledTasks.upsert",
   scheduledTasksSetEnabled: "scheduledTasks.setEnabled",
   scheduledTasksDelete: "scheduledTasks.delete",
@@ -3297,6 +3314,39 @@ const WsMaestroDeleteDecisionRpc = Rpc.make(WS_METHODS.maestroDeleteDecision, {
   error: Schema.Union([MaestroError, EnvironmentAuthorizationError]),
 });
 
+const ProjectRulesRpcError = Schema.Union([ProjectRulesError, EnvironmentAuthorizationError]);
+
+const WsProjectRulesSubscribeRpc = Rpc.make(WS_METHODS.projectRulesSubscribe, {
+  payload: ProjectRulesSubscribeInput,
+  success: ProjectRulesUpdate,
+  error: ProjectRulesRpcError,
+  stream: true,
+});
+
+const WsProjectRulesSetFolderRpc = Rpc.make(WS_METHODS.projectRulesSetFolder, {
+  payload: ProjectRulesSetFolderInput,
+  success: ProjectRulesSetFolderResult,
+  error: ProjectRulesRpcError,
+});
+
+const WsProjectRulesAnswerRpc = Rpc.make(WS_METHODS.projectRulesAnswer, {
+  payload: ProjectRulesAnswerInput,
+  success: ProjectRulesQuestionResult,
+  error: ProjectRulesRpcError,
+});
+
+const WsProjectRulesRetrySuggestionRpc = Rpc.make(WS_METHODS.projectRulesRetrySuggestion, {
+  payload: ProjectRulesQuestionInput,
+  success: ProjectRulesQuestionResult,
+  error: ProjectRulesRpcError,
+});
+
+const WsProjectRulesStartInterviewRpc = Rpc.make(WS_METHODS.projectRulesStartInterview, {
+  payload: ProjectRulesInterviewInput,
+  success: ProjectRulesInterviewResult,
+  error: ProjectRulesRpcError,
+});
+
 const WsGuestShareCreateRpc = Rpc.make(WS_METHODS.guestShareCreate, {
   payload: GuestShareCreateInput,
   success: GuestShareCreateResult,
@@ -3532,6 +3582,11 @@ export const WsRpcGroup = RpcGroup.make(
   WsMaestroDecidePlanRpc,
   WsMaestroAnswerAskRpc,
   WsMaestroDeleteDecisionRpc,
+  WsProjectRulesSubscribeRpc,
+  WsProjectRulesSetFolderRpc,
+  WsProjectRulesAnswerRpc,
+  WsProjectRulesRetrySuggestionRpc,
+  WsProjectRulesStartInterviewRpc,
   WsScheduledTasksUpsertRpc,
   WsScheduledTasksSetEnabledRpc,
   WsScheduledTasksDeleteRpc,

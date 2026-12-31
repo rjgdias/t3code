@@ -1,3 +1,4 @@
+import { PROJECT_RULE_FILES, PROJECT_RULES_ROOT } from "@t3tools/contracts/projectRules";
 import { TEAMMATE_MEMORY_ROOT } from "@t3tools/contracts/secondBrain";
 
 const PATH_MAX_LENGTH = 1024;
@@ -43,6 +44,14 @@ export const isPortablePath = (value: string): boolean => !/[<>"|?*]/.test(value
 /** Compares names the way note links do: any letter case, and composed or decomposed accents. */
 export const nameKey = (value: string): string => value.normalize("NFC").toLowerCase();
 
-/** Notes that teammates are given in every conversation, where a secret must never end up. */
-export const isTeammateMemoryPath = (value: string): boolean =>
-  nameKey(value).startsWith(`${nameKey(TEAMMATE_MEMORY_ROOT)}/`);
+const RULE_FILES = new Set(Object.values(PROJECT_RULE_FILES));
+
+/** `Regras/<project>/metas.md`. Anything else under `Regras` is the user's own. */
+const isProjectRulePath = (value: string): boolean => {
+  const [root, , file, ...rest] = nameKey(value).split("/");
+  return root === nameKey(PROJECT_RULES_ROOT) && RULE_FILES.has(file ?? "") && rest.length === 0;
+};
+
+/** Notes that agents are given in every conversation, where a secret must never end up. */
+export const isGivenToAgents = (value: string): boolean =>
+  nameKey(value).startsWith(`${nameKey(TEAMMATE_MEMORY_ROOT)}/`) || isProjectRulePath(value);

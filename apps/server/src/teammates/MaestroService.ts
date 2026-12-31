@@ -48,6 +48,7 @@ import {
   jobMessage,
   noticeMessage,
   planNeedsApproval,
+  waitsForApproval,
 } from "./maestro.logic.ts";
 import * as MaestroStore from "./MaestroStore.ts";
 import type { MaestroData } from "./MaestroStore.ts";
@@ -183,7 +184,7 @@ const make = Effect.gen(function* () {
   const settleAsks = Effect.gen(function* () {
     const { asks, plans } = yield* store.read;
     for (const request of yield* requestStore.list) {
-      if (request.status !== "needs-decision" || request.decision?.reason !== "approval") continue;
+      if (request.status !== "needs-decision" || !waitsForApproval(request)) continue;
       const askId = MaestroAskId.make(request.askId ?? request.id);
       const ask = asks.find(({ id }) => id === askId);
       if (ask?.status === "open") continue;
@@ -199,12 +200,12 @@ const make = Effect.gen(function* () {
         threadId: plan.threadId,
         requestId: request.id,
         planId: plan.id,
-        person: request.decision.person,
+        person: request.decision!.person,
         projectTitle:
           plan.jobs.find(({ requestId }) => requestId === request.id)?.projectTitle ?? null,
         askerThreadId: request.runs.at(-1)?.threadId ?? plan.threadId,
         action: "other",
-        description: request.decision.summary,
+        description: request.decision!.summary,
         listed: false,
         status: "open",
         createdAt: at,

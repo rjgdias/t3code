@@ -401,7 +401,7 @@ export class SecondBrainSecretRefusedError extends Schema.TaggedError<SecondBrai
   {},
 ) {
   override get message(): string {
-    return "The text looks like it holds a password, key or token, which a teammate's memory must not keep. Nothing was saved.";
+    return "The text looks like it holds a password, key or token, which notes that agents are given must not keep. Nothing was saved.";
   }
 }
 

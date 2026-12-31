@@ -31,6 +31,10 @@ const oneLine = (text: string) => text.replaceAll(/\s+/g, " ").trim();
 const isInFlight = ({ status }: MaestroJob) =>
   status === "sending" || status === "queued" || status === "working" || status === "needs-you";
 
+/** Waits for the user's yes, and not for an answer about the project's rules. */
+export const waitsForApproval = ({ decision }: Pick<StoredTeammateRequest, "decision">) =>
+  decision?.reason === "approval" && decision.questionId === undefined;
+
 /** The job a cycle of `after` goes through, if there is one. */
 export function dependencyCycle(
   jobs: ReadonlyArray<{ readonly id: string; readonly after: ReadonlyArray<string> }>,
@@ -118,9 +122,11 @@ function jobNotice(
           lost: "T3 Code lost track of it",
         }[job.reason ?? "lost"]
       : job.status === "needs-you"
-        ? request?.decision?.reason === "approval"
-          ? "they asked for a yes to one action, and the user sees the card in this conversation"
-          : "the teammates reached their limit or disagree, and the user sees the buttons on the plan"
+        ? request?.decision?.questionId !== undefined
+          ? "they asked the user something the project's rules do not answer, and the user sees the question"
+          : request?.decision?.reason === "approval"
+            ? "they asked for a yes to one action, and the user sees the card in this conversation"
+            : "the teammates reached their limit or disagree, and the user sees the buttons on the plan"
         : (job.error ?? "");
   const answer =
     job.status === "needs-you" || job.status === "not-done"
@@ -229,6 +235,12 @@ export function advancePlans(data: MaestroData, world: World): Step {
         return { ...job, status: "not-done", reason };
       });
     }
+    jobs = jobs.map((job) =>
+      isMaestroJobOver(job) &&
+      !plan.jobs.some((before) => before.id === job.id && isMaestroJobOver(before))
+        ? { ...job, endedAt: world.now }
+        : job,
+    );
     const same = jobs.every((job, index) => job === plan.jobs[index]);
     const status = ended
       ? plan.status
@@ -283,7 +295,7 @@ export function advancePlans(data: MaestroData, world: World): Step {
     const waits =
       ask.requestId === null
         ? maestro !== undefined
-        : request?.status === "needs-decision" && request.decision?.reason === "approval";
+        : request?.status === "needs-decision" && waitsForApproval(request);
     return waits ? ask : { ...ask, status: "gone" as const, updatedAt: world.now };
   });
 

@@ -69,6 +69,12 @@ export const TeammateRequestDecision = Schema.Struct({
   /** Who stopped, and who goes on if the person says so. */
   person: TeammateRequestPerson,
   summary: Schema.String,
+  /**
+   * An `approval` that is really a question about the project's rules: `projectRules.answer` settles
+   * it. Not a reason of its own, because an older client refuses the whole list over one it does
+   * not know.
+   */
+  questionId: Schema.optionalKey(Schema.String),
 });
 export type TeammateRequestDecision = typeof TeammateRequestDecision.Type;
 

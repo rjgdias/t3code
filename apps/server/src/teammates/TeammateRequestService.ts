@@ -10,6 +10,7 @@ import type {
   OrchestrationV2ThreadShell,
 } from "@t3tools/contracts/orchestrationV2";
 import { isMaestro } from "@t3tools/contracts/maestro";
+import { PROJECT_RULES_ANSWER_MESSAGE_PREFIX } from "@t3tools/contracts/projectRules";
 import type { Teammate, TeammateId } from "@t3tools/contracts/teammate";
 import {
   isTeammateRequestOpen,
@@ -137,6 +138,21 @@ export class TeammateRequestService extends Context.Service<
       readonly summary: string;
       readonly askId: string;
     }) => Effect.Effect<StoredTeammateRequest, TeammateRequestError>;
+    /**
+     * The same pause for a question about the project's rules. Null when the sender works on no job
+     * of the Maestro, so there is nothing to pause.
+     */
+    readonly askQuestion: (input: {
+      readonly senderThreadId: ThreadId;
+      readonly summary: string;
+      readonly questionId: string;
+    }) => Effect.Effect<StoredTeammateRequest | null, TeammateRequestError>;
+    /** `answerApproval` for that question. An answer to an earlier one settles nothing. */
+    readonly answerQuestion: (
+      id: TeammateRequestId,
+      questionId: string,
+      text: string,
+    ) => Effect.Effect<void, TeammateRequestError>;
     /** Gives the person's answer to whoever asked. Does nothing once the job no longer waits. */
     readonly answerApproval: (
       id: TeammateRequestId,
@@ -745,7 +761,7 @@ const make = Effect.gen(function* () {
     if (decision.reason === "approval") {
       return yield* new TeammateRequestError({
         reason: "not-allowed",
-        message: "Answer this with yes or no on its card.",
+        message: "Answer this on its card.",
       });
     }
     if (action === "end") return yield* stop(id);
@@ -1078,9 +1094,12 @@ const make = Effect.gen(function* () {
     yield* deliver(input.id);
   }, Effect.uninterruptible);
 
-  const askApproval: TeammateRequestService["Service"]["askApproval"] = Effect.fn(
-    "TeammateRequestService.askApproval",
-  )(function* ({ senderThreadId, summary, askId }) {
+  /** Null when the sender works on no job of the Maestro. */
+  const pauseJob = Effect.fn("TeammateRequestService.pauseJob")(function* (
+    senderThreadId: ThreadId,
+    summary: string,
+    waitsFor: { readonly askId: string } | { readonly questionId: string },
+  ) {
     const sender = yield* readSender(senderThreadId, yield* teammateStore.list);
     const at = yield* now;
     return yield* store.modify((requests) => {
@@ -1091,11 +1110,7 @@ const make = Effect.gen(function* () {
         current.planId === undefined ||
         !isTeammateRequestOpen(current)
       ) {
-        return Effect.fail(
-          refusal(
-            "You are not working on a job from the Maestro. Ask the user in your answer instead.",
-          ),
-        );
+        return Effect.succeed([null, requests] as const);
       }
       if (current.status === "needs-decision") {
         return Effect.fail(refusal("This job already waits for the user. End your turn."));
@@ -1107,8 +1122,9 @@ const make = Effect.gen(function* () {
           reason: "approval",
           person: personOf(sender.teammate),
           summary: cut(summary.trim(), SUMMARY_MAX_CHARS),
+          ...("questionId" in waitsFor ? { questionId: waitsFor.questionId } : {}),
         },
-        askId,
+        ...("askId" in waitsFor ? { askId: waitsFor.askId } : {}),
         updatedAt: at,
       };
       return Effect.succeed([
@@ -1118,11 +1134,31 @@ const make = Effect.gen(function* () {
     });
   });
 
-  const answerApproval: TeammateRequestService["Service"]["answerApproval"] = Effect.fn(
-    "TeammateRequestService.answerApproval",
-  )(function* (id, text) {
+  const askApproval: TeammateRequestService["Service"]["askApproval"] = Effect.fn(
+    "TeammateRequestService.askApproval",
+  )(function* ({ senderThreadId, summary, askId }) {
+    const paused = yield* pauseJob(senderThreadId, summary, { askId });
+    if (paused !== null) return paused;
+    return yield* refusal(
+      "You are not working on a job from the Maestro. Ask the user in your answer instead.",
+    );
+  });
+
+  const askQuestion: TeammateRequestService["Service"]["askQuestion"] = ({
+    senderThreadId,
+    summary,
+    questionId,
+  }) => pauseJob(senderThreadId, summary, { questionId });
+
+  const resumeJob = Effect.fn("TeammateRequestService.resumeJob")(function* (
+    id: TeammateRequestId,
+    questionId: string | undefined,
+    text: string,
+  ) {
     yield* update(id, (current) =>
-      current.status !== "needs-decision" || current.decision?.reason !== "approval"
+      current.status !== "needs-decision" ||
+      current.decision?.reason !== "approval" ||
+      current.decision.questionId !== questionId
         ? current
         : {
             ...current,
@@ -1132,7 +1168,9 @@ const make = Effect.gen(function* () {
             outgoing: {
               teammateId: current.decision.person.teammateId,
               messageId: MessageId.make(
-                `message:teammate-request:${id}:answer:${current.runs.length}`,
+                questionId === undefined
+                  ? `message:teammate-request:${id}:answer:${current.runs.length}`
+                  : `${PROJECT_RULES_ANSWER_MESSAGE_PREFIX}${questionId}`,
               ),
               attempt: 0,
               text,
@@ -1143,6 +1181,10 @@ const make = Effect.gen(function* () {
     );
     yield* deliver(id);
   }, Effect.uninterruptible);
+
+  const answerApproval: TeammateRequestService["Service"]["answerApproval"] = (id, text) =>
+    resumeJob(id, undefined, text);
+  const answerQuestion: TeammateRequestService["Service"]["answerQuestion"] = resumeJob;
 
   /** Every request that is open or ended a short while ago, for the canvas of all projects. */
   const allChanges = store.changes.pipe(
@@ -1231,7 +1273,9 @@ const make = Effect.gen(function* () {
     askDecision,
     sendJob,
     askApproval,
+    askQuestion,
     answerApproval,
+    answerQuestion,
   });
 });
 

@@ -3,8 +3,8 @@ import type { Teammate } from "@t3tools/contracts/teammate";
 
 import { isNoteSegment, nameKey } from "../secondBrain/notePaths.ts";
 
-/** The teammate's name as a folder Windows, macOS and note links all accept. */
-const folderName = (name: string): string => {
+/** A name as a folder Windows, macOS and note links all accept. `fallback` heads one that is not. */
+export const noteFolderName = (name: string, fallback: string): string => {
   const cleaned = name
     .toWellFormed()
     .normalize("NFC")
@@ -12,13 +12,13 @@ const folderName = (name: string): string => {
     .replaceAll(/\s+/g, " ")
     .replace(/^[. ]+/, "")
     .replace(/[. ]+$/, "");
-  if (cleaned === "") return "Colega";
-  return isNoteSegment(cleaned) ? cleaned : `Colega ${cleaned}`;
+  if (cleaned === "") return fallback;
+  return isNoteSegment(cleaned) ? cleaned : `${fallback} ${cleaned}`;
 };
 
 /** The first folder for this name that is not taken: `Colegas/Lia`, then `Colegas/Lia 2`. */
 export function freeMemoryFolder(name: string, isTaken: (folder: string) => boolean): string {
-  const base = `${TEAMMATE_MEMORY_ROOT}/${folderName(name)}`;
+  const base = `${TEAMMATE_MEMORY_ROOT}/${noteFolderName(name, "Colega")}`;
   for (let count = 1; ; count += 1) {
     const folder = count === 1 ? base : `${base} ${count}`;
     if (!isTaken(folder)) return folder;

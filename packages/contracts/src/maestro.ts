@@ -126,6 +126,8 @@ export const MaestroJob = Schema.Struct({
     Schema.Literals(["teammate-gone", "project-gone", "dependency", "maestro-gone", "lost"]),
   ),
   error: Schema.NullOr(Schema.String),
+  /** When it was over. Unset before this was kept, and while it is not. */
+  endedAt: Schema.optionalKey(IsoDateTime),
 });
 export type MaestroJob = typeof MaestroJob.Type;
 

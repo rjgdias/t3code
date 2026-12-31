@@ -187,6 +187,8 @@ import * as HomeWidgets from "./homeWidgets.ts";
 import * as SecondBrain from "./secondBrain/SecondBrain.ts";
 import * as NoteSync from "./secondBrain/sync/NoteSync.ts";
 import * as MaestroService from "./teammates/MaestroService.ts";
+import * as ProjectRules from "./projectRules/ProjectRules.ts";
+import * as ProjectRulesService from "./projectRules/ProjectRulesService.ts";
 import * as TeammateEventService from "./teammates/TeammateEventService.ts";
 import * as TeammateMemory from "./teammates/TeammateMemory.ts";
 import * as TeammateRequestService from "./teammates/TeammateRequestService.ts";
@@ -3513,6 +3515,8 @@ const layerWsRpc = (
         const teammateRequests = yield* TeammateRequestService.TeammateRequestService;
         const teammateEvents = yield* TeammateEventService.TeammateEventService;
         const maestro = yield* MaestroService.MaestroService;
+        const projectRules = yield* ProjectRules.ProjectRules;
+        const projectRulesQuestions = yield* ProjectRulesService.ProjectRulesService;
         const workflows = yield* Workflows.Workflows;
         const workflowDefinitions = yield* WorkflowRuntime.WorkflowDefinitions;
         // The service's messages are built from its own attributes, so they are safe to send.
@@ -4167,6 +4171,13 @@ const layerWsRpc = (
           [WS_METHODS.maestroDecidePlan]: (input) => maestro.decidePlan(input),
           [WS_METHODS.maestroAnswerAsk]: (input) => maestro.answerAsk(input),
           [WS_METHODS.maestroDeleteDecision]: (input) => maestro.deleteDecision(input),
+          [WS_METHODS.projectRulesSubscribe]: (input) => projectRulesQuestions.changes(input),
+          [WS_METHODS.projectRulesSetFolder]: (input) => projectRules.setFolder(input),
+          [WS_METHODS.projectRulesAnswer]: (input) => projectRulesQuestions.answer(input),
+          [WS_METHODS.projectRulesRetrySuggestion]: (input) =>
+            projectRulesQuestions.retrySuggestion(input),
+          [WS_METHODS.projectRulesStartInterview]: (input) =>
+            projectRulesQuestions.startInterview(input),
           [WS_METHODS.homeWidgetsDelete]: (input) =>
             Effect.annotateCurrentSpan({ "home_widget.id": input.id }).pipe(
               Effect.andThen(homeWidgets.delete(input.id)),
