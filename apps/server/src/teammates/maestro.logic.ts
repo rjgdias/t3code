@@ -9,7 +9,7 @@ import {
   type MaestroPlan,
   type MaestroPreferences,
 } from "@t3tools/contracts/maestro";
-import { MaestroPairId } from "@t3tools/contracts/maestroPair";
+import { type MaestroPair, MaestroPairId } from "@t3tools/contracts/maestroPair";
 import type { Teammate, TeammateRole } from "@t3tools/contracts/teammate";
 import { TeammateRequestId } from "@t3tools/contracts/teammateRequest";
 import { graphemePrefix } from "@t3tools/shared/graphemes";
@@ -175,6 +175,15 @@ function whereIs(pair: StoredPair): string | null {
     : `the branch \`${folder.branch}\`, in the folder ${folder.path}`;
 }
 
+/** The reviewers prefer different versions, though neither found anything wrong with one. */
+export const isTie = ({ reviewers }: Pick<MaestroPair, "reviewers">): boolean => {
+  const votes = reviewers.flatMap(({ vote }) => (vote === null ? [] : [vote]));
+  return (
+    new Set(votes.map(({ preferred }) => preferred)).size > 1 &&
+    votes.every(({ defects }) => defects.length === 0)
+  );
+};
+
 function pairNotice(pair: StoredPair, guarded: boolean): ReadonlyArray<string> {
   const where = whereIs(pair);
   const missing = [...pair.writers, ...pair.reviewers].filter(({ error }) => error !== null);
@@ -182,6 +191,14 @@ function pairNotice(pair: StoredPair, guarded: boolean): ReadonlyArray<string> {
     ...(pair.kind === "pair" && missing.length > 0
       ? [
           `Not everyone finished: ${missing.map(({ person }) => quoteUpdate(oneLine(person.name))).join(", ")}. Tell the user.`,
+        ]
+      : []),
+    ...(pair.kind === "pair" &&
+    pair.phase === "chosen" &&
+    pair.chosenBy === "reviewers" &&
+    isTie(pair)
+      ? [
+          "The reviewers found nothing wrong with either version and preferred different ones, so one was taken without asking. Tell the user.",
         ]
       : []),
     ...(where === null

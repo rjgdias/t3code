@@ -6,7 +6,7 @@ import {
   type PairVersion,
 } from "@t3tools/contracts/maestroPair";
 
-import { oneLine, quoteUpdate } from "./maestro.logic.ts";
+import { isTie, oneLine, quoteUpdate } from "./maestro.logic.ts";
 
 export type RoundOutcome =
   | { readonly next: "chosen"; readonly version: PairVersion; readonly by: "reviewers" | "only" }
@@ -31,6 +31,14 @@ export function roundOutcome(pair: Reviewed): RoundOutcome {
   if (votes.length === 0) return { next: "needs-person", question: "no-review" };
   const versions = finishedVersions(pair);
   const only = versions.length === 1 ? versions[0]! : null;
+  if (only === null && isTie(pair)) {
+    // Both are good, so the person is not asked about a matter of taste.
+    const good = pair.writers.find(
+      ({ commit, checks }) =>
+        commit !== null && checks.every(({ outcome }) => outcome === "passed"),
+    );
+    if (good !== undefined) return { next: "chosen", version: good.version, by: "reviewers" };
+  }
   const choices = new Set(votes.map(({ preferred }) => only ?? preferred));
   const [version] = choices;
   if (choices.size !== 1 || version === null || version === undefined) {

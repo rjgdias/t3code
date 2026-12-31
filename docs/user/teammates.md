@@ -80,7 +80,7 @@ For work that is costly to get wrong, the Maestro can suggest a pair: two teamma
 **It costs almost twice as much**, or more if something needs correcting. On the plan, select **Use only one** to go back to a single teammate, or **Ask for two** for a job that did not suggest it. When the team lacks someone, one does the work and the plan says who is missing.
 
 - **At most two rounds.** If the reviewers prefer the same version and find any defect in it, even a light one, its author corrects it once and it is reviewed again.
-- **You decide when they do not.** If the reviewers disagree, a serious defect is left, or the author cannot correct what was found, a card shows both versions, what each reviewer said, and the code. Choose one, or end without choosing.
+- **You decide when they do not.** If the reviewers disagree and one found a defect, a serious defect is left, or the author cannot correct what was found, a card shows both versions, what each reviewer said, and the code. Choose one, or end without choosing. When they only prefer different versions and find nothing wrong with either, one is taken without asking you, and the Maestro says so.
 - **The other version is kept** until you discard it from the job on the board.
 - **If one of them fails**, the others go on and the card says so.
 

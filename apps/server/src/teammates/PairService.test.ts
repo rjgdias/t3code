@@ -78,7 +78,12 @@ it("decides a round from the votes that arrived, and asks the person for the res
     [[1, [vote(1, light), vote(1, serious)]], { next: "fixing", version: 1 }],
     [[2, [vote(1, light), vote(1)]], { next: "chosen", version: 1 }],
     [[2, [vote(1, serious), vote(1)]], { next: "needs-person", question: "serious-defect" }],
-    [[1, [vote(1), vote(2)]], { next: "needs-person", question: "disagreement" }],
+    [
+      [1, [vote(1), vote(2, defect(1, "light"))]],
+      { next: "needs-person", question: "disagreement" },
+    ],
+    // Nothing is wrong with either, so it is no question for the person.
+    [[1, [vote(2), vote(1)]], { next: "chosen", version: 1, by: "reviewers" }],
     [[1, [vote(2), null]], { next: "chosen", version: 2 }],
     [[1, [null, null]], { next: "needs-person", question: "no-review" }],
     [[1, [vote(null), vote(null)], [2]], { next: "chosen", version: 2, by: "only" }],
