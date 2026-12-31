@@ -63,6 +63,7 @@ import { LANDSCAPE_THEMES } from "@t3tools/shared/landscapeThemes";
 import {
   EMBEDDED_WALLPAPER_IMAGE,
   parseThemeWallpaper,
+  solveSidebarLandscape,
   solveThemeSidebar,
   solveThemeWallpaper,
   storedWallpaperId,
@@ -586,6 +587,7 @@ function applyContextChipVariables(
 const WALLPAPER_VARIABLES = {
   textScrim: "--theme-wallpaper-text-scrim",
   edgeScrim: "--theme-wallpaper-edge-scrim",
+  sidebarScrim: "--theme-wallpaper-sidebar-scrim",
   position: "--theme-wallpaper-position",
   primary: "--theme-wallpaper-primary",
   info: "--theme-wallpaper-info",
@@ -593,7 +595,10 @@ const WALLPAPER_VARIABLES = {
   orange: "--theme-wallpaper-orange",
   purple: "--theme-wallpaper-purple",
   guest: "--theme-wallpaper-guest",
-} as const satisfies Record<ThemeWallpaperAccent | "textScrim" | "edgeScrim" | "position", string>;
+} as const satisfies Record<
+  ThemeWallpaperAccent | "textScrim" | "edgeScrim" | "sidebarScrim" | "position",
+  string
+>;
 
 const SIDEBAR_VARIABLES = {
   veil: "--theme-sidebar-veil",
@@ -658,6 +663,10 @@ function applyThemeColors(
   root.dataset.themeWallpaper = "";
   root.style.setProperty(WALLPAPER_VARIABLES.textScrim, scrim(paint.textOpacity));
   root.style.setProperty(WALLPAPER_VARIABLES.edgeScrim, scrim(paint.edgeOpacity));
+  root.style.setProperty(
+    WALLPAPER_VARIABLES.sidebarScrim,
+    scrim(solveSidebarLandscape(painted, appearance, wallpaper)),
+  );
   root.style.setProperty(
     WALLPAPER_VARIABLES.position,
     `${wallpaper.positionX}% ${wallpaper.positionY}%`,

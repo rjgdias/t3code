@@ -176,6 +176,48 @@ export function solveThemeWallpaper(
   };
 }
 
+/**
+ * How strongly the image can show at the foot of a sidebar in the theme's own colors, which stay as
+ * they are: text keeps its contrast over the image's worst pixel, on every row surface.
+ */
+export function solveSidebarLandscape(
+  colors: ThemeColors,
+  appearance: ThemeAppearance,
+  wallpaper: ThemeWallpaper,
+): number {
+  const over = (value: string, under: ThemeRgbColor): ThemeRgbColor => {
+    const parsed = parseThemeColor(value);
+    if (!parsed) return under;
+    return mixThemeRgbColors(under, themeOklchToRgb(parsed.color), parsed.alpha);
+  };
+  const base = over(colors.sidebar, { r: 128, g: 128, b: 128 });
+  const fixed = FIXED_TEXT_COLORS[appearance];
+  const texts = [
+    colors.sidebarForeground,
+    colors.sidebarMutedForeground,
+    colors.errorForeground,
+    colors.warningForeground,
+    fixed.info,
+    fixed.success,
+  ].map((value) => over(value, base));
+  const extremes = [wallpaper.darkest, wallpaper.lightest].map((value) => over(value, base));
+  const isReadable = (opacity: number) =>
+    extremes.every((extreme) => {
+      const sidebar = mixThemeRgbColors(base, extreme, opacity);
+      return [
+        sidebar,
+        over(colors.sidebarRowHover, sidebar),
+        over(colors.sidebarRowActive, sidebar),
+        over(colors.sidebarRowSelected, sidebar),
+      ].every((surface) =>
+        texts.every((color) => themeContrastRatio(color, surface) >= MIN_CONTRAST),
+      );
+    });
+  let opacity = 0;
+  while (opacity < 100 && isReadable((opacity + 1) / 100)) opacity += 1;
+  return (opacity / 100) * (wallpaper.intensity / 100);
+}
+
 /** Roles the sidebar draws with, as text, and the focus ring it draws around them. */
 export type ThemeSidebarAccent = "error" | "warning" | "info" | "success" | "focus";
 

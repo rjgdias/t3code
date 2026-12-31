@@ -48,12 +48,12 @@ import { CollapsibleSectionHeader } from "../ui/collapsible-section-header";
 import { Menu, MenuTrigger } from "../ui/menu";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { SidebarGroup, useSidebarMobile } from "../ui/sidebar";
+import { useOpenTeammate } from "./sidebarTeammates";
 import { openTeammateDialog, projectOfThread } from "./teammateDialogStore";
 import { TeammateCrown } from "./TeammateCrown";
 import { TeammateFace, TEAMMATE_STATE_LABELS, TeammateStateIcon } from "./TeammateFace";
 import { TeammateMenuPopup } from "./TeammateMenu";
 import { useCreateMaestro } from "./useCreateMaestro";
-import { useTeammateActions } from "./useTeammateActions";
 
 const COLLAPSED_TEAMMATES = 4;
 const COLLAPSED_THREADS = 3;
@@ -260,7 +260,7 @@ function TeammateRow(props: {
   const teamId = useId();
   const { entry, routeThreadKey } = props;
   const { teammate, openThreads, state } = entry;
-  const actions = useTeammateActions();
+  const openTeammate = useOpenTeammate();
   const [menuOpen, setMenuOpen] = useState(false);
   const active =
     routeThreadKey === scopedThreadKey(scopeThreadRef(entry.environmentId, teammate.mainThreadId));
@@ -308,7 +308,7 @@ function TeammateRow(props: {
               onKeyDown={openContextMenuFromKeyboard}
               onClick={() => {
                 props.onNavigate();
-                void actions.openConversation(entry);
+                openTeammate(entry);
               }}
               className={rowButtonClassName}
             />

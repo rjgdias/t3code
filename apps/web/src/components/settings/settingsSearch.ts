@@ -541,6 +541,18 @@ const SETTINGS_ROWS = [
     searchTerms: [msg("hide show sidebar tabs pull requests issues usage")],
   },
   {
+    id: "sidebar-teammates-view",
+    title: msg("Teammates in the sidebar"),
+    to: "/settings/general",
+    searchTerms: [msg("agents list rows faces strip")],
+  },
+  {
+    id: "sidebar-project-rules",
+    title: msg("Project rules in the sidebar"),
+    to: "/settings/general",
+    searchTerms: [msg("principles goals research hide show")],
+  },
+  {
     id: "project-order",
     title: msg("Project order"),
     to: "/settings/general",
@@ -1879,7 +1891,14 @@ const SETTINGS_SUBSECTIONS = {
   },
   sidebar: {
     title: msg("Sidebar"),
-    rows: ["navigation-entries", "project-grouping", "project-order", "working-shelf"],
+    rows: [
+      "navigation-entries",
+      "sidebar-teammates-view",
+      "sidebar-project-rules",
+      "project-grouping",
+      "project-order",
+      "working-shelf",
+    ],
   },
   confirmations: {
     title: msg("Confirmations"),

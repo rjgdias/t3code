@@ -1,19 +1,12 @@
-import {
-  parseScopedThreadKey,
-  scopedThreadKey,
-  scopeThreadRef,
-} from "@t3tools/client-runtime/environment";
+import { parseScopedThreadKey } from "@t3tools/client-runtime/environment";
 import {
   limitTeammateRows,
-  moveTeammate,
-  orderTeammates,
   type TeammateEntry,
   type TeammateState,
 } from "@t3tools/client-runtime/state/teammates";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import { isMaestro } from "@t3tools/contracts/maestro";
 import { useNavigate } from "@tanstack/react-router";
-import * as Schema from "effect/Schema";
 import { part, plural, T, useGT, useMessages } from "gt-react";
 import {
   ArrowLeftIcon,
@@ -21,31 +14,30 @@ import {
   CircleAlertIcon,
   CrownIcon,
   EllipsisIcon,
+  ListIcon,
   PlusIcon,
   Settings2Icon,
+  SmileIcon,
 } from "lucide-react";
 import { type ComponentProps, useRef, useState } from "react";
 
-import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { observeSlots } from "../../lib/observeSlots";
 import { cn } from "../../lib/utils";
 import { readThreadShell } from "../../state/entities";
 import { useEnvironmentsWithScope } from "../../state/session";
-import { useTeammateEnvironments, useTeammates } from "../../state/teammates";
+import { useTeammateEnvironments } from "../../state/teammates";
 import { textDirection } from "../../textDirection";
+import { useTeammatesView } from "../sidebar/sidebarExtras";
 import { Button } from "../ui/button";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { useSidebarMobile } from "../ui/sidebar";
+import { useOpenTeammate, useSidebarTeammates } from "./sidebarTeammates";
 import { openTeammateDialog, projectOfThread } from "./teammateDialogStore";
 import { useCrownLabel } from "./TeammateCrown";
 import { TeammateFace, TEAMMATE_STATE_LABELS, TeammateStateIcon } from "./TeammateFace";
 import { TeammateMenuItems } from "./TeammateMenu";
 import { useCreateMaestro } from "./useCreateMaestro";
-import { useTeammateActions } from "./useTeammateActions";
-
-const Order = Schema.Array(Schema.String);
-const NO_ORDER: typeof Order.Type = [];
 
 /** Null without a machine that would take a new teammate. */
 export function useCreateTeammate(
@@ -62,6 +54,52 @@ export function useCreateTeammate(
     const thread = routeThreadKey === null ? null : parseScopedThreadKey(routeThreadKey);
     openTeammateDialog({ kind: "create", ...projectOfThread(thread && readThreadShell(thread)) });
   };
+}
+
+/** What both views of the teammates offer besides the teammates themselves. */
+export function SidebarTeammatesMenuItems(props: {
+  readonly excludedEnvironmentIds: ReadonlySet<string>;
+  readonly routeThreadKey: string | null;
+}) {
+  const navigate = useNavigate();
+  const { isMobile, setOpenMobile } = useSidebarMobile();
+  const createTeammate = useCreateTeammate(props.excludedEnvironmentIds, props.routeThreadKey);
+  const createMaestro = useCreateMaestro(props.excludedEnvironmentIds);
+  const [view, setView] = useTeammatesView();
+  return (
+    <>
+      {createTeammate ? (
+        <MenuItem onClick={createTeammate}>
+          <PlusIcon />
+          <T>New teammate</T>
+        </MenuItem>
+      ) : null}
+      {createMaestro ? (
+        <MenuItem
+          onClick={() => {
+            if (isMobile) setOpenMobile(false);
+            createMaestro();
+          }}
+        >
+          <CrownIcon />
+          <T context="title and button, makes the environment's Maestro">Create the Maestro</T>
+        </MenuItem>
+      ) : null}
+      <MenuItem onClick={() => setView(view === "rows" ? "faces" : "rows")}>
+        {view === "rows" ? <SmileIcon /> : <ListIcon />}
+        {view === "rows" ? <T>Show as faces</T> : <T>Show as a list</T>}
+      </MenuItem>
+      <MenuItem
+        onClick={() => {
+          if (isMobile) setOpenMobile(false);
+          void navigate({ to: "/settings/teammates" });
+        }}
+      >
+        <Settings2Icon />
+        <T>Manage teammates</T>
+      </MenuItem>
+    </>
+  );
 }
 
 function StateBadge({ state }: { readonly state: TeammateState }) {
@@ -138,39 +176,17 @@ export function TeammatesStrip(props: {
 }) {
   const gt = useGT();
   const m = useMessages();
-  const navigate = useNavigate();
-  const { isMobile, setOpenMobile } = useSidebarMobile();
-  const { openConversation } = useTeammateActions();
-  const createTeammate = useCreateTeammate(props.excludedEnvironmentIds, props.routeThreadKey);
-  const createMaestro = useCreateMaestro(props.excludedEnvironmentIds);
-  const [order, setOrder] = useLocalStorage("t3code:sidebar:teammate-order", NO_ORDER, Order);
+  const open = useOpenTeammate();
+  const { entries, isOpen, canMove, move } = useSidebarTeammates(props);
   const [fitting, setFitting] = useState(6);
   const slotRef = useRef<HTMLSpanElement>(null);
   const [menu, setMenu] = useState<{ readonly key: string; readonly anchor: Element } | null>(null);
-  const teammates = useTeammates();
-  const entries = orderTeammates(
-    teammates.filter(
-      ({ environmentId, teammate }) =>
-        !teammate.hidden && !props.excludedEnvironmentIds.has(environmentId),
-    ),
-    order,
-  );
   if (entries.length === 0) return null;
 
-  const isOpen = (entry: TeammateEntry) =>
-    props.routeThreadKey !== null &&
-    scopedThreadKey(scopeThreadRef(entry.environmentId, entry.teammate.mainThreadId)) ===
-      props.routeThreadKey;
   const isWaiting = (entry: TeammateEntry) => entry.state === "waiting";
   const shown = limitTeammateRows(entries, { limit: fitting, isOpen, isWaiting });
   const rest = entries.filter((entry) => !shown.includes(entry));
   const waiting = rest.filter(isWaiting).length;
-  const open = (entry: TeammateEntry) => {
-    if (isMobile) setOpenMobile(false);
-    void openConversation(entry);
-  };
-  // The Maestro is always first, so it has no place to move to.
-  const keys = entries.filter(({ teammate }) => !isMaestro(teammate)).map(({ key }) => key);
   const menuEntry = entries.find(({ key }) => key === menu?.key);
   const moreLabel =
     waiting > 0
@@ -213,17 +229,11 @@ export function TeammatesStrip(props: {
               {isMaestro(menuEntry.teammate) ? null : (
                 <>
                   <MenuSeparator />
-                  <MenuItem
-                    disabled={keys[0] === menuEntry.key}
-                    onClick={() => setOrder(moveTeammate(keys, order, menuEntry.key, -1))}
-                  >
+                  <MenuItem disabled={!canMove(menuEntry, -1)} onClick={() => move(menuEntry, -1)}>
                     <ArrowLeftIcon />
                     <T>Move left</T>
                   </MenuItem>
-                  <MenuItem
-                    disabled={keys.at(-1) === menuEntry.key}
-                    onClick={() => setOrder(moveTeammate(keys, order, menuEntry.key, 1))}
-                  >
+                  <MenuItem disabled={!canMove(menuEntry, 1)} onClick={() => move(menuEntry, 1)}>
                     <ArrowRightIcon />
                     <T>Move right</T>
                   </MenuItem>
@@ -269,32 +279,7 @@ export function TeammatesStrip(props: {
             </MenuItem>
           ))}
           {rest.length > 0 ? <MenuSeparator /> : null}
-          {createTeammate ? (
-            <MenuItem onClick={createTeammate}>
-              <PlusIcon />
-              <T>New teammate</T>
-            </MenuItem>
-          ) : null}
-          {createMaestro ? (
-            <MenuItem
-              onClick={() => {
-                if (isMobile) setOpenMobile(false);
-                createMaestro();
-              }}
-            >
-              <CrownIcon />
-              <T context="title and button, makes the environment's Maestro">Create the Maestro</T>
-            </MenuItem>
-          ) : null}
-          <MenuItem
-            onClick={() => {
-              if (isMobile) setOpenMobile(false);
-              void navigate({ to: "/settings/teammates" });
-            }}
-          >
-            <Settings2Icon />
-            <T>Manage teammates</T>
-          </MenuItem>
+          <SidebarTeammatesMenuItems {...props} />
         </MenuPopup>
       </Menu>
     </div>

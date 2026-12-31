@@ -284,7 +284,10 @@ import {
 import { SidebarChromeFooter, SidebarChromeHeader } from "./sidebar/SidebarChrome";
 import { SettleAllDialog } from "./sidebar/SettleAllDialog";
 import { SidebarKindFilterChip, SidebarTopNavigation } from "./sidebar/SidebarTopNavigation";
+import { TeammateRows } from "./teammates/TeammateRows";
 import { TeammatesStrip, useCreateTeammate } from "./teammates/TeammatesStrip";
+import { ProjectRulesSection } from "./sidebar/ProjectRulesSection";
+import { useTeammatesView } from "./sidebar/sidebarExtras";
 import {
   COMPACT_ROW_LAYOUT,
   useSidebarDateSections,
@@ -4154,6 +4157,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     (canReuseCurrentProject ? shortcutLabelForCommand(keybindings, "chat.newLocal") : undefined);
   const newThreadInProjectShortcutLabel = shortcutLabelForCommand(keybindings, "chat.newLocal");
   const createTeammate = useCreateTeammate(excludedEnvironmentIds, routeRowThreadKey);
+  const [teammatesView] = useTeammatesView();
   return (
     <SidebarFolderDrop>
       {sectioned ? (
@@ -4189,7 +4193,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               if (showRecentSearches) clearSearchHighlight();
             }}
           >
-            {sectioned ? (
+            {sectioned && teammatesView === "faces" ? (
               <TeammatesStrip
                 excludedEnvironmentIds={excludedEnvironmentIds}
                 routeThreadKey={routeRowThreadKey}
@@ -4279,6 +4283,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             onOpenThread={navigateToThread}
             onThreadContextMenu={handleThreadContextMenu}
           />
+        ) : null}
+        {showThreadList && sectioned && teammatesView === "rows" ? (
+          <TeammateRows
+            excludedEnvironmentIds={excludedEnvironmentIds}
+            routeThreadKey={routeRowThreadKey}
+          />
+        ) : null}
+        {showThreadList ? (
+          <ProjectRulesSection openThread={routeThreadRef} filtered={scopedProjectGroups} />
         ) : null}
         <SidebarGroup className="flex-1" role="presentation">
           {showRecentSearches ? (
