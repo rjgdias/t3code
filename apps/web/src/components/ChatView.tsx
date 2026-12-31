@@ -1,6 +1,7 @@
 import { teammateRequestGroups } from "@t3tools/client-runtime/teammate-requests";
 import type { MaestroPlan } from "@t3tools/contracts/maestro";
 import { useMaestroCards } from "../state/maestro";
+import { useThreadRulesQuestions } from "../state/projectRules";
 import { useTeammateRequests } from "../state/teammates";
 import { MaestroResume } from "./chat/MaestroResume";
 import { maestroRevisionBannerItems, useMaestroRevision } from "./chat/maestroRevision";
@@ -3213,6 +3214,7 @@ export default function ChatView(props: ChatViewProps) {
   });
   const teammateRequests = useTeammateRequests(isServerThread ? displayedThreadRef : null);
   const maestroCards = useMaestroCards(isServerThread ? displayedThreadRef : null);
+  const rulesQuestions = useThreadRulesQuestions(isServerThread ? displayedThreadRef : null);
   const reviseMaestroPlanStable = useStableCallback((plan: MaestroPlan) => {
     useMaestroRevision.setState({ planId: plan.id });
     scheduleComposerFocusStable();
@@ -4435,6 +4437,7 @@ export default function ChatView(props: ChatViewProps) {
                     displayedThreadRef?.threadId ?? null,
                   )}
                   maestroCards={maestroCards}
+                  rulesQuestions={rulesQuestions}
                   onReviseMaestroPlan={reviseMaestroPlanStable}
                   parentThreadLink={timelineOriginLink}
                   workflowOpening={workflowOpening}

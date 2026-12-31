@@ -34,6 +34,10 @@ import {
   type MaestroAsk,
   type MaestroPlan,
 } from "@t3tools/contracts/maestro";
+import {
+  PROJECT_RULES_ANSWER_SUMMARY,
+  type ProjectRulesQuestion,
+} from "@t3tools/contracts/projectRules";
 import type { TeammateRequest } from "@t3tools/contracts/teammateRequest";
 import { renderCodexDirectivesForCopy } from "~/markdown/markdownText";
 import {
@@ -187,6 +191,8 @@ export function workEntryDisplayLabel(
   if (entry.itemType === "system_notice") return entry.label;
   if (entry.itemType === "notification" && entry.label === MAESTRO_NEWS_SUMMARY)
     return resolve(msg("News from the teammates"));
+  if (entry.itemType === "notification" && entry.label === PROJECT_RULES_ANSWER_SUMMARY)
+    return resolve(msg("Your answer about the project's rules"));
   if (entry.itemType === "reasoning" || entry.tone === "thinking") {
     const thought = entry.detail?.trim().replace(/\s+/g, " ");
     return thought || entry.label;
@@ -783,6 +789,7 @@ type MessagesTimelineRowContent =
     }
   | { kind: "maestro-plan"; id: string; createdAt: string; plan: MaestroPlan }
   | { kind: "maestro-ask"; id: string; createdAt: string; ask: MaestroAsk }
+  | { kind: "rules-question"; id: string; createdAt: string; question: ProjectRulesQuestion }
   | {
       kind: "home-widget";
       id: string;
@@ -805,13 +812,14 @@ export interface StableMessagesTimelineRowsState {
 }
 
 /**
- * Puts each message to teammates, and each plan and question of the Maestro, where it was made,
- * without splitting a work log in two.
+ * Puts each message to teammates, each plan and question of the Maestro, and each question about
+ * the project's rules where it was made, without splitting a work log in two.
  */
 export function withTeammateRows(
   rows: MessagesTimelineRow[],
   groups: ReadonlyArray<ReadonlyArray<TeammateRequest>>,
   maestro: MaestroCards | null,
+  rulesQuestions: ReadonlyArray<ProjectRulesQuestion>,
   hasMoreHistory: boolean,
 ): MessagesTimelineRow[] {
   // Older ones come with the history around them.
@@ -842,13 +850,20 @@ export function withTeammateRows(
       createdAt: ask.createdAt,
       ask,
     })),
+    ...rulesQuestions.map((question) => ({
+      kind: "rules-question" as const,
+      id: `rules-question:${question.id}`,
+      createdAt: question.createdAt,
+      question,
+    })),
   ].filter(
     (row) =>
       !oldest ||
       row.createdAt >= oldest ||
       // The user can still act on these.
       (row.kind === "maestro-plan" && isMaestroPlanOpen(row.plan)) ||
-      (row.kind === "maestro-ask" && row.ask.status === "open"),
+      (row.kind === "maestro-ask" && row.ask.status === "open") ||
+      (row.kind === "rules-question" && row.question.status === "open"),
   );
   if (placed.length === 0) return rows;
   const result = [...rows];
@@ -3596,6 +3611,9 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
 
     case "maestro-ask":
       return a.ask === (b as typeof a).ask;
+
+    case "rules-question":
+      return a.question === (b as typeof a).question;
 
     case "sent-message": {
       const bs = b as typeof a;

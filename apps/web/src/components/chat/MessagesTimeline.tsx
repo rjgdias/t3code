@@ -189,8 +189,10 @@ import { useStableHandoffRuns, useIncrementalTimelineRows, useStableRows } from 
 import { useClientSettings } from "../../hooks/useSettings";
 import type { MaestroCards } from "@t3tools/client-runtime/maestro";
 import type { MaestroPlan } from "@t3tools/contracts/maestro";
+import type { ProjectRulesQuestion } from "@t3tools/contracts/projectRules";
 import type { TeammateRequest } from "@t3tools/contracts/teammateRequest";
 import { MaestroAskCard } from "./MaestroAskCard";
+import { RulesQuestionCard } from "../central/RulesQuestionCard";
 import { MaestroPlanCard } from "./MaestroPlanCard";
 import { TeammateRequestGroup } from "./TeammateRequestCard";
 import { useAtomValue } from "@effect/atom-react";
@@ -264,6 +266,7 @@ const TIMELINE_MAINTAIN_SCROLL_AT_END = {
   },
 } as const satisfies MaintainScrollAtEndOptions;
 const EMPTY_RUN_IDS: ReadonlySet<RunId> = new Set();
+const NO_RULES_QUESTIONS: ReadonlyArray<ProjectRulesQuestion> = [];
 const NO_TEAMMATE_REQUESTS: ReadonlyArray<ReadonlyArray<TeammateRequest>> = [];
 const EMPTY_TIMELINE_ENTRIES: ReadonlyArray<TimelineEntry> = [];
 const TIMELINE_MAINTAIN_SCROLL_AT_END_SMOOTH = {
@@ -339,6 +342,8 @@ interface MessagesTimelineProps {
   teammateRequestGroups?: ReadonlyArray<ReadonlyArray<TeammateRequest>>;
   maestroCards?: MaestroCards | null;
   onReviseMaestroPlan?: ((plan: MaestroPlan) => void) | undefined;
+  /** What this thread asked because the project's rules do not say. */
+  rulesQuestions?: ReadonlyArray<ProjectRulesQuestion>;
   onOpenThread: (
     threadId: OrchestrationV2TurnItem["threadId"],
     environmentId?: EnvironmentId,
@@ -485,6 +490,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   subagentRequests,
   teammateRequestGroups = NO_TEAMMATE_REQUESTS,
   maestroCards = null,
+  rulesQuestions = NO_RULES_QUESTIONS,
   onReviseMaestroPlan,
   renderHtmlRender,
   turnItemSource,
@@ -821,6 +827,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
       rawRows,
       teammateRequestGroups,
       maestroCards,
+      rulesQuestions,
       historyControls?.hasMoreHistory === true,
     ),
     listIdentityKey,
@@ -2293,6 +2300,7 @@ const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: Time
       {row.kind === "teammate-request" ? <TeammateRequestTimelineRow row={row} /> : null}
       {row.kind === "maestro-plan" ? <MaestroPlanTimelineRow row={row} /> : null}
       {row.kind === "maestro-ask" ? <MaestroAskTimelineRow row={row} /> : null}
+      {row.kind === "rules-question" ? <RulesQuestionTimelineRow row={row} /> : null}
       {row.kind === "home-widget" ? <HomeWidgetTimelineRow /> : null}
       {row.kind === "viewed-images" ? <ViewedImagesTimelineRow row={row} /> : null}
       {row.kind === "mcp-app" ? <McpAppTimelineRow row={row} /> : null}
@@ -2327,6 +2335,17 @@ function MaestroPlanTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "ma
       plan={row.plan}
       onRevise={ctx.onReviseMaestroPlan}
     />
+  );
+}
+
+function RulesQuestionTimelineRow({
+  row,
+}: {
+  row: Extract<TimelineRow, { kind: "rules-question" }>;
+}) {
+  const ctx = use(TimelineRowCtx);
+  return (
+    <RulesQuestionCard environmentId={ctx.activeThreadEnvironmentId} question={row.question} />
   );
 }
 
