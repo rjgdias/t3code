@@ -12,6 +12,7 @@ import {
 } from "@t3tools/client-runtime/state/teammates";
 import { ThreadId, type EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import { isMaestro } from "@t3tools/contracts/maestro";
 import type { TeammateStorageProblem } from "@t3tools/contracts/teammate";
 import type { TeammateRequest } from "@t3tools/contracts/teammateRequest";
 import { useMessages } from "gt-react";
@@ -152,6 +153,13 @@ export function useTeammates(): ReadonlyArray<TeammateEntry> {
 
 export function useHasTeammates(): boolean {
   return useAtomValue(teammatesAtom, (entries) => entries.length > 0);
+}
+
+/** Whether some machine has a Maestro, and so a Central. */
+export function useHasMaestro(): boolean {
+  return useAtomValue(teammatesAtom, (entries) =>
+    entries.some(({ teammate }) => isMaestro(teammate)),
+  );
 }
 
 export function useTeammate(key: string | null): TeammateEntry | null {

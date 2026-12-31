@@ -20,6 +20,8 @@ export function MaestroAskCard(props: {
   readonly ask: MaestroAsk;
   /** The conversation the card is in. The one who asks needs no link to itself. */
   readonly threadId: ThreadId | null;
+  /** Inside a row that already says what it is. */
+  readonly embedded?: boolean;
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -32,21 +34,23 @@ export function MaestroAskCard(props: {
     <section
       aria-labelledby={titleId}
       className={cn(
-        "overflow-hidden rounded-xl border bg-card text-card-foreground",
-        isOpen ? "border-warning-foreground" : "border-border",
+        "overflow-hidden bg-card text-card-foreground",
+        props.embedded ? "rounded-b-xl" : "rounded-xl border",
+        isOpen && !props.embedded ? "border-warning-foreground" : "border-border",
       )}
     >
       <h3
         id={titleId}
         className={cn(
           "flex items-center gap-2 px-3.5 py-2.5 font-semibold text-sm",
+          props.embedded && "sr-only",
           isOpen ? "text-warning-foreground" : "text-muted-foreground",
         )}
       >
         <CircleAlertIcon aria-hidden className="size-3.5 shrink-0" />
         <T>I need your yes</T>
       </h3>
-      <div className="space-y-0.5 border-t px-3.5 py-2.5">
+      <div className={cn("space-y-0.5 px-3.5 py-2.5", !props.embedded && "border-t")}>
         <p dir={textDirection(ask.description)} className="font-semibold text-sm wrap-anywhere">
           {ask.description}
         </p>

@@ -120,6 +120,9 @@ export const useCanvasProjectsReady = () => useAtomValue(canvasProjectsReadyAtom
 export const useRetryTeammates = (environmentId: EnvironmentId) =>
   useAtomRefresh(teammateListAtom(environmentId));
 
+export const useCanvasRequests = (environmentId: EnvironmentId, projectId: ProjectId | null) =>
+  useAtomValue(canvasRequestsAtom(JSON.stringify([environmentId, projectId])));
+
 /** What the canvas of one project draws, or of all with null. Its subscription ends when the page closes. */
 export function useTeammateCanvas(environmentId: EnvironmentId, projectId: ProjectId | null) {
   const key = JSON.stringify([environmentId, projectId]);

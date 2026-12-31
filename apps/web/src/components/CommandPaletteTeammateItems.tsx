@@ -1,5 +1,6 @@
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import { isMaestro } from "@t3tools/contracts/maestro";
 import { useNavigate } from "@tanstack/react-router";
 import { useGT, useMessages } from "gt-react";
 import {
@@ -41,6 +42,7 @@ export function useCommandPaletteTeammateItems(
       ? activeThread.environmentId
       : supporting.find(({ environmentId }) => maestroIds.has(environmentId))?.environmentId;
   if (supporting.length === 0) return [];
+  const maestros = teammates.filter(({ teammate }) => isMaestro(teammate));
 
   const severalEnvironments = new Set(teammates.map((entry) => entry.environmentId)).size > 1;
   return [
@@ -79,6 +81,23 @@ export function useCommandPaletteTeammateItems(
             run: async () => createMaestro(),
           },
         ]),
+    ...maestros.map((entry) => ({
+      kind: "action" as const,
+      value: `action:open-central:${entry.key}`,
+      searchTerms: ["central", "maestro", "waiting for me", "board", "rules", "results"],
+      title: gt`Open the Central`,
+      description:
+        maestros.length > 1
+          ? environments.find(({ environmentId }) => environmentId === entry.environmentId)?.label
+          : undefined,
+      icon: <CrownIcon className={ITEM_ICON_CLASS} />,
+      run: async () => {
+        await navigate({
+          to: "/central",
+          search: { environmentId: entry.environmentId },
+        });
+      },
+    })),
     ...(overview === undefined
       ? []
       : [
@@ -132,7 +151,9 @@ export function useCommandPaletteTeammateItems(
           kind: "action",
           value: `action:open-teammate:${entry.key}`,
           searchTerms: ["open teammate", teammate.name],
-          title: gt`Open ${{ name: teammate.name }}`,
+          title: isMaestro(teammate)
+            ? gt`Open the conversation with ${{ name: teammate.name }}`
+            : gt`Open ${{ name: teammate.name }}`,
           description: machine ? `${state} · ${machine}` : state,
           icon: <TeammateFace face={teammate.face} color={teammate.color} className="size-4" />,
           run: () => actions.openConversation(entry),

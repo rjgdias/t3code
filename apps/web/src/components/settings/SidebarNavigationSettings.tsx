@@ -1,11 +1,12 @@
 import { OPTIONAL_NAVIGATION_ENTRIES } from "@t3tools/client-runtime/navigation-entries";
-import { T, useGT, useLocale, useMessages } from "gt-react";
+import { type Msg, msg, T, useGT, useLocale, useMessages } from "gt-react";
 import {
   BrainIcon,
   CalendarCheckIcon,
   ChartNoAxesColumnIcon,
   ChevronDownIcon,
   CodeIcon,
+  CrownIcon,
   ImagesIcon,
   MessagesSquareIcon,
   NetworkIcon,
@@ -20,10 +21,18 @@ import {
 import { useSidebarSectioned } from "../sidebar/sidebarSections";
 import { Button } from "../ui/button";
 import { Menu, MenuCheckboxItem, MenuPopup, MenuTrigger } from "../ui/menu";
+import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
+import { Switch } from "../ui/switch";
+import {
+  type TeammatesView,
+  useProjectRulesSectionState,
+  useTeammatesView,
+} from "../sidebar/sidebarExtras";
 import { SettingResetButton, SettingsRow } from "./settingsLayout";
 import { useSearchableSetting } from "./settingsSearch";
 
 const NAVIGATION_ENTRY_ICONS = {
+  central: CrownIcon,
   scheduledTasks: CalendarCheckIcon,
   code: CodeIcon,
   conversations: MessagesSquareIcon,
@@ -110,5 +119,61 @@ export function SidebarNavigationSettings() {
         </Menu>
       }
     />
+  );
+}
+
+const TEAMMATES_VIEW_LABELS: Readonly<Record<TeammatesView, string | Msg>> = {
+  rows: msg({ context: "how the sidebar shows teammates" })`List`,
+  faces: msg({ context: "how the sidebar shows teammates" })`Faces`,
+};
+
+export function SidebarTeammatesSettings() {
+  const gt = useGT();
+  const m = useMessages();
+  const setting = useSearchableSetting();
+  const [view, setView] = useTeammatesView();
+  const [rules, setRules] = useProjectRulesSectionState();
+  return (
+    <>
+      <SettingsRow
+        {...setting("sidebar-teammates-view")}
+        devicePreference
+        description={<T>A line per teammate that says what each one is doing, or only faces.</T>}
+        resetAction={
+          view === "rows" ? null : (
+            <SettingResetButton
+              ariaLabel={gt`Show teammates as a list`}
+              onClick={() => setView("rows")}
+            />
+          )
+        }
+        control={
+          <Select value={view} onValueChange={(next) => next !== null && setView(next)}>
+            <SelectTrigger size="sm" aria-label={gt`Teammates in the sidebar`}>
+              <SelectValue>{m(TEAMMATES_VIEW_LABELS[view])}</SelectValue>
+            </SelectTrigger>
+            <SelectPopup>
+              {(["rows", "faces"] as const).map((one) => (
+                <SelectItem key={one} value={one}>
+                  {m(TEAMMATES_VIEW_LABELS[one])}
+                </SelectItem>
+              ))}
+            </SelectPopup>
+          </Select>
+        }
+      />
+      <SettingsRow
+        {...setting("sidebar-project-rules")}
+        devicePreference
+        description={<T>Shows the rules of the open project, in environments with a Maestro.</T>}
+        control={
+          <Switch
+            checked={rules !== "hidden"}
+            onCheckedChange={(checked) => setRules(checked ? "open" : "hidden")}
+            aria-label={gt`Project rules in the sidebar`}
+          />
+        }
+      />
+    </>
   );
 }

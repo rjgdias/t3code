@@ -29,6 +29,8 @@ export function MaestroPlanCard(props: {
   readonly plan: MaestroPlan;
   /** Takes the user to the composer, to say what should be different. */
   readonly onRevise: ((plan: MaestroPlan) => void) | undefined;
+  /** Inside a row that already says what it is. */
+  readonly embedded?: boolean;
 }) {
   const gt = useGT();
   const { environmentId, plan } = props;
@@ -48,7 +50,10 @@ export function MaestroPlanCard(props: {
       data-result
       tabIndex={-1}
       aria-labelledby={titleId}
-      className="overflow-hidden rounded-xl border border-border bg-card text-card-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+      className={cn(
+        "overflow-hidden bg-card text-card-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+        props.embedded ? "rounded-b-xl" : "rounded-xl border border-border",
+      )}
     >
       <header className="flex flex-wrap items-center gap-2 px-3.5 py-2.5">
         <h3 id={titleId} className="font-semibold text-sm">

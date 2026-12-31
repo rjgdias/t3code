@@ -23,7 +23,7 @@ describe("SidebarNavigationSettings", () => {
     await using screen = await render(<SidebarNavigationSettings />);
 
     const trigger = screen.getByRole("button", {
-      name: "Navigation entries: Scheduled tasks, Code, Conversations, Images, Pull requests, Issues, Second Brain, Canvas, Usage",
+      name: "Navigation entries: Central, Scheduled tasks, Code, Conversations, Images, Pull requests, Issues, Second Brain, Canvas, Usage",
     });
     await expect.element(trigger).toBeVisible();
     await userEvent.click(trigger);
@@ -36,7 +36,7 @@ describe("SidebarNavigationSettings", () => {
     await expect
       .element(
         screen.getByRole("button", {
-          name: "Navigation entries: Scheduled tasks, Code, Conversations, Images, Pull requests, Second Brain, Canvas, Usage",
+          name: "Navigation entries: Central, Scheduled tasks, Code, Conversations, Images, Pull requests, Second Brain, Canvas, Usage",
         }),
       )
       .toBeVisible();
@@ -49,7 +49,7 @@ describe("SidebarNavigationSettings", () => {
     await expect
       .element(
         screen.getByRole("button", {
-          name: "Navigation entries: Scheduled tasks, Code, Conversations, Images, Pull requests, Issues, Second Brain, Canvas, Usage",
+          name: "Navigation entries: Central, Scheduled tasks, Code, Conversations, Images, Pull requests, Issues, Second Brain, Canvas, Usage",
         }),
       )
       .toBeVisible();
