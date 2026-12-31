@@ -18,6 +18,7 @@ import {
   type TeammateSetTeamThreadResult,
 } from "@t3tools/contracts/teammate";
 import { modelSelectionsEqual } from "@t3tools/shared/model";
+import { GATEKEEPER_ROLE } from "@t3tools/contracts/gatekeeper";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
@@ -344,7 +345,7 @@ const make = Effect.gen(function* () {
         Effect.fnUntraced(function* (teammates: ReadonlyArray<Teammate>) {
           if (teammateId !== null) {
             const next = yield* findTeammate(teammates, teammateId);
-            if (next.projectId !== projectId || isMaestro(next)) {
+            if (next.projectId !== projectId || isMaestro(next) || next.role === GATEKEEPER_ROLE) {
               return yield* new TeammateError({
                 reason: "thread-not-allowed",
                 message: "Only a teammate of the project can lead it.",

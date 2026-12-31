@@ -24,6 +24,15 @@ import * as ThreadWorkspaceService from "../project/ThreadWorkspaceService.ts";
 import * as ProjectRules from "../projectRules/ProjectRules.ts";
 import * as ProjectRulesService from "../projectRules/ProjectRulesService.ts";
 import * as ProjectRulesStore from "../projectRules/ProjectRulesStore.ts";
+import * as CheckRunner from "../gatekeeper/CheckRunner.ts";
+import * as GatekeeperService from "../gatekeeper/GatekeeperService.ts";
+import * as GatekeeperStore from "../gatekeeper/GatekeeperStore.ts";
+import * as WorkGit from "../gatekeeper/WorkGit.ts";
+import * as PairService from "../teammates/PairService.ts";
+import * as PairStore from "../teammates/PairStore.ts";
+import * as TeamProposalService from "../teammates/TeamProposalService.ts";
+import * as TeamProposalStore from "../teammates/TeamProposalStore.ts";
+import * as WorkTurns from "../teammates/WorkTurns.ts";
 import * as MaestroService from "../teammates/MaestroService.ts";
 import * as MaestroStore from "../teammates/MaestroStore.ts";
 import * as TeammateMemory from "../teammates/TeammateMemory.ts";
@@ -112,6 +121,8 @@ const layerRuntimePolicyProvided = RuntimePolicy.layerFromProjectStore.pipe(
       TeammateStore.layer,
       TeammateRequestStore.layer,
       MaestroStore.layer,
+      PairStore.layer,
+      GatekeeperStore.layer,
       layerTeammateMemoryProvided,
       layerProjectRulesProvided,
     ),
@@ -397,10 +408,42 @@ const layerTeammateRequestsProvided = TeammateRequestService.layer.pipe(
     ),
   ),
 );
+// Layers memoize by reference, so runtime policy, cleanup and the MCP tools read these same stores.
+const layerFactoryStores = Layer.mergeAll(
+  PairStore.layer,
+  GatekeeperStore.layer,
+  TeamProposalStore.layer,
+);
+const layerFactoryWork = Layer.mergeAll(
+  WorkGit.layer,
+  CheckRunner.layer.pipe(Layer.provide(ProcessRunner.layer)),
+  WorkTurns.layer.pipe(
+    Layer.provide(Layer.merge(layerThreadLaunchProvided, layerThreadManagementProvided)),
+  ),
+);
+const layerFactoryProvided = Layer.mergeAll(
+  PairService.layer,
+  GatekeeperService.layer,
+  TeamProposalService.layer,
+).pipe(
+  Layer.provide(
+    Layer.mergeAll(
+      layerFactoryWork,
+      layerTeammatesProvided,
+      layerThreadManagementProvided,
+      layerScheduledTaskProvided,
+      layerProjectService,
+      MaestroStore.layer,
+    ),
+  ),
+  Layer.provideMerge(layerFactoryStores),
+);
 const layerMaestroProvided = MaestroService.layer.pipe(
   Layer.provide(
     Layer.mergeAll(
       layerTeammateRequestsProvided,
+      layerFactoryProvided,
+      WorkGit.layer,
       layerTeammatesProvided,
       layerThreadManagementProvided,
       layerScheduledTaskProvided,
@@ -546,11 +589,12 @@ export const layerProduction = Layer.mergeAll(
   layerTeammateEventsProvided,
   layerTeammateRequestsProvided,
   layerMaestroProvided,
+  layerFactoryProvided,
   layerProjectRulesQuestionsProvided,
   layerSecretRequestsProvided,
   layerFeedbackStoreProvided,
   GuestShareService.layer.pipe(
-    Layer.provide(Layer.merge(layerOrchestratorProvided, TeammateStore.layer)),
+    Layer.provide(Layer.mergeAll(layerOrchestratorProvided, TeammateStore.layer, PairStore.layer)),
   ),
   UsageLimitRecoveryWorker.layer.pipe(
     Layer.provide(Layer.merge(layerThreadManagementProvided, layerOrchestratorProvided)),

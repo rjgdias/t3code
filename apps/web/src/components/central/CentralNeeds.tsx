@@ -1,6 +1,7 @@
 import { type CentralInput, type CentralItem, centralItems } from "@t3tools/client-runtime/central";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { arrayElementsEqual } from "@t3tools/client-runtime/state/entities";
+import { isGatekeeper } from "@t3tools/client-runtime/factory";
 import { noteFileName } from "@t3tools/client-runtime/second-brain";
 import type { TeammateEntry } from "@t3tools/client-runtime/state/teammates";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
@@ -17,6 +18,9 @@ import { MaestroAskCard } from "../chat/MaestroAskCard";
 import { MaestroPlanCard } from "../chat/MaestroPlanCard";
 import { TeammateDecisionPanel } from "../chat/TeammateRequestCard";
 import { useMaestroActions } from "../chat/useMaestroActions";
+import { BlockedChangeCard, DeliveryCard } from "../factory/DeliveryCard";
+import { PairDecisionCard } from "../factory/PairDecisionCard";
+import { TeamProposalCard } from "../factory/TeamProposalCard";
 import { SuggestionReview } from "../secondBrain/SuggestionReview";
 import { TeammateFace } from "../teammates/TeammateFace";
 import { Button } from "../ui/button";
@@ -33,6 +37,9 @@ export function CentralNeeds(
     readonly environmentId: EnvironmentId;
     readonly maestro: TeammateEntry;
     readonly onRevise: (plan: MaestroPlan) => void;
+    /** The row a click on the board or the map leads to. */
+    readonly need: string | null;
+    readonly onNeedShown: () => void;
   },
 ) {
   const gt = useGT();
@@ -42,7 +49,12 @@ export function CentralNeeds(
   const listRef = useRef<HTMLUListElement>(null);
   const [pointerInside, setPointerInside] = useState(false);
   const [focusInside, setFocusInside] = useState(false);
-  const [openKey, setOpenKey] = useState<string | null>(null);
+  const [openKey, setOpenKey] = useState(props.need);
+  const [seenNeed, setSeenNeed] = useState(props.need);
+  if (props.need !== seenNeed) {
+    setSeenNeed(props.need);
+    if (props.need !== null) setOpenKey(props.need);
+  }
   const [all, setAll] = useState(false);
   const [held, setHeld] = useState<ReadonlyArray<CentralItem>>([]);
 
@@ -81,6 +93,19 @@ export function CentralNeeds(
       ?.querySelector<HTMLElement>("button, a");
     (next ?? headingRef.current)?.focus();
   });
+
+  const { need, onNeedShown } = props;
+  const needIsShown = need !== null && shown.some(({ key }) => key === need);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- scrolls to and focuses a DOM row that the URL names
+  useEffect(() => {
+    if (!needIsShown) return;
+    const row = [...(listRef.current?.querySelectorAll<HTMLElement>("[data-need]") ?? [])].find(
+      ({ dataset }) => dataset.need === need,
+    );
+    row?.scrollIntoView({ block: "nearest" });
+    row?.querySelector<HTMLElement>("button, a")?.focus({ preventScroll: true });
+    onNeedShown();
+  }, [need, needIsShown, onNeedShown]);
 
   return (
     <section aria-labelledby={headingId} className="space-y-2">
@@ -281,6 +306,19 @@ function NeedRow(props: {
                 disabled={!actions.canOperate || actions.disabled}
               />
             </div>
+          ) : item.kind === "proposal" ? (
+            <TeamProposalCard embedded environmentId={environmentId} proposal={item.proposal} />
+          ) : item.kind === "pair" ? (
+            <PairDecisionCard embedded environmentId={environmentId} pair={item.pair} />
+          ) : item.kind === "delivery" ? (
+            <DeliveryCard
+              embedded
+              environmentId={environmentId}
+              batch={item.batch}
+              changes={item.changes}
+            />
+          ) : item.kind === "change" ? (
+            <BlockedChangeCard embedded environmentId={environmentId} change={item.change} />
           ) : item.kind === "suggestion" ? (
             <div className="flex h-[min(34rem,75dvh)] flex-col overflow-hidden rounded-b-xl">
               <SuggestionReview
@@ -325,6 +363,11 @@ function useRowLook(
             {jobs.map((job) => (
               <li key={job.id}>
                 <bdi>{job.title}</bdi> · <bdi>{job.person.name}</bdi>
+                {job.mode === "pair" ? (
+                  <span className="block text-warning-foreground">
+                    <T>Two do it, two review it blind. It costs almost twice as much.</T>
+                  </span>
+                ) : null}
               </li>
             ))}
           </ul>
@@ -390,6 +433,71 @@ function useRowLook(
         detail: <span className="line-clamp-2">{suggestion.reason}</span>,
         action: <T context="button, shows the details">See</T>,
         answers: false,
+      };
+    }
+    case "proposal": {
+      const { items, projectTitle } = item.proposal;
+      const count = items.length;
+      return {
+        person: maestro.teammate,
+        title: gt`Changes to the team of ${{ project: projectTitle }}`,
+        detail: gt`${plural({ count }, { one: part`${{ count }} change, applied only if you accept`, other: part`${{ count }} changes, applied only if you accept` })}`,
+        action: <T context="button, shows the details">See</T>,
+        answers: true,
+      };
+    }
+    case "pair": {
+      const { title, question, projectTitle } = item.pair;
+      return {
+        person: maestro.teammate,
+        title: gt`Choose a version of ${{ title }}`,
+        detail:
+          question === "serious-defect"
+            ? gt`A serious defect was left after 2 rounds, in ${{ project: projectTitle }}`
+            : question === "not-corrected"
+              ? gt`Its author could not correct what was found, in ${{ project: projectTitle }}`
+              : question === "no-review"
+                ? gt`Nobody could review it, in ${{ project: projectTitle }}`
+                : gt`The reviewers did not agree, in ${{ project: projectTitle }}`,
+        action: <T context="button, shows two versions to choose from">Choose</T>,
+        answers: true,
+      };
+    }
+    case "delivery": {
+      const { batch, changes } = item;
+      const { branch } = batch;
+      const count = batch.changeIds.length;
+      const guard = entries.find(
+        ({ teammate }) => isGatekeeper(teammate) && teammate.projectId === batch.projectId,
+      );
+      return {
+        person: guard?.teammate ?? null,
+        title:
+          batch.status === "delivered"
+            ? gt`It entered ${{ branch }}. It could not be sent.`
+            : batch.status === "blocked"
+              ? gt`Nothing was merged into ${{ branch }}`
+              : gt`${plural({ count }, { one: part`${{ count }} change ready to enter ${{ branch }}`, other: part`${{ count }} changes ready to enter ${{ branch }}` })}`,
+        detail: (
+          <span className="line-clamp-2">{changes.map(({ title }) => title).join(" · ")}</span>
+        ),
+        action: <T context="button, shows the details">See</T>,
+        answers: true,
+      };
+    }
+    case "change": {
+      const { title, person } = item.change;
+      return {
+        person,
+        title: gt`${{ title }} could not enter`,
+        detail:
+          item.change.reason === "author-failed"
+            ? gt`${{ name: person.name }} could not correct it`
+            : item.change.reason === "not-taken"
+              ? gt`The work could not be read from its folder`
+              : gt`It came back ${{ count: item.change.returns }} times and still does not pass`,
+        action: <T context="button, shows the details">See</T>,
+        answers: true,
       };
     }
   }

@@ -29,6 +29,8 @@ import * as ProjectRules from "../projectRules/ProjectRules.ts";
 import * as MaestroStore from "../teammates/MaestroStore.ts";
 import { MAESTRO_BLOCK_MAX_BYTES } from "../teammates/maestroInstructions.ts";
 import * as TeammateMemory from "../teammates/TeammateMemory.ts";
+import * as GatekeeperStore from "../gatekeeper/GatekeeperStore.ts";
+import * as PairStore from "../teammates/PairStore.ts";
 import * as TeammateRequestStore from "../teammates/TeammateRequestStore.ts";
 import * as TeammateStore from "../teammates/TeammateStore.ts";
 import * as TaskFolderStore from "../workspace/TaskFolderStore.ts";
@@ -160,7 +162,7 @@ const layerMaestroTest = Layer.mergeAll(
       outgoing: null,
     }),
   }),
-  TeammateRequestStore.layer.pipe(
+  Layer.mergeAll(TeammateRequestStore.layer, PairStore.layer, GatekeeperStore.layer).pipe(
     Layer.provide(ServerConfig.layerTest(process.cwd(), { prefix: "runtime-policy-requests-" })),
     Layer.provide(NodeCrypto.layerSecureRandom),
     Layer.provide(NodeServices.layer),

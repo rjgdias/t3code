@@ -1,4 +1,5 @@
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
+import { isGatekeeper } from "@t3tools/client-runtime/factory";
 import { formatPendingCount } from "@t3tools/client-runtime/second-brain";
 import { teammateKey, type TeammateEntry } from "@t3tools/client-runtime/state/teammates";
 import { canvasProjectOf } from "@t3tools/client-runtime/teammate-canvas";
@@ -13,6 +14,7 @@ import {
   CloudOffIcon,
   MessageSquareIcon,
   NetworkIcon,
+  PackageCheckIcon,
   PencilIcon,
   UserRoundXIcon,
   UsersRoundIcon,
@@ -64,6 +66,10 @@ const TAB_LABELS: Readonly<Record<TeammateTab, string | Msg>> = {
   job: msg({ context: "what a teammate is there to do" })`Job`,
 };
 
+/** The gatekeeper runs commands and never a model, so it has nothing but its state and its job. */
+const tabsOf = ({ teammate }: TeammateEntry): ReadonlyArray<TeammateTab> =>
+  isGatekeeper(teammate) ? ["now", "job"] : TEAMMATE_TABS;
+
 const Centered = ({ children }: { readonly children: ReactNode }) => (
   <div className="flex min-h-0 flex-1 items-center justify-center scrollbar-gutter-both overflow-auto p-6">
     {children}
@@ -81,13 +87,17 @@ function TeammateHeader({ entry }: { readonly entry: TeammateEntry }) {
     scopeProjectRef(environmentId, mainThread?.projectId ?? teammate.projectId),
   );
   const model = useModelText(entry);
+  const delivers = isGatekeeper(teammate);
   const facts = [
     // The Maestro works for all of them.
     ...(isMaestro(teammate)
       ? []
       : [{ label: gt`Project`, value: project?.title ?? gt`Project removed` }]),
-    { label: gt`Provider and model`, value: model },
-    ...(mainThread === null
+    {
+      label: gt`Provider and model`,
+      value: delivers ? gt`Uses no model` : model,
+    },
+    ...(mainThread === null || delivers
       ? []
       : [
           { label: gt`Permission mode`, value: m(runtimeModeConfig[mainThread.runtimeMode].label) },
@@ -152,8 +162,12 @@ function TeammateHeader({ entry }: { readonly entry: TeammateEntry }) {
       </div>
       <div className="flex shrink-0 flex-wrap gap-2">
         <Button onClick={() => void actions.openConversation(entry)}>
-          <MessageSquareIcon />
-          <T context="verb, opens a teammate's conversation">Chat</T>
+          {delivers ? <PackageCheckIcon /> : <MessageSquareIcon />}
+          {delivers ? (
+            <T>Open deliveries</T>
+          ) : (
+            <T context="verb, opens a teammate's conversation">Chat</T>
+          )}
         </Button>
         <Button
           variant="outline"
@@ -195,6 +209,7 @@ function TeammateTabs({
   const gt = useGT();
   const m = useMessages();
   const navigate = useNavigate();
+  const tabs = tabsOf(entry);
   const counts: Partial<Record<TeammateTab, { readonly count: number; readonly label: string }>> = {
     now: { count: waitingThreads(entry).length, label: gt`waiting for you` },
     memory: { count: suggestions, label: gt`suggestions waiting` },
@@ -224,7 +239,7 @@ function TeammateTabs({
         className="hidden border-b @min-[34rem]:block"
       >
         <ul className="-mb-px flex gap-1">
-          {TEAMMATE_TABS.map((item) => (
+          {tabs.map((item) => (
             <li key={item}>
               <Link
                 {...target}
@@ -256,7 +271,7 @@ function TeammateTabs({
             </SelectValue>
           </SelectTrigger>
           <SelectPopup>
-            {TEAMMATE_TABS.map((item) => (
+            {tabs.map((item) => (
               <SelectItem key={item} value={item}>
                 <span className="flex items-center gap-2">{content(item)}</span>
               </SelectItem>
@@ -323,7 +338,7 @@ function TeammateContent({
   readonly search: TeammatePageSearch;
 }) {
   const { environmentId, teammate } = entry;
-  const tab = search.tab ?? "now";
+  const tab = tabsOf(entry).find((one) => one === search.tab) ?? "now";
   const canRead = useEnvironmentScope(environmentId, AuthFilesystemReadScope);
   const keepsMemory =
     useEnvironment(environmentId)?.serverConfig?.environment.capabilities.teammateMemory === true;

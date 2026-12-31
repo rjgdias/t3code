@@ -22,8 +22,10 @@ import {
   MaestroPlanId,
   type MaestroSaveInput,
   type MaestroSaveResult,
+  type MaestroSetJobModeInput,
   type MaestroUpdate,
 } from "@t3tools/contracts/maestro";
+import { GATEKEEPER_ROLE, GatekeeperChangeId } from "@t3tools/contracts/gatekeeper";
 import type { Teammate, TeammateError, TeammateId } from "@t3tools/contracts/teammate";
 import type { TeammateRequestPerson } from "@t3tools/contracts/teammateRequest";
 import * as Context from "effect/Context";
@@ -37,6 +39,10 @@ import * as Schedule from "effect/Schedule";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
+import * as GatekeeperService from "../gatekeeper/GatekeeperService.ts";
+import * as GatekeeperStore from "../gatekeeper/GatekeeperStore.ts";
+import { activeGate } from "../gatekeeper/gatekeeper.logic.ts";
+import * as WorkGit from "../gatekeeper/WorkGit.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
@@ -47,11 +53,17 @@ import {
   hasOpenWork,
   jobMessage,
   noticeMessage,
+  one,
+  pairIdOf,
+  pairTeam,
   planNeedsApproval,
   waitsForApproval,
 } from "./maestro.logic.ts";
 import * as MaestroStore from "./MaestroStore.ts";
 import type { MaestroData } from "./MaestroStore.ts";
+import * as PairService from "./PairService.ts";
+import * as PairStore from "./PairStore.ts";
+import type { StoredPair } from "./PairStore.ts";
 import * as TeammateRequestService from "./TeammateRequestService.ts";
 import * as TeammateRequestStore from "./TeammateRequestStore.ts";
 import * as TeammateService from "./TeammateService.ts";
@@ -71,6 +83,8 @@ export interface MaestroPlanDraft {
     readonly teammateId?: TeammateId | undefined;
     readonly instruction: string;
     readonly after?: ReadonlyArray<string> | undefined;
+    /** Two do it apart and two others review both. Only a wish: the team may miss someone. */
+    readonly pair?: { readonly reason: string } | undefined;
   }>;
 }
 
@@ -83,11 +97,12 @@ export class MaestroService extends Context.Service<
   MaestroService,
   {
     readonly changes: Stream.Stream<MaestroUpdate>;
-    /** The first five are for people only: no agent tool reaches them. */
+    /** The first six are for people only: no agent tool reaches them. */
     readonly save: (
       input: MaestroSaveInput,
     ) => Effect.Effect<MaestroSaveResult, MaestroError | TeammateError>;
     readonly decidePlan: (input: MaestroDecidePlanInput) => Effect.Effect<void, MaestroError>;
+    readonly setJobMode: (input: MaestroSetJobModeInput) => Effect.Effect<void, MaestroError>;
     readonly answerAsk: (input: MaestroAnswerAskInput) => Effect.Effect<void, MaestroError>;
     readonly deleteDecision: (
       input: MaestroDeleteDecisionInput,
@@ -131,6 +146,11 @@ const make = Effect.gen(function* () {
   const teammates = yield* TeammateService.TeammateService;
   const requestStore = yield* TeammateRequestStore.TeammateRequestStore;
   const requests = yield* TeammateRequestService.TeammateRequestService;
+  const pairStore = yield* PairStore.PairStore;
+  const pairs = yield* PairService.PairService;
+  const gatekeeperStore = yield* GatekeeperStore.GatekeeperStore;
+  const gatekeeper = yield* GatekeeperService.GatekeeperService;
+  const work = yield* WorkGit.WorkGit;
   const threads = yield* ThreadManagementService.ThreadManagementService;
   const projects = yield* ProjectService.ProjectService;
   const scheduledTasks = yield* ScheduledTaskService.ScheduledTaskService;
@@ -145,12 +165,16 @@ const make = Effect.gen(function* () {
   const exclusively = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     lock.withPermit(
       Effect.gen(function* () {
-        if ((yield* teammateStore.isReadable) && (yield* requestStore.isReadable)) {
+        if (
+          (yield* teammateStore.isReadable) &&
+          (yield* requestStore.isReadable) &&
+          (yield* pairStore.isReadable)
+        ) {
           return yield* effect;
         }
         return yield* refuse(
           "storage",
-          "T3 Code could not read the file of the teammates or of their requests, so the Maestro's plans wait. Restart T3 Code to try again.",
+          "T3 Code could not read the file of the teammates, of their requests or of their pairs, so the Maestro's plans wait. Restart T3 Code to try again.",
         );
       }),
     );
@@ -228,8 +252,21 @@ const make = Effect.gen(function* () {
     // Each round sends or settles something, and a plan has at most so many jobs.
     for (let round = 0; round < 100; round += 1) {
       const gone = yield* goneProjects(yield* store.read);
+      const list = yield* teammateStore.list;
+      const { configs, changes } = yield* gatekeeperStore.read;
+      const delivered = new Set<string>(
+        changes.flatMap(({ id, status }) => (status === "delivered" ? [id] : [])),
+      );
       const world = {
-        teammates: yield* teammateStore.list,
+        teammates: list,
+        pairs: new Map<string, StoredPair>(
+          (yield* pairStore.read).pairs.map((pair) => [pair.id, pair]),
+        ),
+        guardedProjects: new Set(
+          configs.flatMap(({ projectId }) =>
+            activeGate(configs, list, projectId) === null ? [] : [projectId],
+          ),
+        ),
         requests: new Map((yield* requestStore.list).map((request) => [request.id, request])),
         goneProjects: gone,
         now: yield* now,
@@ -241,7 +278,28 @@ const make = Effect.gen(function* () {
       yield* Effect.forEach(step.stop, (id) => requests.stop(id).pipe(Effect.ignore), {
         discard: true,
       });
-      if (step.send.length === 0) return;
+      yield* Effect.forEach(step.stopPairs, (id) => pairs.stop(id).pipe(Effect.ignore), {
+        discard: true,
+      });
+      yield* Effect.forEach(
+        step.startPairs,
+        ({ plan, job, writers, reviewers }) =>
+          pairs.start({
+            id: pairIdOf(plan, job),
+            kind: job.mode === "pair" ? "pair" : "solo",
+            planId: plan.id,
+            jobId: job.id,
+            title: job.title,
+            projectId: job.projectId,
+            projectTitle: job.projectTitle,
+            text: jobMessage(plan, job, world.pairs, delivered),
+            instruction: job.instruction,
+            writers: writers.length === 0 ? [job.person] : writers.map(personOf),
+            reviewers: reviewers.map(personOf),
+          }),
+        { discard: true },
+      );
+      if (step.send.length === 0 && step.startPairs.length === 0) return;
       yield* Effect.forEach(
         step.send,
         ({ plan, job }) =>
@@ -251,7 +309,7 @@ const make = Effect.gen(function* () {
             teammateId: job.person.teammateId,
             originThreadId: plan.threadId,
             title: job.title,
-            text: jobMessage(plan, job),
+            text: jobMessage(plan, job, world.pairs, delivered),
           }),
         { discard: true },
       );
@@ -315,6 +373,27 @@ const make = Effect.gen(function* () {
     return { maestro, list };
   });
 
+  /** Why a project's job cannot be done by two right now. */
+  const pairProblem = Effect.fn("MaestroService.pairProblem")(function* (
+    list: ReadonlyArray<Teammate>,
+    projectId: ProjectId,
+  ) {
+    if (pairTeam(list, projectId) === null) {
+      return "This project needs two programmers and two reviewers for that.";
+    }
+    const project = yield* projects
+      .getById(projectId)
+      .pipe(
+        Effect.mapError(
+          (cause) =>
+            new MaestroError({ reason: "work", message: "Could not read the project.", cause }),
+        ),
+      );
+    if (Option.isNone(project)) return "The project no longer exists.";
+    const ready = yield* work.readiness(project.value.workspaceRoot);
+    return ready.ok ? null : PairService.notReadyText(ready.reason);
+  });
+
   const propose: MaestroService["Service"]["propose"] = Effect.fn("MaestroService.propose")(
     function* (callerThreadId, draft) {
       const { list } = yield* requireMaestro(callerThreadId);
@@ -353,16 +432,22 @@ const make = Effect.gen(function* () {
             );
           }
           const team = list.filter(
-            (teammate) => teammate.projectId === job.projectId && !isMaestro(teammate),
+            (teammate) =>
+              teammate.projectId === job.projectId &&
+              !isMaestro(teammate) &&
+              teammate.role !== GATEKEEPER_ROLE,
           );
           const { title } = project.value;
           if (team.length === 0) {
             return yield* invalid(
-              `"${title}" has no teammates. Tell the user what teammate would help there. Do not give the job to someone else.`,
+              `"${title}" has no teammates. Propose one with \`t3_maestro_team_propose\`. Do not give the job to someone else.`,
             );
           }
-          const chosen =
-            job.teammateId === undefined
+          const problem = job.pair === undefined ? null : yield* pairProblem(list, job.projectId);
+          const two = job.pair !== undefined && problem === null;
+          const chosen = two
+            ? pairTeam(list, job.projectId)!.writers[0]
+            : job.teammateId === undefined
               ? team.find(({ leads }) => leads === true)
               : team.find(({ id }) => id === job.teammateId);
           if (chosen === undefined) {
@@ -388,6 +473,8 @@ const make = Effect.gen(function* () {
             result: null,
             reason: null,
             error: null,
+            ...(two ? { mode: "pair" as const } : {}),
+            ...(job.pair === undefined ? {} : { modeReason: job.pair.reason.trim() }),
           };
         }),
       );
@@ -467,6 +554,62 @@ const make = Effect.gen(function* () {
               ? "A newer plan took the place of this one."
               : "This plan was stopped. Ask the Maestro for a new one.",
           );
+        }),
+      );
+      yield* advance;
+    },
+    exclusively,
+    Effect.uninterruptible,
+  );
+
+  const setJobMode: MaestroService["Service"]["setJobMode"] = Effect.fn(
+    "MaestroService.setJobMode",
+  )(
+    function* ({ planId, jobId, mode }) {
+      const list = yield* teammateStore.list;
+      const find = Effect.fnUntraced(function* (data: MaestroData) {
+        const plan = data.plans.find(({ id }) => id === planId);
+        const job = plan?.jobs.find(({ id }) => id === jobId);
+        if (plan === undefined || job === undefined) {
+          return yield* refuse("not-found", "This job is no longer here.");
+        }
+        if (!isMaestroPlanOpen(plan) || job.status !== "waiting") {
+          return yield* refuse("not-allowed", "This job already started.");
+        }
+        return { plan, job };
+      });
+      const { job: asked } = yield* find(yield* store.read);
+      if (mode === "pair") {
+        const problem = yield* pairProblem(list, asked.projectId);
+        if (problem !== null) return yield* refuse("not-allowed", problem);
+      }
+      const at = yield* now;
+      yield* store.modify(
+        Effect.fnUntraced(function* (data: MaestroData) {
+          const { plan, job } = yield* find(data);
+          const next: MaestroJob =
+            mode === "single"
+              ? one(job)
+              : {
+                  ...job,
+                  mode,
+                  person: personOf(pairTeam(list, job.projectId)!.writers[0]!),
+                };
+          return [
+            undefined,
+            {
+              ...data,
+              plans: data.plans.map((other) =>
+                other === plan
+                  ? {
+                      ...plan,
+                      jobs: plan.jobs.map((entry) => (entry === job ? next : entry)),
+                      updatedAt: at,
+                    }
+                  : other,
+              ),
+            },
+          ] as const;
         }),
       );
       yield* advance;
@@ -710,10 +853,70 @@ const make = Effect.gen(function* () {
     Effect.withSpan("MaestroService.deliverNotices"),
   );
 
+  /** Work that was chosen goes to the project's gatekeeper. Its queue takes each only once. */
+  const handOver = Effect.gen(function* () {
+    const { configs, changes: queued } = yield* gatekeeperStore.read;
+    const known = new Set<string>(queued.map(({ id }) => id));
+    yield* Effect.forEach(
+      (yield* pairStore.read).pairs,
+      Effect.fnUntraced(function* (pair) {
+        const config = configs.find(({ projectId }) => projectId === pair.projectId);
+        const writer = pair.writers.find(({ version }) => version === pair.chosen);
+        const folder = pair.folders.find(({ version }) => version === pair.chosen);
+        if (
+          pair.phase !== "chosen" ||
+          config?.enabled !== true ||
+          writer?.threadId == null ||
+          writer.commit === null ||
+          writer.files === 0 ||
+          folder === undefined ||
+          known.has(pair.id) ||
+          // Chosen before the gatekeeper was turned on: the person already dealt with it.
+          (pair.kind === "pair" &&
+            (pair.updatedAt < config.updatedAt || pair.writers.some(({ discarded }) => discarded)))
+        ) {
+          return;
+        }
+        yield* gatekeeper
+          .enqueue({
+            id: GatekeeperChangeId.make(pair.id),
+            projectId: pair.projectId,
+            title: pair.title,
+            person: writer.person,
+            threadId: writer.threadId,
+            folder: folder.path,
+            commit: writer.commit,
+            files: writer.files,
+            additions: writer.additions,
+            deletions: writer.deletions,
+          })
+          .pipe(Effect.ignore({ log: true }));
+      }),
+      { discard: true },
+    );
+  }).pipe(Effect.ignoreCause({ log: true }));
+
   yield* forkParked(
-    Stream.merge(
-      Stream.map(requestStore.changes, () => undefined),
-      Stream.map(teammateStore.changes, () => undefined),
+    Stream.mergeAll(
+      [
+        Stream.map(pairStore.changes, () => undefined),
+        Stream.map(teammateStore.changes, () => undefined),
+        Stream.map(gatekeeperStore.changes, () => undefined),
+      ],
+      { concurrency: "unbounded" },
+    ).pipe(
+      Stream.buffer({ capacity: 1, strategy: "sliding" }),
+      Stream.runForEach(() => handOver),
+    ),
+  );
+  yield* forkParked(
+    Stream.mergeAll(
+      [
+        Stream.map(requestStore.changes, () => undefined),
+        Stream.map(teammateStore.changes, () => undefined),
+        Stream.map(pairStore.changes, () => undefined),
+      ],
+      { concurrency: "unbounded" },
     ).pipe(
       // One look at the newest state answers for all the changes before it.
       Stream.buffer({ capacity: 1, strategy: "sliding" }),
@@ -767,6 +970,7 @@ const make = Effect.gen(function* () {
     changes,
     save,
     decidePlan,
+    setJobMode,
     answerAsk,
     deleteDecision,
     propose,

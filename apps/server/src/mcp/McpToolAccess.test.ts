@@ -430,6 +430,10 @@ it.layer(probeServer())("local tool access", (it) => {
     ["reads", ended, {}, "ran"],
     ["reads", readOnlyClient, {}, "ran"],
 
+    // Not on the list of what someone may use who must not learn who else does the job.
+    ["reads", { ...fullAccess, blindRole: "writer" as const }, {}, "capability_denied"],
+    ["reads", { ...fullAccess, blindRole: "reviewer" as const }, {}, "capability_denied"],
+
     ["writes", readOnlyClient, {}, "capability_denied"],
     ["writes_threads", readOnlyClient, { threadId: supervisedThreadId }, "capability_denied"],
     ["starts_threads", readOnlyClient, {}, "capability_denied"],

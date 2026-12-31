@@ -4,7 +4,7 @@ import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
 import type { ServerConfig } from "@t3tools/contracts/server";
 import { TEAMMATE_JOB_MAX_BYTES, teammateJobBytes } from "@t3tools/contracts/teammate";
 
-import { CODE_TEAM_ROLES, suggestCodeTeam } from "./codeTeam.ts";
+import { CODE_TEAM_ROLES, suggestCodeTeam, suggestedModelOf } from "./codeTeam.ts";
 
 const project = { id: ProjectId.make("project") };
 const provider = (
@@ -42,6 +42,23 @@ describe("suggestCodeTeam", () => {
       "grok-5",
       "gpt",
     ]);
+  });
+
+  it("gives the second of a pair the other model, also with Claude alone", () => {
+    const pick = (role: string, providers: ReadonlyArray<object>) => {
+      const suggestion = suggestCodeTeam(
+        { settings: DEFAULT_SERVER_SETTINGS, providers } as unknown as ServerConfig,
+        project,
+      );
+      const roleOf = (name: string) => CODE_TEAM_ROLES.find((one) => one.role === name)!;
+      const first = suggestedModelOf(roleOf(role), suggestion, null);
+      return [first, suggestedModelOf(roleOf(`${role}-2`), suggestion, first)].map(
+        (one) => one?.model,
+      );
+    };
+    expect(pick("programmer", [claude])).toEqual(["opus", "haiku"]);
+    expect(pick("reviewer", [claude])).toEqual(["haiku", "opus"]);
+    expect(pick("programmer", [claude, codex])).toEqual(["opus", "gpt"]);
   });
 
   it("does not count two accounts, or a provider that is not ready, as a second provider", () => {

@@ -30,6 +30,9 @@ import { unquoteGitPatchPath } from "@t3tools/shared/gitPatchPath";
 import { resolveWorktreeCleanup } from "@t3tools/shared/projectSettings";
 import { resolveWorktreeT3Home } from "@t3tools/shared/devHome";
 import { makeDrainableWorker } from "@t3tools/shared/DrainableWorker";
+import * as GatekeeperStore from "./gatekeeper/GatekeeperStore.ts";
+import { foldersInUse } from "./teammates/factoryUpdates.ts";
+import * as PairStore from "./teammates/PairStore.ts";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Layer from "effect/Layer";
@@ -392,6 +395,21 @@ const make = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const taskFolders = yield* TaskFolders.TaskFolders;
+  // Optional so tests of the cleanup alone build without the Maestro's stores.
+  const readFoldersInUse = Option.match(
+    Option.all([
+      yield* Effect.serviceOption(PairStore.PairStore),
+      yield* Effect.serviceOption(GatekeeperStore.GatekeeperStore),
+    ]),
+    {
+      onNone: () => Effect.succeed<ReadonlyArray<string>>([]),
+      onSome: ([pairs, gatekeeper]) =>
+        foldersInUse.pipe(
+          Effect.provideService(PairStore.PairStore, pairs),
+          Effect.provideService(GatekeeperStore.GatekeeperStore, gatekeeper),
+        ),
+    },
+  );
   const orphanSizes = new Map<string, number | null>();
 
   const platform = yield* HostProcess.Platform;
@@ -2034,7 +2052,9 @@ const make = Effect.gen(function* () {
     ];
     // Deleted threads can share a checkout. Reuse only reasons to keep it, never permission to remove it.
     const dirtyWorktrees = new Map<string, string>();
+    const keptForWork = new Set((yield* readFoldersInUse).map(pathKey));
     for (const thread of candidates) {
+      if (keptForWork.has(pathKey(thread.worktreePath!))) continue;
       const settings = resolveWorktreeCleanup(serverSettings, thread.projectId);
       if (!worktreeCleanupEnabled(settings) || isWslSharePath(thread.worktreePath!)) continue;
       const worktreePath = path.resolve(thread.worktreePath!);

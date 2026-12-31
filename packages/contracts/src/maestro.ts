@@ -128,6 +128,10 @@ export const MaestroJob = Schema.Struct({
   error: Schema.NullOr(Schema.String),
   /** When it was over. Unset before this was kept, and while it is not. */
   endedAt: Schema.optionalKey(IsoDateTime),
+  /** `pair`: two teammates do it apart and two others review both without knowing who did which. */
+  mode: Schema.optionalKey(Schema.Literal("pair")),
+  /** Why the Maestro asked for a pair. Stays when the job runs with one. */
+  modeReason: Schema.optionalKey(Schema.String),
 });
 export type MaestroJob = typeof MaestroJob.Type;
 
@@ -232,6 +236,14 @@ export const MaestroDecidePlanInput = Schema.Struct({
   action: Schema.Literals(["start", "stop"]),
 });
 export type MaestroDecidePlanInput = typeof MaestroDecidePlanInput.Type;
+
+/** Works until the job starts. Two on a plan that already runs is the person's yes to it. */
+export const MaestroSetJobModeInput = Schema.Struct({
+  planId: MaestroPlanId,
+  jobId: TrimmedNonEmptyString,
+  mode: Schema.Literals(["pair", "single"]),
+});
+export type MaestroSetJobModeInput = typeof MaestroSetJobModeInput.Type;
 
 export const MaestroAnswerAskInput = Schema.Struct({
   id: MaestroAskId,

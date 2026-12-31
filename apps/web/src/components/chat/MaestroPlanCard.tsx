@@ -1,21 +1,27 @@
+import { CODE_TEAM_ROLES } from "@t3tools/client-runtime/code-team";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { formatConjunctionList } from "@t3tools/client-runtime/list-format";
+import { missingPairRoles, pairOfJob } from "@t3tools/client-runtime/factory";
 import { maestroJobState, openDependencies } from "@t3tools/client-runtime/maestro";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { MaestroJob, MaestroPlan } from "@t3tools/contracts/maestro";
+import { MAESTRO_PAIR_MAX_ROUNDS } from "@t3tools/contracts/maestroPair";
 import type { TeammateRequest } from "@t3tools/contracts/teammateRequest";
 import { Link } from "@tanstack/react-router";
 import { part, plural, T, useGT, useLocale, useMessages } from "gt-react";
-import { ChevronDownIcon } from "lucide-react";
+import { ChevronDownIcon, CircleAlertIcon } from "lucide-react";
 import { useId, useState } from "react";
 
 import { cn } from "../../lib/utils";
+import { useFactoryActions, useFactoryState, useFactorySupported } from "../../state/factory";
 import { useWaitingJobThreads } from "../../state/maestro";
-import { useTeammateRequests } from "../../state/teammates";
+import { useTeammateRequests, useTeammates } from "../../state/teammates";
 import { textDirection } from "../../textDirection";
 import { buildThreadRouteParams } from "../../threadRoutes";
+import { PAIR_PHASES } from "../factory/factoryText";
 import { MAESTRO_JOB_LOOKS, MAESTRO_REASONS } from "../teammates/maestroText";
 import { NotConnected } from "../teammates/NotConnected";
+import { openTeammateDialog } from "../teammates/teammateDialogStore";
 import { TeammateFace } from "../teammates/TeammateFace";
 import { Button } from "../ui/button";
 import { TeammateDecisionPanel } from "./TeammateRequestCard";
@@ -217,6 +223,9 @@ function JobRow(props: {
           />
         </span>
       </button>
+      {job.mode === "pair" ? (
+        <PairStrip environmentId={environmentId} plan={plan} job={job} />
+      ) : null}
       {open ? (
         <div id={detailId} className="space-y-3 px-3.5 pb-3 text-sm">
           <div>
@@ -249,6 +258,9 @@ function JobRow(props: {
           {job.error === null ? null : (
             <p className="text-destructive-foreground wrap-anywhere">{job.error}</p>
           )}
+          {job.mode === undefined && state === "approval" && plan.status === "pending" ? (
+            <AskForTwo environmentId={environmentId} plan={plan} job={job} />
+          ) : null}
           {job.threadId === null ? null : (
             <Button
               size="xs"
@@ -275,5 +287,123 @@ function JobRow(props: {
         </div>
       ) : null}
     </li>
+  );
+}
+
+interface JobOfPlan {
+  readonly environmentId: EnvironmentId;
+  readonly plan: MaestroPlan;
+  readonly job: MaestroJob;
+}
+
+/** Always in sight, because it says what a yes will cost. */
+function PairStrip({ environmentId, plan, job }: JobOfPlan) {
+  const gt = useGT();
+  const m = useMessages();
+  const actions = useFactoryActions(environmentId);
+  const factory = useFactoryState(environmentId);
+  const pair = factory === null ? null : pairOfJob(factory, plan, job);
+  const canSwitch =
+    (plan.status === "pending" || plan.status === "running") && job.status === "waiting";
+  const phase = pair === null ? null : PAIR_PHASES[pair.phase];
+  return (
+    <div className="flex flex-wrap items-start gap-x-2.5 gap-y-2 px-3.5 pb-3">
+      <span className="flex w-5.5 shrink-0 justify-center pt-0.5">
+        <CircleAlertIcon aria-hidden className="size-3.5 text-warning-foreground" />
+      </span>
+      <div className="min-w-40 flex-1 text-xs">
+        <p className="font-semibold">
+          <T>Two do it, two review it blind</T>
+        </p>
+        {job.modeReason ? (
+          <p dir={textDirection(job.modeReason)} className="wrap-anywhere">
+            {job.modeReason}
+          </p>
+        ) : null}
+        {phase === null ? (
+          <p className="text-muted-foreground">
+            <T>It costs almost twice as much, or more if something needs correcting.</T>
+          </p>
+        ) : (
+          <p className={cn("flex items-center gap-1.5", phase.look.color)}>
+            <phase.look.icon aria-hidden className="size-3.5 shrink-0" />
+            {pair!.round > 0
+              ? gt`Round ${{ round: pair!.round }} of ${{ total: MAESTRO_PAIR_MAX_ROUNDS }}. ${{ phase: m(phase.label) }}`
+              : m(phase.label)}
+          </p>
+        )}
+      </div>
+      {canSwitch && actions.canOperate ? (
+        <Button
+          size="xs"
+          variant="outline"
+          disabled={actions.disabled}
+          onClick={(event) =>
+            void followAnswer(
+              event.currentTarget,
+              actions.setJobMode({ planId: plan.id, jobId: job.id, mode: "single" }),
+            )
+          }
+        >
+          <T>Use only one</T>
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
+function AskForTwo({ environmentId, plan, job }: JobOfPlan) {
+  const gt = useGT();
+  const m = useMessages();
+  const locale = useLocale();
+  const actions = useFactoryActions(environmentId);
+  const isSupported = useFactorySupported(environmentId);
+  const missing = missingPairRoles(
+    useTeammates().filter((entry) => entry.environmentId === environmentId),
+    job.projectId,
+  );
+  if (!isSupported || !actions.canOperate) return null;
+  if (missing.length > 0) {
+    const names = CODE_TEAM_ROLES.flatMap(({ role, name }) =>
+      missing.includes(role) ? [m(name)] : [],
+    );
+    return (
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        <span className="wrap-anywhere">
+          {gt`To ask for two, the team still needs: ${{ names: formatConjunctionList(names, locale, m) }}`}
+        </span>
+        <Button
+          size="xs"
+          variant="outline"
+          onClick={() =>
+            openTeammateDialog({
+              kind: "team",
+              project: { environmentId, projectId: job.projectId },
+              include: missing,
+            })
+          }
+        >
+          <T>Complete the team</T>
+        </Button>
+      </div>
+    );
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+      <Button
+        size="xs"
+        variant="outline"
+        disabled={actions.disabled}
+        onClick={(event) =>
+          void followAnswer(
+            event.currentTarget,
+            actions.setJobMode({ planId: plan.id, jobId: job.id, mode: "pair" }),
+          )
+        }
+      >
+        <T>Ask for two</T>
+      </Button>
+      <T>Two do it and two review it. It costs almost twice as much.</T>
+    </div>
   );
 }

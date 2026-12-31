@@ -4,6 +4,7 @@ import type { AtomCommandResult } from "@t3tools/client-runtime/state/runtime";
 import type { TeammateEventPreviewResult } from "@t3tools/contracts/teammateEvents";
 import type { ScopedProjectRef } from "@t3tools/contracts/environment";
 import type { CommandId, ScheduledTaskId } from "@t3tools/contracts/baseSchemas";
+import type { TeammateRole } from "@t3tools/contracts/teammate";
 import { create } from "zustand";
 
 import type { MaestroDraft } from "./maestroDraft";
@@ -26,9 +27,13 @@ export type TeammateDialogRequest =
   | {
       readonly kind: "team";
       readonly project?: ScopedProjectRef | undefined;
+      /** Roles that start checked though they are off by default. */
+      readonly include?: ReadonlyArray<TeammateRole>;
       /** The dialog that comes back, with its draft, once this one closes. */
       readonly returnTo?: TeammateDialogRequest;
     }
+  | { readonly kind: "gatekeeper"; readonly project: ScopedProjectRef }
+  | { readonly kind: "guide"; readonly returnTo?: TeammateDialogRequest }
   /** Creates the Maestro, or changes it when `key` names one. */
   | { readonly kind: "maestro"; readonly key?: string; readonly draft?: MaestroDraft }
   | { readonly kind: "edit"; readonly key: string }
@@ -50,7 +55,8 @@ export function openTeammateDialog(request: TeammateDialogRequest) {
 export function closeTeammateDialog(request: TeammateDialogRequest) {
   if (useTeammateDialog.getState().request === request) {
     useTeammateDialog.setState({
-      request: request.kind === "team" ? (request.returnTo ?? null) : null,
+      request:
+        request.kind === "team" || request.kind === "guide" ? (request.returnTo ?? null) : null,
     });
   }
 }

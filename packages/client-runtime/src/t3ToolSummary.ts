@@ -1794,6 +1794,75 @@ export function summarizeT3ToolCalls(
           );
       break;
     }
+    case "maestro-team-propose": {
+      const count = selected.length;
+      label = done
+        ? resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Proposed changes to a team ${{ count }} time`,
+                other: part`Proposed changes to a team ${{ count }} times`,
+              },
+            )}`,
+          )
+        : resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Tried to propose changes to a team ${{ count }} time`,
+                other: part`Tried to propose changes to a team ${{ count }} times`,
+              },
+            )}`,
+          );
+      break;
+    }
+    case "maestro-team-guide": {
+      const count = selected.length;
+      label = done
+        ? resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Read the team guide ${{ count }} time`,
+                other: part`Read the team guide ${{ count }} times`,
+              },
+            )}`,
+          )
+        : resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Tried to read the team guide ${{ count }} time`,
+                other: part`Tried to read the team guide ${{ count }} times`,
+              },
+            )}`,
+          );
+      break;
+    }
+    case "blind-review-submit": {
+      const count = selected.length;
+      label = done
+        ? resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Handed in a review ${{ count }} time`,
+                other: part`Handed in a review ${{ count }} times`,
+              },
+            )}`,
+          )
+        : resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Tried to hand in a review ${{ count }} time`,
+                other: part`Tried to hand in a review ${{ count }} times`,
+              },
+            )}`,
+          );
+      break;
+    }
     case "project-rules-ask": {
       const count = selected.length;
       label = done

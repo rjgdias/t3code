@@ -43,6 +43,7 @@ const entry = (id: string, projectId = "app") =>
     },
     mainThread: null,
     openThreads: [],
+    waitingJobThreads: [],
     state: "idle",
     connected: true,
   }) as unknown as TeammateEntry;

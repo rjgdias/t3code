@@ -43,6 +43,11 @@ export const TeammateRole = Schema.Literals([
   "reviewer",
   "tester",
   "docs",
+  /** The second pair for important work: two write, two review without knowing who wrote. */
+  "programmer-2",
+  "reviewer-2",
+  /** Checks and delivers the others' work. It never gets a turn. */
+  "gatekeeper",
 ]);
 export type TeammateRole = typeof TeammateRole.Type;
 

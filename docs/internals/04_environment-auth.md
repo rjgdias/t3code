@@ -63,6 +63,11 @@ model.
   suggestion. This guards T3 Code's tools, not the files: an agent with shell access still writes to
   the notes folder as the OS user. Answering a teammate's question about a project's rules is
   person-only for the same reason: the answer can become a rule.
+- **Blind review hides names from the prompt, not from the disk.** The reviewers of a pair get two
+  unnamed versions, and T3 Code's tools refuse to tell them who wrote which. Their shell runs in the
+  permission mode their role has, so one with full disk access can still look around, for example
+  with `git worktree list` or at `refs/t3/pairs/*`, and an author's style or comments can give them
+  away. Never describe it to users as a guarantee.
 - **MCP clients (`mcp-client`) are a separate audience.** Outside agents authenticate on `/mcp` via
   PKCE OAuth ([McpOAuth](../../apps/server/src/auth/McpOAuth.ts)), with stateless client
   registration so unauthenticated callers cannot grow server state. Users grant read-only access or

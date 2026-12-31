@@ -624,9 +624,26 @@ import {
   MaestroError,
   MaestroSaveInput,
   MaestroSaveResult,
+  MaestroSetJobModeInput,
   MaestroSubscribeInput,
   MaestroUpdate,
 } from "./maestro.ts";
+import {
+  FactoryDiffInput,
+  FactoryDiffResult,
+  FactoryError,
+  FactorySubscribeInput,
+  FactoryUpdate,
+} from "./factory.ts";
+import {
+  GatekeeperChangeActionInput,
+  GatekeeperConfigureInput,
+  GatekeeperDecideInput,
+  GatekeeperSuggestInput,
+  GatekeeperSuggestion,
+} from "./gatekeeper.ts";
+import { MaestroPairDecideInput, MaestroPairDiscardInput } from "./maestroPair.ts";
+import { TeamProposalDecideInput } from "./teamProposal.ts";
 import {
   ProjectRulesAnswerInput,
   ProjectRulesError,
@@ -921,6 +938,16 @@ export const WS_METHODS = {
   maestroDecidePlan: "maestro.decidePlan",
   maestroAnswerAsk: "maestro.answerAsk",
   maestroDeleteDecision: "maestro.deleteDecision",
+  maestroSetJobMode: "maestro.setJobMode",
+  factorySubscribe: "factory.subscribe",
+  factoryReadDiff: "factory.readDiff",
+  teamProposalDecide: "teamProposal.decide",
+  maestroPairDecide: "maestroPair.decide",
+  maestroPairDiscard: "maestroPair.discard",
+  gatekeeperSuggest: "gatekeeper.suggest",
+  gatekeeperConfigure: "gatekeeper.configure",
+  gatekeeperDecide: "gatekeeper.decide",
+  gatekeeperChangeAction: "gatekeeper.changeAction",
   projectRulesSubscribe: "projectRules.subscribe",
   projectRulesSetFolder: "projectRules.setFolder",
   projectRulesAnswer: "projectRules.answer",
@@ -3314,6 +3341,69 @@ const WsMaestroDeleteDecisionRpc = Rpc.make(WS_METHODS.maestroDeleteDecision, {
   error: Schema.Union([MaestroError, EnvironmentAuthorizationError]),
 });
 
+const WsMaestroSetJobModeRpc = Rpc.make(WS_METHODS.maestroSetJobMode, {
+  payload: MaestroSetJobModeInput,
+  success: Schema.Void,
+  error: Schema.Union([MaestroError, EnvironmentAuthorizationError]),
+});
+
+const FactoryRpcError = Schema.Union([FactoryError, EnvironmentAuthorizationError]);
+
+const WsFactorySubscribeRpc = Rpc.make(WS_METHODS.factorySubscribe, {
+  payload: FactorySubscribeInput,
+  success: FactoryUpdate,
+  error: FactoryRpcError,
+  stream: true,
+});
+
+const WsFactoryReadDiffRpc = Rpc.make(WS_METHODS.factoryReadDiff, {
+  payload: FactoryDiffInput,
+  success: FactoryDiffResult,
+  error: FactoryRpcError,
+});
+
+const WsTeamProposalDecideRpc = Rpc.make(WS_METHODS.teamProposalDecide, {
+  payload: TeamProposalDecideInput,
+  success: Schema.Void,
+  error: FactoryRpcError,
+});
+
+const WsMaestroPairDecideRpc = Rpc.make(WS_METHODS.maestroPairDecide, {
+  payload: MaestroPairDecideInput,
+  success: Schema.Void,
+  error: FactoryRpcError,
+});
+
+const WsMaestroPairDiscardRpc = Rpc.make(WS_METHODS.maestroPairDiscard, {
+  payload: MaestroPairDiscardInput,
+  success: Schema.Void,
+  error: FactoryRpcError,
+});
+
+const WsGatekeeperSuggestRpc = Rpc.make(WS_METHODS.gatekeeperSuggest, {
+  payload: GatekeeperSuggestInput,
+  success: GatekeeperSuggestion,
+  error: FactoryRpcError,
+});
+
+const WsGatekeeperConfigureRpc = Rpc.make(WS_METHODS.gatekeeperConfigure, {
+  payload: GatekeeperConfigureInput,
+  success: Schema.Void,
+  error: FactoryRpcError,
+});
+
+const WsGatekeeperDecideRpc = Rpc.make(WS_METHODS.gatekeeperDecide, {
+  payload: GatekeeperDecideInput,
+  success: Schema.Void,
+  error: FactoryRpcError,
+});
+
+const WsGatekeeperChangeActionRpc = Rpc.make(WS_METHODS.gatekeeperChangeAction, {
+  payload: GatekeeperChangeActionInput,
+  success: Schema.Void,
+  error: FactoryRpcError,
+});
+
 const ProjectRulesRpcError = Schema.Union([ProjectRulesError, EnvironmentAuthorizationError]);
 
 const WsProjectRulesSubscribeRpc = Rpc.make(WS_METHODS.projectRulesSubscribe, {
@@ -3582,6 +3672,16 @@ export const WsRpcGroup = RpcGroup.make(
   WsMaestroDecidePlanRpc,
   WsMaestroAnswerAskRpc,
   WsMaestroDeleteDecisionRpc,
+  WsMaestroSetJobModeRpc,
+  WsFactorySubscribeRpc,
+  WsFactoryReadDiffRpc,
+  WsTeamProposalDecideRpc,
+  WsMaestroPairDecideRpc,
+  WsMaestroPairDiscardRpc,
+  WsGatekeeperSuggestRpc,
+  WsGatekeeperConfigureRpc,
+  WsGatekeeperDecideRpc,
+  WsGatekeeperChangeActionRpc,
   WsProjectRulesSubscribeRpc,
   WsProjectRulesSetFolderRpc,
   WsProjectRulesAnswerRpc,

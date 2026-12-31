@@ -13,6 +13,7 @@ import type {
   TeammateRequest,
   TeammateRequestListResult,
 } from "@t3tools/contracts/teammateRequest";
+import type { FactoryUpdate } from "@t3tools/contracts/factory";
 import type { MaestroUpdate } from "@t3tools/contracts/maestro";
 import {
   type ServerConfig,
@@ -72,6 +73,7 @@ import {
 import * as EnvironmentRegistry from "../connection/registry.ts";
 import * as EnvironmentSupervisor from "../connection/supervisor.ts";
 import { safeErrorLogAttributes } from "../errors/safeLog.ts";
+import { type FactoryState, foldFactory } from "../factory.ts";
 import { foldMaestro, type MaestroState } from "../maestro.ts";
 import { foldTeammateRequests } from "../teammateRequests.ts";
 import * as Persistence from "../platform/persistence.ts";
@@ -1086,6 +1088,12 @@ const collectMaestro = <E, R>(changes: Stream.Stream<MaestroUpdate, E, R>) =>
     Stream.filter((state) => state !== null),
   );
 
+const collectFactory = <E, R>(changes: Stream.Stream<FactoryUpdate, E, R>) =>
+  changes.pipe(
+    Stream.scan<FactoryState | null, FactoryUpdate>(() => null, foldFactory),
+    Stream.filter((state) => state !== null),
+  );
+
 /**
  * The config subscription's options come from `EnvironmentServers.layer`, which takes the
  * session's own options so only one config subscription opens per environment.
@@ -1920,6 +1928,12 @@ export function createServerEnvironmentAtoms<R, E>(
       tag: WS_METHODS.maestroSubscribe,
       transform: collectMaestro,
     }),
+    /** Team proposals, pairs and deliveries. */
+    factoryLive: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+      label: "environment-data:server:factory:live",
+      tag: WS_METHODS.factorySubscribe,
+      transform: collectFactory,
+    }),
     /** Only the Central and a project's rules follow this, so it ends as soon as they close. */
     projectRulesLive: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
       label: "environment-data:server:project-rules:live",
@@ -2384,6 +2398,45 @@ export function createServerEnvironmentAtoms<R, E>(
     decideMaestroPlan: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:maestro:decide-plan",
       tag: WS_METHODS.maestroDecidePlan,
+    }),
+    /** The code of one version, between two, or of a batch. */
+    factoryDiff: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:server:factory:diff",
+      tag: WS_METHODS.factoryReadDiff,
+      idleTtlMs: 1_000,
+    }),
+    gatekeeperSuggestion: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:server:gatekeeper:suggestion",
+      tag: WS_METHODS.gatekeeperSuggest,
+      idleTtlMs: 1_000,
+    }),
+    setMaestroJobMode: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:maestro:set-job-mode",
+      tag: WS_METHODS.maestroSetJobMode,
+    }),
+    decideTeamProposal: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:team-proposal:decide",
+      tag: WS_METHODS.teamProposalDecide,
+    }),
+    decideMaestroPair: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:maestro-pair:decide",
+      tag: WS_METHODS.maestroPairDecide,
+    }),
+    discardMaestroPairVersion: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:maestro-pair:discard",
+      tag: WS_METHODS.maestroPairDiscard,
+    }),
+    configureGatekeeper: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:gatekeeper:configure",
+      tag: WS_METHODS.gatekeeperConfigure,
+    }),
+    decideGatekeeperBatch: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:gatekeeper:decide",
+      tag: WS_METHODS.gatekeeperDecide,
+    }),
+    actOnGatekeeperChange: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:gatekeeper:change-action",
+      tag: WS_METHODS.gatekeeperChangeAction,
     }),
     answerMaestroAsk: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:maestro:answer-ask",

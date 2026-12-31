@@ -23,7 +23,7 @@ import * as Schema from "effect/Schema";
 import { environmentCatalog } from "../connection/catalog";
 import { readLocalStorageValue, writeLocalStorageValue } from "../hooks/useLocalStorage";
 import { appAtomRegistry } from "../rpc/atomRegistry";
-import { maestroAskedThreadsAtom } from "./maestro";
+import { jobThreadsAtom, maestroAskedThreadsAtom } from "./maestro";
 import { environmentPresentations } from "./presentation";
 import { useEnvironmentQuery } from "./query";
 import { environmentServerConfigsAtom, serverEnvironment } from "./server";
@@ -86,6 +86,7 @@ const { teammatesAtom, teammateThreadKeysAtom, teammateMainThreadKeysAtom } = cr
   hasThreadsAtom: environmentShell.hasSnapshotAtom,
   quietThreadShellAtom: environmentThreadShells.quietThreadShellAtom,
   askedThreadsAtom: maestroAskedThreadsAtom,
+  jobThreadsAtom,
   hiddenThreadKeysAtom: environmentThreadShells.hiddenThreadKeysAtom,
   awaitedThreadsAtom,
 });

@@ -7,6 +7,16 @@ import {
   MaestroJobStatus,
   MaestroPlan,
 } from "@t3tools/contracts/maestro";
+import {
+  BLIND_REVIEW_MAX_DEFECTS,
+  BLIND_REVIEW_TEXT_MAX_CHARS,
+  BlindReviewSeverity,
+} from "@t3tools/contracts/maestroPair";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import {
+  TEAM_PROPOSAL_MAX_ITEMS,
+  TEAM_PROPOSAL_REASON_MAX_CHARS,
+} from "@t3tools/contracts/teamProposal";
 import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import {
   PROJECT_RULES_MAX_OPTIONS,
@@ -21,9 +31,12 @@ import * as Tool from "effect/ai/Tool";
 import * as Toolkit from "effect/ai/Toolkit";
 
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
-import { TeammateId } from "@t3tools/contracts/teammate";
+import { TeammateId, TeammateRole } from "@t3tools/contracts/teammate";
+import * as GatekeeperStore from "../../../gatekeeper/GatekeeperStore.ts";
 import * as ProjectRulesService from "../../../projectRules/ProjectRulesService.ts";
 import * as MaestroService from "../../../teammates/MaestroService.ts";
+import * as PairService from "../../../teammates/PairService.ts";
+import * as TeamProposalService from "../../../teammates/TeamProposalService.ts";
 import * as TeammateMemory from "../../../teammates/TeammateMemory.ts";
 import * as TeammateRequestService from "../../../teammates/TeammateRequestService.ts";
 import * as TeammateStore from "../../../teammates/TeammateStore.ts";
@@ -39,6 +52,8 @@ const TeammateRow = Schema.Struct({
   link: Schema.String,
   state: Schema.Literals(["idle", "working", "waiting_for_user", "unavailable"]),
   isYou: Schema.optionalKey(Schema.Literal(true)),
+  /** What a job or a proposal refers to, such as `programmer`. */
+  role: Schema.optionalKey(Schema.String),
   /** Leads its project: the Maestro gives them that project's work. */
   leads: Schema.optionalKey(Schema.Literal(true)),
   /** Splits work between the others, and takes none. */
@@ -136,6 +151,12 @@ const maestroDependencies = [
   MaestroService.MaestroService,
 ];
 
+const teamProposalDependencies = [
+  McpInvocationContext.McpInvocationContext,
+  ThreadManagementService.ThreadManagementService,
+  TeamProposalService.TeamProposalService,
+];
+
 const JobId = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(40));
 
 const MaestroPlanTool = Tool.make("t3_maestro_plan", {
@@ -163,6 +184,16 @@ const MaestroPlanTool = Tool.make("t3_maestro_plan", {
         after: Schema.optionalKey(Schema.Array(JobId)).annotate({
           description: "Ids of jobs that must be done first. Their results are passed on.",
         }),
+        pair: Schema.optionalKey(
+          Schema.Struct({
+            reason: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)).annotate({
+              description: "Why it is worth it, in one short sentence in the user's language.",
+            }),
+          }),
+        ).annotate({
+          description:
+            "Only for work that is costly to get wrong or hard to undo: `programmer` and `programmer-2` do it apart, `reviewer` and `reviewer-2` judge both without knowing who did which. Costs almost twice as much and always waits for the user.",
+        }),
       }),
     ).check(Schema.isMinLength(1), Schema.isMaxLength(MAESTRO_MAX_JOBS)),
   }),
@@ -172,6 +203,8 @@ const MaestroPlanTool = Tool.make("t3_maestro_plan", {
     jobs: Schema.Array(
       Schema.Struct({ id: Schema.String, teammate: Schema.String, status: MaestroJobStatus }),
     ),
+    /** Jobs meant for two that will run with one, and why. */
+    withOne: Schema.optionalKey(Schema.String),
     next: Schema.String,
   }),
   failure: OrchestratorMcpFailure,
@@ -191,10 +224,14 @@ const MaestroStatusTool = Tool.make("t3_maestro_status", {
     plans: Schema.Array(MaestroPlan),
     waitingForUser: Schema.Array(Schema.String),
     decisions: Schema.Array(Schema.String),
+    /** Work at the projects' gatekeepers. Only `delivered` is in the main branch. */
+    deliveries: Schema.Array(
+      Schema.Struct({ title: Schema.String, projectId: ProjectId, status: Schema.String }),
+    ),
   }),
   failure: OrchestratorMcpFailure,
   failureMode: "return",
-  dependencies: maestroDependencies,
+  dependencies: [...maestroDependencies, GatekeeperStore.GatekeeperStore],
 })
   .annotate(Tool.Title, "Read the plans")
   .annotate(Tool.Readonly, true)
@@ -245,6 +282,142 @@ const MaestroAskTool = Tool.make("t3_maestro_ask", {
   .annotate(Tool.Readonly, true)
   .annotate(Tool.Destructive, false)
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.maestroTeamOnly);
+
+const ChangeReason = Schema.String.check(
+  Schema.isMinLength(1),
+  Schema.isMaxLength(TEAM_PROPOSAL_REASON_MAX_CHARS),
+).annotate({ description: "Why, in one sentence for the user, in their language." });
+const TeammateName = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(80));
+const TeammateJob = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(4_000));
+const TeammateModel = Schema.Struct({
+  instanceId: ProviderInstanceId,
+  model: Schema.String.check(Schema.isMinLength(1)),
+});
+const ExistingTeammate = TeammateId.annotate({ description: "From `t3_teammate_list`." });
+
+const MaestroTeamProposeTool = Tool.make("t3_maestro_team_propose", {
+  description:
+    "Propose changes to one project's team, all in one call. Nothing changes until the user accepts them on a card, where they can also edit or leave out each one. You cannot propose permissions or changes to yourself. A new proposal replaces one for the same project that still waits. After this, end your turn.",
+  parameters: Schema.Struct({
+    projectId: ProjectId,
+    changes: Schema.Array(
+      Schema.Union([
+        Schema.Struct({
+          action: Schema.Literal("create"),
+          name: TeammateName,
+          job: TeammateJob.annotate({
+            description: "What they do, hand over, ask about and never do, in the user's language.",
+          }),
+          role: Schema.optionalKey(TeammateRole),
+          model: Schema.optionalKey(TeammateModel).annotate({
+            description: "From `t3_maestro_team_guide`. Omit for the project's default.",
+          }),
+          lead: Schema.optionalKey(Schema.Boolean),
+          reason: ChangeReason,
+        }),
+        Schema.Struct({
+          action: Schema.Literal("edit"),
+          teammateId: ExistingTeammate,
+          name: Schema.optionalKey(TeammateName),
+          job: Schema.optionalKey(TeammateJob).annotate({
+            description: "The whole new job. It takes the place of the old one.",
+          }),
+          model: Schema.optionalKey(TeammateModel),
+          reason: ChangeReason,
+        }),
+        Schema.Struct({
+          action: Schema.Literal("remove"),
+          teammateId: ExistingTeammate,
+          reason: ChangeReason,
+        }),
+        Schema.Struct({
+          action: Schema.Literal("set_lead"),
+          teammateId: ExistingTeammate,
+          reason: ChangeReason,
+        }),
+      ]),
+    ).check(Schema.isMinLength(1), Schema.isMaxLength(TEAM_PROPOSAL_MAX_ITEMS)),
+  }),
+  success: Schema.Struct({ proposalId: Schema.String, next: Schema.String }),
+  failure: OrchestratorMcpFailure,
+  failureMode: "return",
+  dependencies: teamProposalDependencies,
+})
+  .annotate(Tool.Title, "Propose changes to a team")
+  // It only proposes: the user's click applies it, so a read-only Maestro can too.
+  .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.maestroThreadsOnly);
+
+const MaestroTeamGuideTool = Tool.make("t3_maestro_team_guide", {
+  description:
+    "Read what makes a good team: roles, when two are worth it, which model for which role, how to write a job. With a project, also the models ready there. Read it before you propose a team, not for everyday plans.",
+  parameters: Schema.Struct({ projectId: Schema.optionalKey(ProjectId) }),
+  success: Schema.Struct({
+    guide: Schema.String,
+    models: Schema.optionalKey(
+      Schema.Array(
+        Schema.Struct({
+          instanceId: ProviderInstanceId,
+          model: Schema.String,
+          name: Schema.String,
+        }),
+      ),
+    ),
+  }),
+  failure: OrchestratorMcpFailure,
+  failureMode: "return",
+  dependencies: teamProposalDependencies,
+})
+  .annotate(Tool.Title, "Read the guide on teams")
+  .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, true)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.maestroThreadsOnly);
+
+const BlindReviewSubmitTool = Tool.make("t3_blind_review_submit", {
+  description:
+    "Hand in your review, once. It counts only through this tool. You are not told what anyone else answered. After this, end your turn.",
+  parameters: Schema.Struct({
+    preferred: Schema.NullOr(Schema.Literals(["A", "B"])).annotate({
+      description: "The version you would keep. Null only when you were given one version.",
+    }),
+    reason: Schema.String.check(
+      Schema.isMinLength(1),
+      Schema.isMaxLength(BLIND_REVIEW_TEXT_MAX_CHARS),
+    ).annotate({ description: "Why, in a few sentences, in the language of the job." }),
+    defects: Schema.Array(
+      Schema.Struct({
+        version: Schema.Literals(["A", "B"]),
+        file: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(500)).annotate({
+          description: "The path inside the version's folder.",
+        }),
+        line: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))),
+        severity: BlindReviewSeverity.annotate({
+          description:
+            "`serious`: a wrong result, lost data, a security hole or a missing part of what was asked. `light`: everything else.",
+        }),
+        text: Schema.String.check(
+          Schema.isMinLength(1),
+          Schema.isMaxLength(BLIND_REVIEW_TEXT_MAX_CHARS),
+        ).annotate({ description: "What goes wrong, and when." }),
+      }),
+    ).check(Schema.isMaxLength(BLIND_REVIEW_MAX_DEFECTS)),
+  }),
+  success: Schema.Struct({ next: Schema.String }),
+  failure: OrchestratorMcpFailure,
+  failureMode: "return",
+  dependencies: [
+    McpInvocationContext.McpInvocationContext,
+    ThreadManagementService.ThreadManagementService,
+    PairService.PairService,
+  ],
+})
+  .annotate(Tool.Title, "Hand in the review")
+  // It changes no file, so a reviewer who may not write can still answer.
+  .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.blindReviewersOnly);
 
 const projectRulesDependencies = [
   McpInvocationContext.McpInvocationContext,
@@ -337,6 +510,9 @@ export const TeammateToolkit = Toolkit.make(
   MaestroStatusTool,
   MaestroDecisionTool,
   MaestroAskTool,
+  MaestroTeamProposeTool,
+  MaestroTeamGuideTool,
+  BlindReviewSubmitTool,
   ProjectRulesAskTool,
   ProjectRulesSuggestTool,
 );

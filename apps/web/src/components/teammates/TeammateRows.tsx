@@ -8,11 +8,13 @@ import { type Msg, msg, part, plural, T, useGT, useMessages } from "gt-react";
 import {
   ArrowDownIcon,
   ArrowUpIcon,
+  CircleAlertIcon,
   EllipsisIcon,
   MessageSquareIcon,
   MoreHorizontalIcon,
+  UsersIcon,
 } from "lucide-react";
-import { useId, useState } from "react";
+import { Fragment, useId, useState } from "react";
 
 import { openContextMenuFromKeyboard } from "../../contextMenuSource";
 import { cn } from "../../lib/utils";
@@ -22,12 +24,20 @@ import { useTeammateRowsFolded } from "../sidebar/sidebarExtras";
 import { Button } from "../ui/button";
 import { CollapsibleSectionHeader } from "../ui/collapsible-section-header";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
+import { SidebarLine } from "../sidebar/SidebarLine";
 import { SidebarGroup } from "../ui/sidebar";
-import { useOpenTeammate, useSidebarTeammates } from "./sidebarTeammates";
+import {
+  type SidebarTeammatesProps,
+  useMissingTeam,
+  useOpenTeammate,
+  useOpenWaitingElsewhere,
+  useSidebarTeammates,
+} from "./sidebarTeammates";
 import { TeammateCrown } from "./TeammateCrown";
 import { TeammateFace } from "./TeammateFace";
 import { TeammateMenuItems } from "./TeammateMenu";
 import { SidebarTeammatesMenuItems } from "./TeammatesStrip";
+import { WaitingElsewhere } from "./WaitingElsewhere";
 
 const SHOWN = 10;
 
@@ -53,18 +63,20 @@ const SITUATIONS: Readonly<Partial<Record<TeammateState, readonly [string | Msg,
 };
 
 /** The teammates as lines that say what each one is doing. */
-export function TeammateRows(props: {
-  readonly excludedEnvironmentIds: ReadonlySet<string>;
-  readonly routeThreadKey: string | null;
-}) {
+export function TeammateRows(props: SidebarTeammatesProps) {
   const gt = useGT();
   const headingId = useId();
   const listId = useId();
   const [folded, setFolded] = useTeammateRowsFolded();
   const [all, setAll] = useState(false);
   const teammates = useSidebarTeammates(props);
-  const { entries, isOpen } = teammates;
-  if (entries.length === 0) return null;
+  const { entries, isOpen, waitingElsewhere, hasSeveralTeams, projectTitleOf } = teammates;
+  const missing = useMissingTeam(
+    props.scopedProjects,
+    entries.some(({ teammate }) => !isMaestro(teammate)),
+  );
+  const openWaiting = useOpenWaitingElsewhere();
+  if (entries.length === 0 && missing === null && waitingElsewhere.length === 0) return null;
   const isWaiting = (entry: TeammateEntry) => entry.state === "waiting";
   const waiting = entries.filter(isWaiting).length;
   const shown = all ? entries : limitTeammateRows(entries, { limit: SHOWN, isOpen, isWaiting });
@@ -105,16 +117,43 @@ export function TeammateRows(props: {
       {folded ? null : (
         <>
           <ul id={listId} className="m-0 flex flex-col p-0">
-            {shown.map((entry) => (
-              <TeammateRow
-                key={entry.key}
-                entry={entry}
-                active={isOpen(entry)}
-                canMove={teammates.canMove}
-                move={teammates.move}
-              />
-            ))}
+            {shown.map((entry, index) => {
+              const title = hasSeveralTeams ? projectTitleOf(entry) : null;
+              const before = shown[index - 1];
+              const startsTeam =
+                before === undefined ||
+                before.environmentId !== entry.environmentId ||
+                before.teammate.projectId !== entry.teammate.projectId ||
+                isMaestro(before.teammate);
+              return (
+                <Fragment key={entry.key}>
+                  {title !== null && startsTeam ? (
+                    <li
+                      dir={textDirection(title)}
+                      className="list-none truncate px-2 pt-2 pb-0.5 text-xs text-sidebar-muted-foreground"
+                    >
+                      {title}
+                    </li>
+                  ) : null}
+                  <TeammateRow
+                    entry={entry}
+                    active={isOpen(entry)}
+                    canMove={teammates.canMove}
+                    move={teammates.move}
+                  />
+                </Fragment>
+              );
+            })}
           </ul>
+          {missing === null ? null : missing.create === null ? (
+            <p className="px-2 py-1 text-xs text-sidebar-muted-foreground">
+              <T>This project has no team yet</T>
+            </p>
+          ) : (
+            <SidebarLine icon={<UsersIcon />} onClick={missing.create}>
+              <T>Create team</T>
+            </SidebarLine>
+          )}
           {more > 0 || (all && entries.length > SHOWN) ? (
             <div>
               <Button size="xs" variant="ghost-muted" onClick={() => setAll(!all)}>
@@ -123,6 +162,11 @@ export function TeammateRows(props: {
             </div>
           ) : null}
         </>
+      )}
+      {waitingElsewhere.length === 0 ? null : (
+        <SidebarLine icon={<CircleAlertIcon />} onClick={() => openWaiting(waitingElsewhere)}>
+          <WaitingElsewhere count={waitingElsewhere.length} />
+        </SidebarLine>
       )}
     </SidebarGroup>
   );

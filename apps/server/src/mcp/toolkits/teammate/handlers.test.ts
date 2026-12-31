@@ -74,6 +74,7 @@ const layerNoMaestro = Layer.succeed(MaestroService.MaestroService, {
   changes: Stream.empty,
   save: refusedByMaestro,
   decidePlan: refusedByMaestro,
+  setJobMode: refusedByMaestro,
   answerAsk: refusedByMaestro,
   deleteDecision: refusedByMaestro,
   propose: refusedByMaestro,

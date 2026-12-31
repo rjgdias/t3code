@@ -1,5 +1,6 @@
 import type { CanvasCard, CanvasLine } from "@t3tools/client-runtime/teammate-canvas";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { isGatekeeper } from "@t3tools/client-runtime/factory";
 import type { TeammateEntry } from "@t3tools/client-runtime/state/teammates";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
@@ -60,9 +61,10 @@ function TeammateDetail(props: {
   const actions = useTeammateActions();
   const model = useModelText(entry);
   const count = card.moreSubagents;
+  const delivers = isGatekeeper(entry.teammate);
   return (
     <>
-      <Muted>{model}</Muted>
+      <Muted>{delivers ? <T>Uses no model</T> : model}</Muted>
       {card.projectTitle === null ? null : <Muted>{card.projectTitle}</Muted>}
       <CanvasStateRow state={card.state} />
       <p
@@ -78,7 +80,7 @@ function TeammateDetail(props: {
       )}
       <div className="flex flex-wrap gap-2">
         <Button size="sm" onClick={() => void actions.openConversation(entry)}>
-          <T>Open conversation</T>
+          {delivers ? <T>Open deliveries</T> : <T>Open conversation</T>}
         </Button>
         <Button
           size="sm"

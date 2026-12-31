@@ -41,6 +41,7 @@ import {
 import { graphemePrefix } from "@t3tools/shared/graphemes";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import * as Cause from "effect/Cause";
+import { GATEKEEPER_ROLE } from "@t3tools/contracts/gatekeeper";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
@@ -851,6 +852,11 @@ const make = Effect.gen(function* () {
     if (isMaestro(target)) {
       return yield* refusal(
         "Do not write to the Maestro. Your final answer reaches them by itself when this job ends. Finish your turn with it.",
+      );
+    }
+    if (target.role === GATEKEEPER_ROLE) {
+      return yield* refusal(
+        "The gatekeeper takes no messages: T3 Code queues finished work for it by itself.",
       );
     }
     if (isMaestro(sender.teammate)) {

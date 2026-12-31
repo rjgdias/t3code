@@ -4195,6 +4195,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             {sectioned && teammatesView === "faces" ? (
               <TeammatesStrip
                 excludedEnvironmentIds={excludedEnvironmentIds}
+                scopedProjects={scopedProjectRefs}
                 routeThreadKey={routeRowThreadKey}
               />
             ) : null}
@@ -4278,6 +4279,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         {showThreadList && !sectioned ? (
           <TeammatesSection
             excludedEnvironmentIds={excludedEnvironmentIds}
+            scopedProjects={scopedProjectRefs}
             routeThreadKey={routeRowThreadKey}
             onOpenThread={navigateToThread}
             onThreadContextMenu={handleThreadContextMenu}
@@ -4297,21 +4299,21 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         {showThreadList && sectioned && teammatesView === "rows" ? (
           <TeammateRows
             excludedEnvironmentIds={excludedEnvironmentIds}
+            scopedProjects={scopedProjectRefs}
             routeThreadKey={routeRowThreadKey}
           />
         ) : null}
         {showThreadList ? (
           <ProjectRulesSection
             openThread={routeThreadRef}
-            filtered={
+            chosen={scopedProjectRefs}
+            fallback={
               scopedProjectGroups.length > 0 || !sectioned
-                ? scopedProjectGroups
-                : scopeGroups
-                    .filter(
-                      ({ isScratch, memberProjectRefs }) =>
-                        isScratch !== true && memberProjectRefs.length === 1,
-                    )
-                    .slice(0, 1)
+                ? null
+                : (scopeGroups.find(
+                    ({ isScratch, memberProjectRefs }) =>
+                      isScratch !== true && memberProjectRefs.length === 1,
+                  )?.memberProjectRefs[0] ?? null)
             }
           />
         ) : null}

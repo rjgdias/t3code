@@ -145,6 +145,7 @@ import * as MessageHandlers from "./toolkits/message/handlers.ts";
 import { HtmlPreviewTool, HtmlPreviewToolkit, HtmlRenderToolkit } from "./toolkits/html/tools.ts";
 import { MCP_HTTP_PATH } from "../httpCors.ts";
 import { requestUrl } from "../requestUrl.ts";
+import * as PairStore from "../teammates/PairStore.ts";
 import * as TeammateStore from "../teammates/TeammateStore.ts";
 import { routineSpan } from "@t3tools/shared/observability";
 
@@ -364,6 +365,7 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
     })),
   );
   const teammateStore = yield* Effect.serviceOption(TeammateStore.TeammateStore);
+  const pairStore = yield* Effect.serviceOption(PairStore.PairStore);
   const pullRequests = yield* Effect.serviceOption(PullRequestService.PullRequestService);
   const projections = yield* Effect.serviceOption(ProjectionStore.ProjectionStoreV2);
   const sessions = yield* Effect.serviceOption(SessionStore.SessionStore);
@@ -556,6 +558,10 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
             isMaestro(teammate) &&
             (teammate.mainThreadId === threadId || teammate.teamThreadIds.includes(threadId)),
         ),
+      blindRole:
+        threadId === undefined || Option.isNone(pairStore)
+          ? undefined
+          : PairStore.blindRoleOf(yield* pairStore.value.read, threadId),
       origin,
       ...(forge === undefined ? {} : { forge }),
       ...(toolExposure === undefined ? {} : { toolExposure }),

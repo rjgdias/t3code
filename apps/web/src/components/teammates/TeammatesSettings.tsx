@@ -2,7 +2,14 @@ import { orderTeammates, type TeammateEntry } from "@t3tools/client-runtime/stat
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import { Link } from "@tanstack/react-router";
 import { T, useGT, useMessages, Var } from "gt-react";
-import { CrownIcon, MoreHorizontalIcon, NetworkIcon, PlusIcon, UsersRoundIcon } from "lucide-react";
+import {
+  BookOpenIcon,
+  CrownIcon,
+  MoreHorizontalIcon,
+  NetworkIcon,
+  PlusIcon,
+  UsersRoundIcon,
+} from "lucide-react";
 
 import { useEnvironments } from "../../state/environments";
 import { useEnvironmentsWithScope } from "../../state/session";
@@ -108,6 +115,14 @@ export function TeammatesSettings() {
                 </T>
               </Button>
             ) : null}
+            <Button
+              size="xs"
+              variant="ghost-muted"
+              onClick={() => openTeammateDialog({ kind: "guide" })}
+            >
+              <BookOpenIcon />
+              <T>How to build a good team</T>
+            </Button>
             <Button
               size="xs"
               variant="ghost-muted"

@@ -1,11 +1,16 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { isGatekeeper } from "@t3tools/client-runtime/factory";
 import {
   type AtomCommandResult,
   atomCommandFailureMessage,
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import { nextWaitingThread, type TeammateEntry } from "@t3tools/client-runtime/state/teammates";
+import {
+  isThreadWaitingForUser,
+  nextWaitingThread,
+  type TeammateEntry,
+} from "@t3tools/client-runtime/state/teammates";
 import { isMaestro } from "@t3tools/contracts/maestro";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { type TeammateId, TeammateError } from "@t3tools/contracts/teammate";
@@ -82,6 +87,13 @@ export function useTeammateActions() {
 
   const openConversation = async (entry: TeammateEntry) => {
     const { environmentId, teammate, mainThread } = entry;
+    if (isGatekeeper(teammate)) {
+      await router.navigate({
+        to: "/central",
+        search: { environmentId, panel: "board", step: "deliver" },
+      });
+      return;
+    }
     if (mainThread !== null && mainThread.archivedAt === null) {
       await showThread(scopeThreadRef(environmentId, mainThread.id));
       return;
@@ -97,6 +109,14 @@ export function useTeammateActions() {
       return;
     }
     await showThread(scopeThreadRef(environmentId, result.value.threadId));
+  };
+
+  /** Its conversation, or the one made for a job when only that one waits for the user. */
+  const openTeammate = async (entry: TeammateEntry) => {
+    const [asked] = entry.waitingJobThreads;
+    const mainWaits = entry.mainThread !== null && isThreadWaitingForUser(entry.mainThread);
+    if (asked === undefined || mainWaits) await openConversation(entry);
+    else await showThread(scopeThreadRef(entry.environmentId, asked.id));
   };
 
   const openNextWaiting = async (entries: ReadonlyArray<TeammateEntry>) => {
@@ -228,6 +248,7 @@ export function useTeammateActions() {
 
   return {
     openConversation,
+    openTeammate,
     openNextWaiting,
     hide,
     show: (entry: TeammateEntry) => saveHidden(entry, false),

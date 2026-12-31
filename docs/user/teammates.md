@@ -17,6 +17,8 @@ Creating a teammate does not run a model. It opens an empty conversation, ready 
 
 **Create a code team** is under **New teammate**, in **Settings → Teammates**, and in the command palette. It suggests five people for a project: a planner, a programmer, a reviewer, a tester, and someone for documentation. Leave out anyone you do not want, and edit names, jobs, models, and permission modes before creating.
 
+Three more are offered, and start off: **Programmer 2** and **Reviewer 2**, for [important work](#two-do-it-two-review-it-blind), and the [**Gatekeeper**](#the-gatekeeper).
+
 - **Different points of view**: With two providers ready, one writes and the other plans and reviews. With one provider, the team uses two of its models, or the same one.
 - **Careful by default**: The planner and the reviewer start in the most restricted [permission mode](./permission-modes.md) their provider offers. The others start in the mode new conversations use. Before creating, you can give each person any other mode their provider and your organization allow. The most restricted mode asks you first; it does not make the project read-only.
 - **Safe to repeat**: Creating the team again only adds the roles that are missing from the project.
@@ -64,12 +66,51 @@ The card then shows how each job is going. **Stop the plan** ends the jobs in pr
 Select the Maestro or **Board** in the sidebar, or run **Open the board** in the command palette. It gathers, on one screen:
 
 - **What needs you**: plans to approve, actions that need your yes, teammates waiting, memory suggestions and questions about a project's rules, oldest first. You can answer most of them there.
-- **Your team now**: who is working for whom.
+- **Your team now**: who is working for whom, including who writes and who reviews in a pair, and what the Gatekeeper is doing.
 - **The work the Maestro split**, in three steps: **Decide** waits for your answer, **Divide** is what teammates are doing, and **Deliver** is what is done. The rules and the results are beside it. In a narrow window, open them with **Panel**.
 
 Write at the bottom to send the Maestro a message. For the whole conversation, select **Open the conversation with** its name. Opening the board does not run a model.
 
 **Where it stopped**, at the top of the conversation, sums up what is in progress, what waits for you, and the decisions the Maestro kept for later plans. Select one to see the list. Delete a decision that no longer holds.
+
+### Two do it, two review it blind
+
+For work that is costly to get wrong, the Maestro can suggest a pair: two teammates do the same job on their own, and two others review both versions without being told who wrote each. The plan says why, and always waits for your yes, whatever you chose for showing plans.
+
+**It costs almost twice as much**, or more if something needs correcting. On the plan, select **Use only one** to go back to a single teammate, or **Ask for two** for a job that did not suggest it. When the team lacks someone, one does the work and the plan says who is missing.
+
+- **At most two rounds.** If the reviewers prefer the same version and find any defect in it, even a light one, its author corrects it once and it is reviewed again.
+- **You decide when they do not.** If the reviewers disagree, a serious defect is left, or the author cannot correct what was found, a card shows both versions, what each reviewer said, and the code. Choose one, or end without choosing.
+- **The other version is kept** until you discard it from the job on the board.
+- **If one of them fails**, the others go on and the card says so.
+
+The reviewers are not told who did it, but it is not a lock: a version can give its author away, and an agent with full access to the computer can look around. A pair needs a git repository without submodules or Git LFS.
+
+### The Gatekeeper
+
+The Gatekeeper takes finished changes, tries them together, runs your checks and asks for your yes before anything enters the main branch. It uses no model, and stays off until you set it up. A project has at most one.
+
+1. Add it in **Create a code team**, then select **Set up delivery** on the board.
+2. Choose the main branch and the commands that check a change. The ones suggested from the project run only if you add them.
+3. Confirm that you read the commands: they run on this computer, with code the agents wrote.
+4. Select **Turn on the Gatekeeper**.
+
+What to expect:
+
+- **Up to three changes are checked together.** If the check fails, the Gatekeeper finds the change that breaks it and sends it back to its author, at most twice. The others go on.
+- **When two changes clash**, one goes on and the other waits. Its author is asked to adapt it only once the first is in.
+- **Work built on other work** never enters before it. If you refuse the first, only what the second added goes on. When Git cannot tell the two apart, the second goes back to its author, who is told to take the refused part out. Read the changes before you accept it.
+- **It takes only what a programmer of the team does in a Maestro's plan.** Other teammates, and conversations you start yourself, still work straight in the project's folder.
+- **You decide what enters.** Select **Merge into** your branch, **Merge and send to GitHub**, or **Send back** with a comment.
+- **If the branch moves** before your yes takes effect, everything is checked again and you are asked again.
+- **Your own work is safe.** If you have unsaved changes in files the merge would touch, nothing is merged and the card names them. The Gatekeeper never forces, resets or deletes a branch of yours.
+- **If the main branch already fails on its own**, the card says so and blames no change.
+
+### Let the Maestro improve the team
+
+In its main conversation, the Maestro can propose changes to a team: create, edit or remove a teammate, or change who leads. The proposal is a card in the conversation and on the board, with the reason and the text before and after.
+
+Take out what you do not want, edit the rest, and select **Apply**, or **Refuse**. Nothing changes before that. Removing someone shows what is lost and asks again. A proposal cannot change permissions, and one made before the team changed is refused. **How to build a good team** opens the advice the Maestro follows.
 
 ### What needs your yes
 
@@ -92,6 +133,10 @@ Each project can have three short notes that its teammates read before they ask 
 The rules are notes in your [Second Brain](./second-brain.md#project-rules). Like the job, they guide a teammate and do not block it.
 
 The rules of the open project, or else of the first one in the sidebar, are one click away there. Hide them in their menu, and show them again in **Settings → General**.
+
+### See one project in the sidebar
+
+Select a project in the sidebar to see only the Maestro, that project's team and its rules. Select it again to see everyone. When someone in another project waits for you, a line says how many and takes you there.
 
 ### See every project
 

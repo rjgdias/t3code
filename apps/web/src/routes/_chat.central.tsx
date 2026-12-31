@@ -16,6 +16,8 @@ export const Route = createFileRoute("/_chat/central")({
     ...(PROJECT_RULE_KINDS.some((kind) => kind === raw.rule)
       ? { rule: raw.rule as ProjectRuleKind }
       : {}),
+    ...(id(raw.need) === undefined ? {} : { need: id(raw.need) }),
+    ...(raw.step === "deliver" ? { step: "deliver" as const } : {}),
     ...(CENTRAL_TABS.some((tab) => tab === raw.panel) ? { panel: raw.panel as CentralTab } : {}),
   }),
   component: CentralPage,

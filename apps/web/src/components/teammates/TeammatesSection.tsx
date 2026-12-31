@@ -12,6 +12,7 @@ import {
   type TeamChoice,
   teamChoicesAfterRoute,
   type TeammateEntry,
+  teammatesForScope,
   orderTeammates,
 } from "@t3tools/client-runtime/state/teammates";
 import {
@@ -30,6 +31,7 @@ import {
   MoreHorizontalIcon,
   PlusIcon,
   Settings2Icon,
+  UsersIcon,
 } from "lucide-react";
 import { memo, useEffect, useId, useState } from "react";
 import { create } from "zustand";
@@ -43,17 +45,24 @@ import { useTeammateEnvironments, useTeammates } from "../../state/teammates";
 import { textDirection } from "../../textDirection";
 import { useUiStateStore } from "../../uiStateStore";
 import { resolveThreadLastVisitedAt } from "../Sidebar.logic";
+import { SidebarLine } from "../sidebar/SidebarLine";
 import { Button } from "../ui/button";
 import { CollapsibleSectionHeader } from "../ui/collapsible-section-header";
 import { Menu, MenuTrigger } from "../ui/menu";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { SidebarGroup, useSidebarMobile } from "../ui/sidebar";
-import { useOpenTeammate } from "./sidebarTeammates";
+import {
+  type SidebarTeammatesProps,
+  useMissingTeam,
+  useOpenTeammate,
+  useOpenWaitingElsewhere,
+} from "./sidebarTeammates";
 import { openTeammateDialog, projectOfThread } from "./teammateDialogStore";
 import { TeammateCrown } from "./TeammateCrown";
 import { TeammateFace, TEAMMATE_STATE_LABELS, TeammateStateIcon } from "./TeammateFace";
 import { TeammateMenuPopup } from "./TeammateMenu";
 import { useCreateMaestro } from "./useCreateMaestro";
+import { WaitingElsewhere } from "./WaitingElsewhere";
 
 const COLLAPSED_TEAMMATES = 4;
 const COLLAPSED_THREADS = 3;
@@ -377,12 +386,12 @@ function TeammateRow(props: {
   );
 }
 
-export function TeammatesSection(props: {
-  readonly excludedEnvironmentIds: ReadonlySet<string>;
-  readonly routeThreadKey: string | null;
-  readonly onOpenThread: (ref: ScopedThreadRef) => void;
-  readonly onThreadContextMenu: ThreadContextMenuHandler;
-}) {
+export function TeammatesSection(
+  props: SidebarTeammatesProps & {
+    readonly onOpenThread: (ref: ScopedThreadRef) => void;
+    readonly onThreadContextMenu: ThreadContextMenuHandler;
+  },
+) {
   const gt = useGT();
   const headingId = useId();
   const navigate = useNavigate();
@@ -392,13 +401,20 @@ export function TeammatesSection(props: {
     ({ environmentId }) => !props.excludedEnvironmentIds.has(environmentId),
   );
   const canCreate = useEnvironmentsWithScope(supporting, AuthOrchestrationOperateScope).size > 0;
-  const entries = orderTeammates(
-    useTeammates().filter(
-      ({ environmentId, teammate }) =>
-        !teammate.hidden && !props.excludedEnvironmentIds.has(environmentId),
+  const scoped = teammatesForScope(
+    orderTeammates(
+      useTeammates().filter(
+        ({ environmentId, teammate }) =>
+          !teammate.hidden && !props.excludedEnvironmentIds.has(environmentId),
+      ),
+      [],
     ),
-    [],
+    props.scopedProjects,
   );
+  const { waitingElsewhere } = scoped;
+  const entries = [...scoped.maestros, ...scoped.groups.flatMap((group) => group.entries)];
+  const missing = useMissingTeam(props.scopedProjects, scoped.groups.length > 0);
+  const openWaiting = useOpenWaitingElsewhere();
   const createMaestro = useCreateMaestro(props.excludedEnvironmentIds);
   const limit = useTeammatesSection((section) => section.limit);
   const { routeThreadKey } = props;
@@ -410,7 +426,8 @@ export function TeammatesSection(props: {
     }));
   }, [routeThreadKey]);
 
-  if (entries.length === 0 && !canCreate) return null;
+  const isEmpty = entries.length === 0 && missing === null && waitingElsewhere.length === 0;
+  if (isEmpty && !canCreate) return null;
 
   const closeSheet = () => {
     if (isMobile) setOpenMobile(false);
@@ -421,7 +438,7 @@ export function TeammatesSection(props: {
     openTeammateDialog({ kind: "create", ...projectOfThread(thread && readThreadShell(thread)) });
   };
 
-  if (entries.length === 0) {
+  if (isEmpty) {
     return (
       <SidebarGroup>
         <div>
@@ -543,6 +560,20 @@ export function TeammatesSection(props: {
         waiting={waiting - shown.filter(isWaiting).length}
         onLimitChange={(next) => useTeammatesSection.setState({ limit: next })}
       />
+      {missing === null ? null : missing.create === null ? (
+        <p className="px-2 py-1 text-xs text-sidebar-muted-foreground">
+          <T>This project has no team yet</T>
+        </p>
+      ) : (
+        <SidebarLine icon={<UsersIcon />} onClick={missing.create}>
+          <T>Create team</T>
+        </SidebarLine>
+      )}
+      {waitingElsewhere.length === 0 ? null : (
+        <SidebarLine icon={<CircleAlertIcon />} onClick={() => openWaiting(waitingElsewhere)}>
+          <WaitingElsewhere count={waitingElsewhere.length} />
+        </SidebarLine>
+      )}
     </SidebarGroup>
   );
 }

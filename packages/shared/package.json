@@ -79,6 +79,7 @@
     "./projectSettings": "./src/projectSettings.ts",
     "./repositoryProjects": "./src/repositoryProjects.ts",
     "./listedModels": "./src/listedModels.ts",
+    "./teammateRole": "./src/teammateRole.ts",
     "./t3ProjectFile": "./src/t3ProjectFile.ts",
     "./orchestrationTiming": "./src/orchestrationTiming.ts",
     "./remote": "./src/remote.ts",

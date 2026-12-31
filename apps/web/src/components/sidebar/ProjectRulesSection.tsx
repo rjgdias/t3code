@@ -23,8 +23,10 @@ import { SidebarLine } from "./SidebarLine";
 /** The three notes of one project's rules, one click away. They open in the Central. */
 export function ProjectRulesSection(props: {
   readonly openThread: ScopedThreadRef | null;
-  /** What the thread list is filtered to, or else its first project. It stands in while no thread is open. */
-  readonly filtered: ReadonlyArray<{ readonly memberProjectRefs: ReadonlyArray<ScopedProjectRef> }>;
+  /** What the sidebar is filtered to. Its rules show while it is one project. */
+  readonly chosen: ReadonlyArray<ScopedProjectRef>;
+  /** Stands in while nothing is chosen and no thread is open. */
+  readonly fallback: ScopedProjectRef | null;
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -36,9 +38,9 @@ export function ProjectRulesSection(props: {
   const [state, setState] = useProjectRulesSectionState();
   const thread = useQuietThreadShell(props.openThread);
   const open = useProject(thread && scopeProjectRef(thread.environmentId, thread.projectId));
-  const refs = props.filtered.flatMap(({ memberProjectRefs }) => memberProjectRefs);
-  const only = useProject(refs.length === 1 ? refs[0]! : null);
-  const project = rulesProjectOf(open, only === null ? [] : [only]);
+  const chosen = useProject(props.chosen.length === 1 ? props.chosen[0]! : null);
+  const fallback = useProject(props.fallback);
+  const project = rulesProjectOf({ chosen, open, fallback });
   // Followed only while the rows show, for their dots.
   const { rules } = useProjectRules(
     project !== null && state === "open" ? project.environmentId : null,

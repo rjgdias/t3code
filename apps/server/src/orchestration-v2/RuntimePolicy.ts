@@ -15,9 +15,13 @@ import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as ServerSettings from "../serverSettings.ts";
 import * as ProjectRules from "../projectRules/ProjectRules.ts";
+import * as GatekeeperStore from "../gatekeeper/GatekeeperStore.ts";
+import { activeGate } from "../gatekeeper/gatekeeper.logic.ts";
+import * as PairStore from "../teammates/PairStore.ts";
 import * as MaestroStore from "../teammates/MaestroStore.ts";
 import { isPlanJobOpen } from "../teammates/maestro.logic.ts";
 import {
+  awayWorkInstructions,
   maestroStandingInstructions,
   maestroStateInstructions,
   maestroWorkInstructions,
@@ -150,7 +154,9 @@ export const layerFromProjectStore: Layer.Layer<
   | ServerSettings.ServerSettingsService
   | WorkspaceFolders.WorkspaceFolders
   | AgentSourceControlEnvironment.AgentSourceControlEnvironment
+  | GatekeeperStore.GatekeeperStore
   | MaestroStore.MaestroStore
+  | PairStore.PairStore
   | ProjectRules.ProjectRules
   | TeammateMemory.TeammateMemory
   | TeammateRequestStore.TeammateRequestStore
@@ -164,6 +170,8 @@ export const layerFromProjectStore: Layer.Layer<
     const teammates = yield* TeammateStore.TeammateStore;
     const teammateMemory = yield* TeammateMemory.TeammateMemory;
     const maestroStore = yield* MaestroStore.MaestroStore;
+    const pairStore = yield* PairStore.PairStore;
+    const gatekeeperStore = yield* GatekeeperStore.GatekeeperStore;
     const projectRules = yield* ProjectRules.ProjectRules;
     const teammateRequests = yield* TeammateRequestStore.TeammateRequestStore;
     const providerInstances = yield* ProviderInstanceRegistry.ProviderInstanceRegistry;
@@ -254,10 +262,22 @@ export const layerFromProjectStore: Layer.Layer<
                   isPlanJobOpen(request) &&
                   request.runs.some(({ person }) => person.teammateId === teammate.id),
               );
+        const away =
+          teammate === undefined && PairStore.worksAway(yield* pairStore.read, input.thread.id);
         return ProviderAdapter.ProviderAdapterRuntimePolicy.make({
           ...policy,
           ...(teammate === undefined
-            ? {}
+            ? away
+              ? {
+                  standingInstructions: [
+                    {
+                      id: "project_rules" as const,
+                      text: yield* projectRules.instructionsFor(input.thread.projectId),
+                    },
+                    { id: "maestro" as const, text: awayWorkInstructions(maestro.preferences) },
+                  ],
+                }
+              : {}
             : {
                 standingInstructions: [
                   {
@@ -286,6 +306,12 @@ export const layerFromProjectStore: Layer.Layer<
                           text: leadsMaestro
                             ? maestroStateInstructions(maestro)
                             : maestroWorkInstructions(maestro.preferences, {
+                                guardedBranch:
+                                  activeGate(
+                                    (yield* gatekeeperStore.read).configs,
+                                    yield* teammates.list,
+                                    teammate.projectId,
+                                  )?.branch ?? null,
                                 leads: teammate.leads === true,
                                 answers: maestroJobs.some(
                                   ({ person }) => person.teammateId === teammate.id,

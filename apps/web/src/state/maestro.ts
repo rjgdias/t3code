@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { type CentralJob, centralJobs, centralOpenJobs } from "@t3tools/client-runtime/central";
 import { parseScopedThreadKey, scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { isPairWaiting, jobConversations } from "@t3tools/client-runtime/factory";
 import {
   type MaestroCards,
   maestroCards,
@@ -11,12 +12,15 @@ import {
 } from "@t3tools/client-runtime/maestro";
 import { arrayElementsEqual } from "@t3tools/client-runtime/state/entities";
 import { isThreadWaitingForUser } from "@t3tools/client-runtime/state/teammates";
+import { groupInOrder } from "@t3tools/client-runtime/teammate-canvas";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { isMaestroJobOver } from "@t3tools/contracts/maestro";
+import type { TeammateId } from "@t3tools/contracts/teammate";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 
+import { factoryStateAtom } from "./factoryAtoms";
 import { environmentServerConfigsAtom, serverEnvironment } from "./server";
 import { environmentThreadShells } from "./threads";
 
@@ -45,7 +49,19 @@ const maestroStateAtom = Atom.family((environmentId: EnvironmentId) =>
 export const maestroAskedThreadsAtom = Atom.family((environmentId: EnvironmentId) =>
   Atom.make((get) => {
     const state = get(maestroStateAtom(environmentId));
-    return state === null ? NO_THREADS : maestroWaitingThreads(state);
+    if (state === null) return NO_THREADS;
+    const factory = get(factoryStateAtom(environmentId));
+    if (factory === null) return maestroWaitingThreads(state);
+    const threadOf = new Map(state.plans.map(({ id, threadId }) => [id, threadId]));
+    return new Set([
+      ...maestroWaitingThreads(state),
+      ...factory.proposals.flatMap(({ status, threadId }) =>
+        status === "pending" ? [threadId] : [],
+      ),
+      ...factory.pairs.flatMap((pair) =>
+        isPairWaiting(pair) ? (threadOf.get(pair.planId) ?? []) : [],
+      ),
+    ]);
   }).pipe(
     Atom.withEquality(
       (left: ReadonlySet<ThreadId>, right: ReadonlySet<ThreadId>) =>
@@ -55,22 +71,50 @@ export const maestroAskedThreadsAtom = Atom.family((environmentId: EnvironmentId
   ),
 );
 
+const sameJobThreads = (
+  left: ReadonlyMap<TeammateId, ReadonlyArray<ThreadId>>,
+  right: ReadonlyMap<TeammateId, ReadonlyArray<ThreadId>>,
+) =>
+  left.size === right.size &&
+  [...left].every(([id, threads]) => arrayElementsEqual(threads, right.get(id) ?? []));
+const NO_JOB_THREADS: ReadonlyMap<TeammateId, ReadonlyArray<ThreadId>> = new Map();
+
+/** Conversations made for one job, by who works there, for the teammates' state icons. */
+export const jobThreadsAtom = Atom.family((environmentId: EnvironmentId) =>
+  Atom.make((get) => {
+    const conversations = jobConversations(get(factoryStateAtom(environmentId)));
+    return conversations.length === 0
+      ? NO_JOB_THREADS
+      : new Map(
+          [...groupInOrder(conversations, ({ teammateId }) => teammateId)].map(
+            ([teammateId, own]) => [teammateId, own.map(({ threadId }) => threadId)],
+          ),
+        );
+  }).pipe(Atom.withEquality(sameJobThreads), Atom.withLabel("web-job-threads")),
+);
+
 /** Threads of open jobs that a provider's own question or approval holds up. */
 const waitingJobThreadsAtom = Atom.family((environmentId: EnvironmentId) =>
   Atom.make((get): ReadonlySet<ThreadId> => {
+    const isWaiting = (threadId: ThreadId) => {
+      const shell = get(environmentThreadShells.quietThreadShellAtom({ environmentId, threadId }));
+      return shell !== null && isThreadWaitingForUser(shell);
+    };
+    const held = jobConversations(get(factoryStateAtom(environmentId))).filter(({ threadId }) =>
+      isWaiting(threadId),
+    );
+    const heldJobs = new Set<string>(held.map(({ id }) => id));
     const threads = (get(maestroStateAtom(environmentId))?.plans ?? []).flatMap((plan) =>
       plan.jobs.flatMap((job) =>
-        job.threadId === null || isMaestroJobOver(job) ? [] : [job.threadId],
+        job.threadId !== null &&
+        !isMaestroJobOver(job) &&
+        // A job for two has several conversations, and names only one of them.
+        (heldJobs.has(job.requestId ?? "") || isWaiting(job.threadId))
+          ? [job.threadId]
+          : [],
       ),
     );
-    return new Set(
-      threads.filter((threadId) => {
-        const shell = get(
-          environmentThreadShells.quietThreadShellAtom({ environmentId, threadId }),
-        );
-        return shell !== null && isThreadWaitingForUser(shell);
-      }),
-    );
+    return new Set([...threads, ...held.map(({ threadId }) => threadId)]);
   }).pipe(Atom.withLabel("web-maestro-waiting-jobs")),
 );
 
@@ -141,7 +185,9 @@ const openJobsAtom = Atom.make((get): ReadonlyArray<CentralJob> =>
     const state = get(maestroStateAtom(environmentId));
     if (state === null) return [];
     const waiting = get(waitingJobThreadsAtom(environmentId));
-    return centralOpenJobs(centralJobs(state, (threadId) => waiting.has(threadId)));
+    return centralOpenJobs(
+      centralJobs(state, (threadId) => waiting.has(threadId), get(factoryStateAtom(environmentId))),
+    );
   }),
 ).pipe(Atom.withLabel("web-maestro-open-jobs"));
 

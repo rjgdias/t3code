@@ -65,6 +65,9 @@ export type T3McpToolSummaryAction =
   | "maestro-status"
   | "maestro-decision"
   | "maestro-ask"
+  | "maestro-team-propose"
+  | "maestro-team-guide"
+  | "blind-review-submit"
   | "project-rules-ask"
   | "project-rules-suggest"
   | "widget-delete"
@@ -474,6 +477,15 @@ const T3_MCP_TOOL_DEFINITIONS = {
   t3_maestro_status: tool(["Check", "Checking", "Checked", "the plans"], "maestro-status"),
   t3_maestro_decision: tool(["Keep", "Keeping", "Kept", "a decision"], "maestro-decision"),
   t3_maestro_ask: tool(["Ask for", "Asking for", "Asked for", "your yes"], "maestro-ask"),
+  t3_maestro_team_propose: tool(
+    ["Propose", "Proposing", "Proposed", "changes to a team"],
+    "maestro-team-propose",
+  ),
+  t3_maestro_team_guide: tool(["Read", "Reading", "Read", "the team guide"], "maestro-team-guide"),
+  t3_blind_review_submit: tool(
+    ["Hand in", "Handing in", "Handed in", "a review"],
+    "blind-review-submit",
+  ),
   t3_project_rules_ask: tool(
     ["Ask", "Asking", "Asked", "about the project's rules"],
     "project-rules-ask",

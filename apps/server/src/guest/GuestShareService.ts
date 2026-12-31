@@ -53,6 +53,7 @@ import {
   threadHtmlRenderAttachmentIds,
 } from "../attachmentStore.ts";
 import * as ServerConfig from "../config.ts";
+import * as PairStore from "../teammates/PairStore.ts";
 import * as TeammateStore from "../teammates/TeammateStore.ts";
 import { CloudManagedEndpointRuntime } from "../cloud/ManagedEndpointRuntime.ts";
 import * as CommandOutputHub from "../orchestration-v2/CommandOutputHub.ts";
@@ -248,7 +249,7 @@ const threadOf = (event: OrchestrationV2DomainEvent): OrchestrationV2AppThread |
   }
 };
 
-const PRIVATE_TOOL = /(?<![a-z0-9])t3_(?:note|project_rules)_/i;
+const PRIVATE_TOOL = /(?<![a-z0-9])t3_(?:note|project_rules|maestro|blind_review)_/i;
 
 const namesPrivateTool = (value: unknown, depth: number): boolean =>
   typeof value === "string"
@@ -312,6 +313,7 @@ const make = Effect.gen(function* () {
   const analytics = yield* AnalyticsService.AnalyticsService;
   const documents = yield* DocumentText.DocumentText;
   const teammates = yield* Effect.serviceOption(TeammateStore.TeammateStore);
+  const pairs = yield* Effect.serviceOption(PairStore.PairStore);
   const signer = yield* PayloadSigner.make(SIGNING_SECRET_NAME);
   /** A truncated HMAC keeps invite links short. 128 bits is still far beyond guessing range. */
   const inviteSignature = (shareId: string) =>
@@ -449,6 +451,13 @@ const make = Effect.gen(function* () {
       ? undefined
       : yield* teammates.value.findByThread(input.threadId);
     if (teammate !== undefined && isMaestro(teammate)) {
+      return yield* new GuestShareCreateError({ reason: "thread_unavailable" });
+    }
+    // Whoever opens the link could tell one author what the other does.
+    if (
+      Option.isSome(pairs) &&
+      PairStore.blindRoleOf(yield* pairs.value.read, input.threadId) !== undefined
+    ) {
       return yield* new GuestShareCreateError({ reason: "thread_unavailable" });
     }
     const host = yield* connectHostname;

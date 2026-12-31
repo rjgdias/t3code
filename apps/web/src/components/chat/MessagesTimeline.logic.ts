@@ -27,6 +27,7 @@ import {
 } from "@t3tools/client-runtime/user-message";
 import type { CutOffRun } from "@t3tools/client-runtime/state/thread-history-merge";
 import type { HandoffTimelineRun } from "@t3tools/client-runtime/handoff";
+import { type FactoryCards, isPairWaiting } from "@t3tools/client-runtime/factory";
 import type { MaestroCards } from "@t3tools/client-runtime/maestro";
 import {
   isMaestroPlanOpen,
@@ -34,6 +35,8 @@ import {
   type MaestroAsk,
   type MaestroPlan,
 } from "@t3tools/contracts/maestro";
+import type { MaestroPair } from "@t3tools/contracts/maestroPair";
+import { isTeamProposalOpen, type TeamProposal } from "@t3tools/contracts/teamProposal";
 import {
   PROJECT_RULES_ANSWER_SUMMARY,
   type ProjectRulesQuestion,
@@ -789,6 +792,8 @@ type MessagesTimelineRowContent =
     }
   | { kind: "maestro-plan"; id: string; createdAt: string; plan: MaestroPlan }
   | { kind: "maestro-ask"; id: string; createdAt: string; ask: MaestroAsk }
+  | { kind: "team-proposal"; id: string; createdAt: string; proposal: TeamProposal }
+  | { kind: "pair-decision"; id: string; createdAt: string; pair: MaestroPair }
   | { kind: "rules-question"; id: string; createdAt: string; question: ProjectRulesQuestion }
   | {
       kind: "home-widget";
@@ -821,6 +826,7 @@ export function withTeammateRows(
   maestro: MaestroCards | null,
   rulesQuestions: ReadonlyArray<ProjectRulesQuestion>,
   hasMoreHistory: boolean,
+  factory: FactoryCards | null = null,
 ): MessagesTimelineRow[] {
   // Older ones come with the history around them.
   const oldest = hasMoreHistory ? rows.find((row) => row.createdAt)?.createdAt : undefined;
@@ -850,6 +856,18 @@ export function withTeammateRows(
       createdAt: ask.createdAt,
       ask,
     })),
+    ...(factory?.proposals ?? []).map((proposal) => ({
+      kind: "team-proposal" as const,
+      id: `team-proposal:${proposal.id}`,
+      createdAt: proposal.createdAt,
+      proposal,
+    })),
+    ...(factory?.pairs ?? []).map((pair) => ({
+      kind: "pair-decision" as const,
+      id: `pair-decision:${pair.id}`,
+      createdAt: pair.createdAt,
+      pair,
+    })),
     ...rulesQuestions.map((question) => ({
       kind: "rules-question" as const,
       id: `rules-question:${question.id}`,
@@ -863,6 +881,8 @@ export function withTeammateRows(
       // The user can still act on these.
       (row.kind === "maestro-plan" && isMaestroPlanOpen(row.plan)) ||
       (row.kind === "maestro-ask" && row.ask.status === "open") ||
+      (row.kind === "team-proposal" && isTeamProposalOpen(row.proposal)) ||
+      (row.kind === "pair-decision" && isPairWaiting(row.pair)) ||
       (row.kind === "rules-question" && row.question.status === "open"),
   );
   if (placed.length === 0) return rows;
@@ -3611,6 +3631,12 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
 
     case "maestro-ask":
       return a.ask === (b as typeof a).ask;
+
+    case "team-proposal":
+      return a.proposal === (b as typeof a).proposal;
+
+    case "pair-decision":
+      return a.pair === (b as typeof a).pair;
 
     case "rules-question":
       return a.question === (b as typeof a).question;

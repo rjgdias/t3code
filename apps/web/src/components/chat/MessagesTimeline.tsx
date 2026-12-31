@@ -187,10 +187,13 @@ import { useThreadFindPositionReader } from "./useThreadFindPositionReader";
 import { ThreadActivityAnnouncer } from "./ThreadActivityAnnouncer";
 import { useStableHandoffRuns, useIncrementalTimelineRows, useStableRows } from "./useTimelineRows";
 import { useClientSettings } from "../../hooks/useSettings";
+import type { FactoryCards } from "@t3tools/client-runtime/factory";
 import type { MaestroCards } from "@t3tools/client-runtime/maestro";
 import type { MaestroPlan } from "@t3tools/contracts/maestro";
 import type { ProjectRulesQuestion } from "@t3tools/contracts/projectRules";
 import type { TeammateRequest } from "@t3tools/contracts/teammateRequest";
+import { PairDecisionCard } from "../factory/PairDecisionCard";
+import { TeamProposalCard } from "../factory/TeamProposalCard";
 import { MaestroAskCard } from "./MaestroAskCard";
 import { RulesQuestionCard } from "../central/RulesQuestionCard";
 import { MaestroPlanCard } from "./MaestroPlanCard";
@@ -341,6 +344,7 @@ interface MessagesTimelineProps {
   /** This thread's messages to teammates, those of one message together. */
   teammateRequestGroups?: ReadonlyArray<ReadonlyArray<TeammateRequest>>;
   maestroCards?: MaestroCards | null;
+  factoryCards?: FactoryCards | null;
   onReviseMaestroPlan?: ((plan: MaestroPlan) => void) | undefined;
   /** What this thread asked because the project's rules do not say. */
   rulesQuestions?: ReadonlyArray<ProjectRulesQuestion>;
@@ -490,6 +494,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   subagentRequests,
   teammateRequestGroups = NO_TEAMMATE_REQUESTS,
   maestroCards = null,
+  factoryCards = null,
   rulesQuestions = NO_RULES_QUESTIONS,
   onReviseMaestroPlan,
   renderHtmlRender,
@@ -829,6 +834,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
       maestroCards,
       rulesQuestions,
       historyControls?.hasMoreHistory === true,
+      factoryCards,
     ),
     listIdentityKey,
   );
@@ -2300,6 +2306,9 @@ const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: Time
       {row.kind === "teammate-request" ? <TeammateRequestTimelineRow row={row} /> : null}
       {row.kind === "maestro-plan" ? <MaestroPlanTimelineRow row={row} /> : null}
       {row.kind === "maestro-ask" ? <MaestroAskTimelineRow row={row} /> : null}
+      {row.kind === "team-proposal" || row.kind === "pair-decision" ? (
+        <FactoryTimelineRow row={row} />
+      ) : null}
       {row.kind === "rules-question" ? <RulesQuestionTimelineRow row={row} /> : null}
       {row.kind === "home-widget" ? <HomeWidgetTimelineRow /> : null}
       {row.kind === "viewed-images" ? <ViewedImagesTimelineRow row={row} /> : null}
@@ -2335,6 +2344,19 @@ function MaestroPlanTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "ma
       plan={row.plan}
       onRevise={ctx.onReviseMaestroPlan}
     />
+  );
+}
+
+function FactoryTimelineRow({
+  row,
+}: {
+  row: Extract<TimelineRow, { kind: "team-proposal" | "pair-decision" }>;
+}) {
+  const { activeThreadEnvironmentId: environmentId } = use(TimelineRowCtx);
+  return row.kind === "team-proposal" ? (
+    <TeamProposalCard environmentId={environmentId} proposal={row.proposal} />
+  ) : (
+    <PairDecisionCard environmentId={environmentId} pair={row.pair} />
   );
 }
 

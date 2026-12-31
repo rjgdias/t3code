@@ -185,6 +185,11 @@ export interface McpInvocationScope {
   /** True for a thread of the Maestro, which gives work out only through its plans. */
   readonly maestroThread?: boolean;
   /**
+   * How the calling thread takes part in work whose authors are kept from each other, while it
+   * runs. It may then use only a few tools.
+   */
+  readonly blindRole?: "writer" | "reviewer" | undefined;
+  /**
    * The origin this `/mcp` request reached, e.g. a T3 Connect tunnel. Hosted clients cannot
    * see the URL they were configured with, so links they must fetch carry it. Unset in-process.
    */
@@ -308,6 +313,13 @@ export const maestroThreadsOnly = (): boolean => {
   const fiber = Fiber.getCurrent();
   const scope = fiber && Context.getOrUndefined(fiber.context, McpInvocationContext);
   return scope?.thread !== undefined && scope.maestroThread === true;
+};
+
+/** Only for a conversation that was given a review of work whose author it is not told. */
+export const blindReviewersOnly = (): boolean => {
+  const fiber = Fiber.getCurrent();
+  const scope = fiber && Context.getOrUndefined(fiber.context, McpInvocationContext);
+  return scope?.thread !== undefined && scope.blindRole === "reviewer";
 };
 
 /**

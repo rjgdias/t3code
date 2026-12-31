@@ -476,6 +476,7 @@ const THREAD_ONLY = new Set<unknown>([
   McpInvocationContext.teammateThreadsOnly,
   McpInvocationContext.maestroThreadsOnly,
   McpInvocationContext.maestroTeamOnly,
+  McpInvocationContext.blindReviewersOnly,
   McpInvocationContext.hiddenWithoutBackgroundWait,
 ]);
 
@@ -509,6 +510,37 @@ const refusedToMaestro = new OrchestratorMcpFailure({
   code: "capability_denied",
   message:
     "The Maestro cannot use this tool. Give work out with `t3_maestro_plan`, and read how it stands with `t3_maestro_status`. The user stops a plan with the button on its card.",
+});
+
+/**
+ * All that a conversation may use while nobody in it may learn who else works on the same job. A
+ * list of what is allowed, so a tool added later is refused until someone looks at it.
+ */
+const ALLOWED_WHILE_BLIND: Record<"writer" | "reviewer", ReadonlySet<string>> = {
+  writer: new Set([
+    "html_preview",
+    "html_render",
+    "preview_act",
+    "preview_dialog",
+    "preview_evaluate",
+    "preview_navigate",
+    "preview_open",
+    "preview_resize",
+    "preview_set_appearance",
+    "preview_snapshot",
+    "preview_status",
+    "preview_wait_for",
+    "send_to_user",
+    "t3_background_wait",
+    "t3_note_read",
+  ]),
+  reviewer: new Set(["send_to_user", "t3_blind_review_submit", "t3_note_read"]),
+};
+
+const refusedWhileBlind = new OrchestratorMcpFailure({
+  code: "capability_denied",
+  message:
+    "This tool is not available for this job. Finish it with what is in your folder, then answer.",
 });
 
 /**
@@ -573,6 +605,18 @@ const routed = Effect.fn("McpToolAccess.routed")(function* <Tools extends Record
           ? Effect.fail(refusedToMaestro)
           : handle(params),
       );
+  }
+  for (const name of Object.keys(handlers)) {
+    const handle = handlers[name] as (
+      params: unknown,
+    ) => Effect.Effect<unknown, OrchestratorMcpFailure>;
+    handlers[name] = (params: unknown) =>
+      Effect.flatMap(Effect.serviceOption(McpInvocationContext.McpInvocationContext), (scope) => {
+        const role = Option.isSome(scope) ? scope.value.blindRole : undefined;
+        if (role === undefined || ALLOWED_WHILE_BLIND[role].has(name)) return handle(params);
+        // A tool that declares no such failure still refuses, only less politely.
+        return Effect.fail(refusedWhileBlind);
+      });
   }
   // The MCP result of a declared failure is its message, so its code is noted here for analytics.
   for (const [name, handle] of Object.entries(handlers)) {

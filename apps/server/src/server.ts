@@ -5,6 +5,8 @@ import * as EnvironmentKeys from "./cloud/environmentKeys.ts";
 import * as AssetSigner from "./assets/AssetSigner.ts";
 import * as WorkspacePreviewRevisions from "./assets/WorkspacePreviewRevisions.ts";
 import * as DatabaseStorage from "./persistence/DatabaseStorage.ts";
+import * as GatekeeperStore from "./gatekeeper/GatekeeperStore.ts";
+import * as PairStore from "./teammates/PairStore.ts";
 import * as StorageCleanup from "./storageCleanup.ts";
 import * as PullRequestSyncReactor from "./orchestration-v2/PullRequestSyncReactor.ts";
 import * as AgentPullRequestEnds from "./orchestration-v2/AgentPullRequestEnds.ts";
@@ -826,6 +828,8 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
         ThreadCommandExecutor.layer,
         RuntimeLayer.layerEventSink,
         IdAllocator.layer,
+        PairStore.layer,
+        GatekeeperStore.layer,
       ),
     ),
   ),

@@ -8,8 +8,9 @@ import {
   type RunId,
   type ThreadId,
 } from "@t3tools/contracts/baseSchemas";
+import type { MaestroJobStatus, MaestroPlan, MaestroPlanId } from "@t3tools/contracts/maestro";
 import type { OrchestrationV2Run } from "@t3tools/contracts/orchestrationV2";
-import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { TeammateId } from "@t3tools/contracts/teammate";
 import { type TeammateRequestStatus } from "@t3tools/contracts/teammateRequest";
 import * as Context from "effect/Context";
@@ -24,6 +25,7 @@ import * as Option from "effect/Option";
 import * as Scope from "effect/Scope";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
+import * as SubscriptionRef from "effect/SubscriptionRef";
 
 import { makeScheduledTaskServiceLayer } from "./ScheduledTaskHarness.ts";
 import * as ServerConfig from "../src/config.ts";
@@ -41,6 +43,18 @@ import * as ProjectRulesService from "../src/projectRules/ProjectRulesService.ts
 import * as ProjectRulesStore from "../src/projectRules/ProjectRulesStore.ts";
 import * as SecondBrain from "../src/secondBrain/SecondBrain.ts";
 import * as ServerSettings from "../src/serverSettings.ts";
+import * as CheckRunner from "../src/gatekeeper/CheckRunner.ts";
+import * as GatekeeperService from "../src/gatekeeper/GatekeeperService.ts";
+import * as GatekeeperStore from "../src/gatekeeper/GatekeeperStore.ts";
+import * as WorkGit from "../src/gatekeeper/WorkGit.ts";
+import * as ProcessRunner from "../src/processRunner.ts";
+import * as ProviderRegistry from "../src/provider/ProviderRegistry.ts";
+import * as PairService from "../src/teammates/PairService.ts";
+import * as PairStore from "../src/teammates/PairStore.ts";
+import * as TeamProposalService from "../src/teammates/TeamProposalService.ts";
+import * as TeamProposalStore from "../src/teammates/TeamProposalStore.ts";
+import * as WorkTurns from "../src/teammates/WorkTurns.ts";
+import * as GitVcsDriver from "../src/vcs/GitVcsDriver.ts";
 import * as MaestroService from "../src/teammates/MaestroService.ts";
 import * as MaestroStore from "../src/teammates/MaestroStore.ts";
 import * as TeammateMemory from "../src/teammates/TeammateMemory.ts";
@@ -61,6 +75,33 @@ interface Ending {
   readonly text: string;
 }
 
+/** The one model of these tests, as a provider that can run it. */
+const layerOneModel = Layer.effect(
+  ProviderRegistry.ProviderRegistry,
+  Effect.map(Effect.service(ProviderRegistry.ProviderRegistry), (empty) =>
+    ProviderRegistry.ProviderRegistry.of({
+      ...empty,
+      getProviders: Effect.succeed([
+        {
+          instanceId: modelSelection.instanceId,
+          driver: ProviderDriverKind.make("codex"),
+          enabled: true,
+          installed: true,
+          version: null,
+          status: "ready",
+          auth: { status: "authenticated" },
+          checkedAt: "2026-01-01T00:00:00.000Z",
+          models: [
+            { slug: modelSelection.model, name: "GPT", isCustom: false, capabilities: null },
+          ],
+          slashCommands: [],
+          skills: [],
+        },
+      ]),
+    }),
+  ),
+).pipe(Layer.provide(ProviderRegistry.layerEmpty));
+
 /** What outlives a server, and how the turns no provider runs here end. */
 export const makeWorld = Effect.gen(function* () {
   const fileSystem = yield* FileSystem.FileSystem;
@@ -69,12 +110,17 @@ export const makeWorld = Effect.gen(function* () {
     baseDir: yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-teammate-requests-" }),
     endings: new Map<string, Deferred.Deferred<Ending>>(),
     answers: new Map<string, string>(),
+    providers: layerOneModel,
+    /** Every turn the server waits for, oldest first. */
+    followed: yield* SubscriptionRef.make<
+      ReadonlyArray<{ readonly threadId: ThreadId; readonly runId: RunId }>
+    >([]),
     stopped: [] as Array<string | undefined>,
     beforeSend: Effect.void as Effect.Effect<void>,
     afterSend: Effect.void as Effect.Effect<void>,
   };
 });
-type World = Effect.Success<typeof makeWorld>;
+export type World = Effect.Success<typeof makeWorld>;
 
 const endingOf = (world: World, runId: string) => {
   const known = world.endings.get(runId);
@@ -100,7 +146,20 @@ const layerNotes = SecondBrain.layer.pipe(
 );
 
 export const boot = Effect.fnUntraced(function* (world: World) {
+  const layerGit = Layer.mergeAll(GitVcsDriver.layer, ProcessRunner.layer);
+  const layerFactory = Layer.mergeAll(
+    PairService.layer,
+    GatekeeperService.layer,
+    TeamProposalService.layer.pipe(Layer.provide(world.providers)),
+  ).pipe(
+    Layer.provideMerge(
+      Layer.mergeAll(PairStore.layer, GatekeeperStore.layer, TeamProposalStore.layer),
+    ),
+    Layer.provideMerge(Layer.mergeAll(WorkGit.layer, CheckRunner.layer, WorkTurns.layer)),
+    Layer.provideMerge(layerGit),
+  );
   const layer = Layer.merge(MaestroService.layer, ProjectRulesService.layer).pipe(
+    Layer.provideMerge(layerFactory),
     Layer.provideMerge(ProjectRules.layer),
     Layer.provideMerge(ProjectRulesStore.layer),
     Layer.provideMerge(
@@ -133,6 +192,11 @@ export const boot = Effect.fnUntraced(function* (world: World) {
               if (input.untilStarted && run.status !== "queued") {
                 return { threadId: input.threadId, run, timedOut: false };
               }
+              yield* SubscriptionRef.update(world.followed, (all) =>
+                all.some(({ runId }) => runId === run.id)
+                  ? all
+                  : [...all, { threadId: input.threadId, runId: run.id }],
+              );
               const ending = yield* Deferred.await(endingOf(world, run.id));
               world.answers.set(run.id, ending.text);
               return {
@@ -186,7 +250,7 @@ export const boot = Effect.fnUntraced(function* (world: World) {
         }),
       }),
     ),
-    Layer.provideMerge(DocumentText.layer),
+    Layer.provideMerge(Layer.merge(DocumentText.layer, ServerSettings.layerTest())),
     Layer.provideMerge(layerHomeProject),
     Layer.provideMerge(
       Layer.succeed(ServerEnvironment.ServerEnvironment, {
@@ -217,6 +281,14 @@ export const boot = Effect.fnUntraced(function* (world: World) {
       Stream.runHead,
       Effect.map((found) => Option.getOrThrow(found)!),
     );
+  const maestroStore = Context.get(context, MaestroStore.MaestroStore);
+  const untilPlan = (id: MaestroPlanId, test: (plan: MaestroPlan) => boolean) =>
+    maestroStore.changes.pipe(
+      Stream.map(({ data }) => data.plans.find((plan) => plan.id === id)),
+      Stream.filter((plan) => plan !== undefined && test(plan)),
+      Stream.runHead,
+      Effect.map((found) => Option.getOrThrow(found)!),
+    );
   let passes = 0;
   return {
     config: Context.get(context, ServerConfig.ServerConfig),
@@ -228,9 +300,19 @@ export const boot = Effect.fnUntraced(function* (world: World) {
     rulesStore: Context.get(context, ProjectRulesStore.ProjectRulesStore),
     rulesText: Context.get(context, ProjectRules.ProjectRules),
     brain: Context.get(context, SecondBrain.SecondBrain),
-    maestroStore: Context.get(context, MaestroStore.MaestroStore),
+    pairs: Context.get(context, PairService.PairService),
+    pairStore: Context.get(context, PairStore.PairStore),
+    gatekeeper: Context.get(context, GatekeeperService.GatekeeperService),
+    gatekeeperStore: Context.get(context, GatekeeperStore.GatekeeperStore),
+    proposals: Context.get(context, TeamProposalService.TeamProposalService),
+    proposalStore: Context.get(context, TeamProposalStore.TeamProposalStore),
+    git: Context.get(context, GitVcsDriver.GitVcsDriver),
+    maestroStore,
     teammateStore: Context.get(context, TeammateStore.TeammateStore),
     until,
+    untilJob: (id: MaestroPlanId, jobId: string, status: MaestroJobStatus) =>
+      untilPlan(id, ({ jobs }) => jobs.find((job) => job.id === jobId)?.status === status),
+    untilPlanDone: (id: MaestroPlanId) => untilPlan(id, ({ status }) => status === "done"),
     untilStatus: (status: TeammateRequestStatus, teammateId?: TeammateId) =>
       until((request) => request.status === status, teammateId),
     teammates: Context.get(context, TeammateService.TeammateService),

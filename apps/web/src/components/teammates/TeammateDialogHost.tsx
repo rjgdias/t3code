@@ -15,6 +15,12 @@ const TeammateDialog = lazy(() =>
 const CodeTeamDialog = lazy(() =>
   import("./CodeTeamDialog").then((module) => ({ default: module.CodeTeamDialog })),
 );
+const TeamGuideDialog = lazy(() =>
+  import("./TeamGuideDialog").then((module) => ({ default: module.TeamGuideDialog })),
+);
+const GatekeeperDialog = lazy(() =>
+  import("./GatekeeperDialog").then((module) => ({ default: module.GatekeeperDialog })),
+);
 const MaestroDialog = lazy(() =>
   import("./MaestroDialog").then((module) => ({ default: module.MaestroDialog })),
 );
@@ -45,7 +51,16 @@ export function TeammateDialogHost() {
             onClose={close}
           />
         ) : request.kind === "team" ? (
-          <CodeTeamDialog key="team" project={request.project} onClose={close} />
+          <CodeTeamDialog
+            key="team"
+            project={request.project}
+            include={request.include}
+            onClose={close}
+          />
+        ) : request.kind === "guide" ? (
+          <TeamGuideDialog key="guide" onClose={close} />
+        ) : request.kind === "gatekeeper" ? (
+          <GatekeeperDialog key="gatekeeper" project={request.project} onClose={close} />
         ) : request.kind === "maestro" || (request.kind === "edit" && request === ofMaestro) ? (
           <MaestroDialog
             key="maestro"

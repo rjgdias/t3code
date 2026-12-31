@@ -3,13 +3,16 @@ import {
   type CentralJob,
   centralJobs,
   centralSummary,
+  type DeliverySummary,
+  deliverySummary,
 } from "@t3tools/client-runtime/central";
+import type { FactoryState } from "@t3tools/client-runtime/factory";
 import { maestroOf } from "@t3tools/client-runtime/maestro";
 import type { TeammateEntry } from "@t3tools/client-runtime/state/teammates";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import type { ProjectRuleKind } from "@t3tools/contracts/projectRules";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { Num, part, Plural, plural, T, useGT, useMessages } from "gt-react";
+import { Num, part, Plural, plural, T, useGT, useMessages, Var } from "gt-react";
 import {
   CloudOffIcon,
   CrownIcon,
@@ -59,6 +62,10 @@ export interface CentralSearch {
   readonly project?: string | undefined;
   /** The one that is unfolded. */
   readonly rule?: ProjectRuleKind | undefined;
+  /** The row of what waits that opens, scrolls into view and gets the focus. */
+  readonly need?: string | undefined;
+  /** The step of the board that does the same. */
+  readonly step?: "deliver" | undefined;
 }
 
 export function CentralPage() {
@@ -176,10 +183,10 @@ function Central(props: {
   const { openConversation } = useTeammateActions();
   const connected = useEnvironmentConnected(environmentId);
   const input = useCentralInput(environmentId);
-  const { state, entries } = input;
+  const { state, entries, factory } = input;
   const waitingThreads = useWaitingJobThreads(environmentId);
   const { canvas, status, retry } = useTeammateCanvas(environmentId, null);
-  const jobs = state === null ? null : centralJobs(state, (id) => waitingThreads.has(id));
+  const jobs = state === null ? null : centralJobs(state, (id) => waitingThreads.has(id), factory);
   const [isNarrow, setIsNarrow] = useState(false);
   const drawer = isNarrow && search.panel !== undefined;
   const tab: CentralTab = search.panel ?? "board";
@@ -187,6 +194,8 @@ function Central(props: {
     void navigate({ to: "/central", search: { ...search, ...next }, replace: true });
   const onTab = (next: CentralTab) =>
     go({ panel: next === "board" && !isNarrow ? undefined : next });
+  // In a narrow window the panel covers what waits.
+  const onNeed = (need: string) => go({ need, ...(isNarrow ? { panel: undefined } : {}) });
   const waiting = jobs === null ? 0 : centralBoardWaiting(jobs);
   const storageProblem = state?.storageProblem ?? null;
 
@@ -196,6 +205,10 @@ function Central(props: {
       tab={tab}
       onTab={onTab}
       jobs={jobs}
+      entries={entries}
+      onNeed={onNeed}
+      step={search.step ?? null}
+      onStepShown={() => go({ step: undefined })}
       rules={
         <Rules
           maestro={maestro}
@@ -248,7 +261,7 @@ function Central(props: {
         <div className="min-h-0 flex-1 overflow-y-auto">
           <div className="flex min-h-full flex-col gap-5.5 pt-2 pb-5">
             <div className="space-y-5.5 px-4 @min-[47.5rem]/central:px-7.5">
-              <Greeting maestro={maestro} jobs={jobs} />
+              <Greeting maestro={maestro} jobs={jobs} factory={factory} />
               {connected ? null : (
                 <Notice icon={<CloudOffIcon />}>
                   <T>Not connected. This is the last data.</T>
@@ -271,6 +284,8 @@ function Central(props: {
                 {...input}
                 environmentId={environmentId}
                 maestro={maestro}
+                need={search.need ?? null}
+                onNeedShown={() => go({ need: undefined })}
                 onRevise={(plan) => {
                   useMaestroRevision.setState({ planId: plan.id });
                   void openConversation(maestro);
@@ -278,7 +293,13 @@ function Central(props: {
               />
             </div>
             <Team maestro={maestro} entries={entries}>
-              <CentralTeamMap environmentId={environmentId} canvas={canvas} />
+              <CentralTeamMap
+                environmentId={environmentId}
+                canvas={canvas}
+                entries={entries}
+                factory={factory}
+                onNeed={onNeed}
+              />
             </Team>
           </div>
         </div>
@@ -362,6 +383,7 @@ const STRONG = "font-semibold text-foreground";
 function Greeting(props: {
   readonly maestro: TeammateEntry;
   readonly jobs: ReadonlyArray<CentralJob> | null;
+  readonly factory: FactoryState | null;
 }) {
   const gt = useGT();
   const now = new Date(useNowMinute());
@@ -369,6 +391,7 @@ function Greeting(props: {
   const { face, color } = props.maestro.teammate;
   const [name] = useUserName();
   const summary = props.jobs === null ? null : centralSummary(props.jobs, now.getTime());
+  const delivery = deliverySummary(props.factory, now.getTime());
   return (
     <header className="flex items-center gap-4.5">
       <span className="relative flex shrink-0">
@@ -400,7 +423,8 @@ function Greeting(props: {
             <T>Loading…</T>
           ) : (
             <>
-              {summary.done + summary.failed === 0 ? (
+              {delivery === null ? null : <Delivered {...delivery} />}{" "}
+              {summary.done + summary.failed === 0 && delivery === null ? (
                 <T>Nothing finished in the last 24 hours.</T>
               ) : null}{" "}
               {summary.done === 0 ? null : (
@@ -468,6 +492,74 @@ function Greeting(props: {
         </p>
       </div>
     </header>
+  );
+}
+
+function Delivered({ entered, branch, returned }: DeliverySummary) {
+  return (
+    <>
+      {branch === null ? (
+        <T>
+          <Plural
+            n={entered}
+            one={
+              <>
+                <strong className={STRONG}>
+                  <Num>{entered}</Num>
+                </strong>{" "}
+                change entered its main branch
+              </>
+            }
+          >
+            <strong className={STRONG}>
+              <Num>{entered}</Num>
+            </strong>{" "}
+            changes entered their main branch
+          </Plural>{" "}
+          in the last 24 hours.
+        </T>
+      ) : (
+        <T>
+          <Plural
+            n={entered}
+            one={
+              <>
+                <strong className={STRONG}>
+                  <Num>{entered}</Num>
+                </strong>{" "}
+                change entered
+              </>
+            }
+          >
+            <strong className={STRONG}>
+              <Num>{entered}</Num>
+            </strong>{" "}
+            changes entered
+          </Plural>{" "}
+          <Var>{branch}</Var> in the last 24 hours.
+        </T>
+      )}{" "}
+      {returned === 0 ? null : (
+        <T>
+          <Plural
+            n={returned}
+            one={
+              <>
+                <strong className={STRONG}>
+                  <Num>{returned}</Num>
+                </strong>{" "}
+                came back.
+              </>
+            }
+          >
+            <strong className={STRONG}>
+              <Num>{returned}</Num>
+            </strong>{" "}
+            came back.
+          </Plural>
+        </T>
+      )}
+    </>
   );
 }
 

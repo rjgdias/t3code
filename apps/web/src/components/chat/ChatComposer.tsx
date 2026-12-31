@@ -89,6 +89,7 @@ import { projectEnvironment } from "../../state/projects";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { formatComposerModelMention } from "@t3tools/client-runtime/composer-model-mentions";
+import { isGatekeeper } from "@t3tools/client-runtime/factory";
 import { isPasteAsTextShortcut } from "@t3tools/client-runtime/text-paste";
 import {
   detectPastedSecrets,
@@ -1662,7 +1663,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     teammates:
       teammateMentionsSupported && !activePendingProgress && !isEditingQueuedMessage
         ? {
-            entries: teammates,
+            entries: teammates.filter(({ teammate }) => !isGatekeeper(teammate)),
             mentions: composerDraft.teammateMentions,
             projectId: activeProjectId,
           }

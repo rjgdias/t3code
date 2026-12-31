@@ -1,7 +1,9 @@
 import {
   CODE_TEAM_ROLES,
   type CodeTeamMix,
+  type CodeTeamRole,
   suggestCodeTeam,
+  suggestedModelOf,
 } from "@t3tools/client-runtime/code-team";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/models";
 import type { ScopedProjectRef } from "@t3tools/contracts/environment";
@@ -18,12 +20,15 @@ import {
 } from "@t3tools/contracts/teammate";
 import { TEAMMATE_PASS_LIMIT } from "@t3tools/contracts/teammateRequest";
 import { useRouter } from "@tanstack/react-router";
-import { T, useGT, useMessages } from "gt-react";
-import { ChevronDownIcon, ChevronRightIcon } from "lucide-react";
+import { startingRuntimeMode } from "@t3tools/shared/teammateRole";
+import { formatConjunctionList } from "@t3tools/client-runtime/list-format";
+import { T, useGT, useLocale, useMessages } from "gt-react";
+import { BookOpenIcon, ChevronDownIcon, ChevronRightIcon } from "lucide-react";
 import { useId, useRef, useState } from "react";
 
 import { openCommandPalette } from "../../commandPaletteBus";
 import { cn, randomUUID } from "../../lib/utils";
+import { useFactorySupported } from "../../state/factory";
 import { serverEnvironment } from "../../state/server";
 import { useTeammates } from "../../state/teammates";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -45,6 +50,8 @@ import { Label } from "../ui/label";
 import { Textarea } from "../ui/textarea";
 import { draftProject, projectKeyOf } from "./teammateDraft";
 import { ReuseMemoryField, useReusableMemory } from "./ReuseMemoryField";
+import { openTeammateDialog } from "./teammateDialogStore";
+import { TeamGuideDialog } from "./TeamGuideDialog";
 import { TeammateFace } from "./TeammateFace";
 import { TeammateFacePicker } from "./TeammateFacePicker";
 import {
@@ -80,6 +87,7 @@ type Progress =
 
 export function CodeTeamDialog(props: {
   readonly project: ScopedProjectRef | undefined;
+  readonly include: ReadonlyArray<TeammateRole> | undefined;
   readonly onClose: () => void;
 }) {
   const [busy, setBusy] = useState(false);
@@ -140,6 +148,7 @@ export function CodeTeamDialog(props: {
             project={project}
             projects={projects}
             connected={connected}
+            include={props.include ?? []}
             onProjectChange={(next) => setProjectKey(projectKeyOf(next))}
             onBusyChange={setBusy}
             onClose={props.onClose}
@@ -154,12 +163,14 @@ function CodeTeamForm(props: {
   readonly project: EnvironmentProject;
   readonly projects: ReadonlyArray<EnvironmentProject>;
   readonly connected: ReturnType<typeof useTeammateProjects>["connected"];
+  readonly include: ReadonlyArray<TeammateRole>;
   readonly onProjectChange: (project: EnvironmentProject) => void;
   readonly onBusyChange: (busy: boolean) => void;
   readonly onClose: () => void;
 }) {
   const gt = useGT();
   const m = useMessages();
+  const locale = useLocale();
   const id = useId();
   const router = useRouter();
   const { project, onClose } = props;
@@ -170,10 +181,10 @@ function CodeTeamForm(props: {
   const [drafts, setDrafts] = useState<Drafts>(
     () =>
       Object.fromEntries(
-        CODE_TEAM_ROLES.map(({ role, name, job, face, color }) => [
+        CODE_TEAM_ROLES.map(({ role, name, job, face, color, isOptional }) => [
           role,
           {
-            included: true,
+            included: isOptional !== true || props.include.includes(role),
             name: m(name),
             job: m(job),
             face,
@@ -191,6 +202,7 @@ function CodeTeamForm(props: {
   );
   const [created, setCreated] = useState<ReadonlyMap<TeammateRole, Teammate>>(() => new Map());
   const [expanded, setExpanded] = useState<TeammateRole | null>(null);
+  const [showsGuide, setShowsGuide] = useState(false);
   const [progress, setProgress] = useState<Progress>({ step: "edit", failure: null });
   const working = useRef(false);
   const saveTeammate = useAtomCommand(serverEnvironment.saveTeammate, { reportFailure: false });
@@ -198,37 +210,49 @@ function CodeTeamForm(props: {
 
   const hasMemory = useReusableMemory(environmentId);
 
-  const members = CODE_TEAM_ROLES.map((definition) => {
-    const { role, checks } = definition;
-    const draft = drafts[role];
-    const modelSelection =
-      draft.modelSelection ?? (checks ? suggestion.checker : suggestion.writer);
-    const wantedMode = draft.runtimeMode ?? (checks ? "approval-required" : null);
-    const runtimeMode = setup.permissionFor(modelSelection, wantedMode).mode;
-    const denial = runtimeModeDenial(setup.source.managedPolicy, runtimeMode, m);
-    const mine = created.get(role);
-    const taken = entries.find(
+  const takenBy = (role: TeammateRole) =>
+    entries.find(
       ({ teammate }) =>
-        teammate.role === role && teammate.projectId === project.id && teammate.id !== mine?.id,
-    );
-    return {
-      definition,
-      draft,
-      modelSelection,
-      wantedMode,
-      runtimeMode,
-      denial,
-      mine,
-      taken: taken?.teammate,
-      hasMemory: hasMemory(draft.name),
-      complete:
-        draft.name.trim() !== "" &&
-        draft.job.trim() !== "" &&
-        teammateJobBytes(draft.job.trim()) <= TEAMMATE_JOB_MAX_BYTES &&
-        modelSelection !== null &&
-        denial === undefined,
-    };
-  });
+        teammate.role === role &&
+        teammate.projectId === project.id &&
+        teammate.id !== created.get(role)?.id,
+    )?.teammate;
+  // An older server knows none of these roles.
+  const hasFactory = useFactorySupported(environmentId);
+  const members = CODE_TEAM_ROLES.filter(({ isOptional }) => hasFactory || isOptional !== true).map(
+    (definition) => {
+      const { role, twin } = definition;
+      const draft = drafts[role];
+      const other =
+        twin === undefined
+          ? null
+          : (takenBy(twin) ?? created.get(twin) ?? drafts[twin]).modelSelection;
+      const modelSelection =
+        draft.modelSelection ?? suggestedModelOf(definition, suggestion, other);
+      const wantedMode = draft.runtimeMode ?? startingRuntimeMode(role);
+      const runtimeMode = setup.permissionFor(modelSelection, wantedMode).mode;
+      const denial = runtimeModeDenial(setup.source.managedPolicy, runtimeMode, m);
+      const mine = created.get(role);
+      const taken = takenBy(role);
+      return {
+        definition,
+        draft,
+        modelSelection,
+        wantedMode,
+        runtimeMode,
+        denial,
+        mine,
+        taken,
+        hasMemory: hasMemory(draft.name),
+        complete:
+          draft.name.trim() !== "" &&
+          draft.job.trim() !== "" &&
+          teammateJobBytes(draft.job.trim()) <= TEAMMATE_JOB_MAX_BYTES &&
+          modelSelection !== null &&
+          denial === undefined,
+      };
+    },
+  );
   const pending = members.filter(
     ({ draft, taken, mine }) => draft.included && taken === undefined && mine === undefined,
   );
@@ -236,6 +260,15 @@ function CodeTeamForm(props: {
   const overLimit = pending.length > room;
   const allTaken = created.size === 0 && members.every(({ taken }) => taken !== undefined);
   const busy = progress.step === "creating" || progress.step === "undoing";
+  const existing = members.filter(({ taken }) => taken !== undefined);
+  const isCompleting = existing.length > 0;
+  const has = (role: TeammateRole) =>
+    members.some(
+      (member) =>
+        member.definition.role === role &&
+        (member.draft.included || member.taken !== undefined || member.mine !== undefined),
+    );
+  const isHalfPair = has("programmer-2") !== has("reviewer-2");
 
   const work = async (task: () => Promise<Progress>) => {
     if (working.current) return;
@@ -329,6 +362,19 @@ function CodeTeamForm(props: {
           </ul>
         </DialogPanel>
         <DialogFooter>
+          {progress.step === "created" && created.has("gatekeeper") ? (
+            <Button
+              variant="outline"
+              onClick={() =>
+                openTeammateDialog({
+                  kind: "gatekeeper",
+                  project: { environmentId, projectId: project.id },
+                })
+              }
+            >
+              <T>Set up the Gatekeeper</T>
+            </Button>
+          ) : null}
           {progress.step !== "undone" && names.length > 0 ? (
             <Button variant="outline" disabled={busy} onClick={() => void undo()}>
               {busy ? <T>Undoing…</T> : <T>Undo creation</T>}
@@ -345,6 +391,28 @@ function CodeTeamForm(props: {
   const change = (role: TeammateRole, next: Partial<MemberDraft>) =>
     setDrafts((current) => ({ ...current, [role]: { ...current[role], ...next } }));
 
+  const rowsOf = (isOptional: boolean) => {
+    const rows = members.filter(
+      ({ definition, taken }) =>
+        taken === undefined && (definition.isOptional === true) === isOptional,
+    );
+    return rows.length === 0 ? null : (
+      <ul className="divide-y divide-border rounded-lg border border-border">
+        {rows.map((member) => (
+          <CodeTeamMemberRow
+            key={member.definition.role}
+            {...member}
+            setup={setup}
+            disabled={busy}
+            expanded={expanded === member.definition.role}
+            onExpandedChange={(open) => setExpanded(open ? member.definition.role : null)}
+            onChange={(next) => change(member.definition.role, next)}
+          />
+        ))}
+      </ul>
+    );
+  };
+
   return (
     <form
       className="flex min-h-0 flex-col"
@@ -355,7 +423,7 @@ function CodeTeamForm(props: {
     >
       <DialogHeader>
         <DialogTitle>
-          <T>Create a code team</T>
+          {isCompleting ? <T>Complete the team</T> : <T>Create a code team</T>}
         </DialogTitle>
         <DialogDescription>
           <T>Change anything you like. Creating the team starts no run.</T>
@@ -381,19 +449,46 @@ function CodeTeamForm(props: {
             writer={setup.instanceOf(suggestion.writer)?.displayName ?? ""}
             checker={setup.instanceOf(suggestion.checker)?.displayName ?? ""}
           />
-          <ul className="divide-y divide-border rounded-lg border border-border">
-            {members.map((member) => (
-              <CodeTeamMemberRow
-                key={member.definition.role}
-                {...member}
-                setup={setup}
-                disabled={busy}
-                expanded={expanded === member.definition.role}
-                onExpandedChange={(open) => setExpanded(open ? member.definition.role : null)}
-                onChange={(next) => change(member.definition.role, next)}
-              />
-            ))}
-          </ul>
+          {isCompleting ? (
+            <p className="text-sm text-muted-foreground wrap-anywhere">
+              {gt`Already on the team: ${{
+                names: formatConjunctionList(
+                  existing.map(({ taken }) => taken!.name),
+                  locale,
+                  m,
+                ),
+              }}`}
+            </p>
+          ) : null}
+          {rowsOf(false)}
+          {members.some(({ definition, taken }) => definition.isOptional && !taken) ? (
+            <section aria-labelledby={`${id}-important`} className="space-y-2">
+              <div>
+                <h3 id={`${id}-important`} className="text-sm font-semibold">
+                  <T>For important work</T>
+                </h3>
+                <p className="text-xs text-muted-foreground">
+                  <T>
+                    Two do it and two review. It costs almost twice as much, and only when you say
+                    yes.
+                  </T>
+                </p>
+              </div>
+              {rowsOf(true)}
+              {isHalfPair ? (
+                <p role="status" className="text-xs text-warning-foreground">
+                  <T>Two that write need two that review. Add both.</T>
+                </p>
+              ) : null}
+            </section>
+          ) : null}
+          <div>
+            <Button size="xs" variant="ghost-muted" onClick={() => setShowsGuide(true)}>
+              <BookOpenIcon />
+              <T>How to build a good team</T>
+            </Button>
+          </div>
+          {showsGuide ? <TeamGuideDialog onClose={() => setShowsGuide(false)} /> : null}
           <p className="text-muted-foreground text-xs">
             {gt`Up to ${{ count: TEAMMATE_PASS_LIMIT }} handoffs between teammates per request. After that, or when they disagree, you decide.`}
           </p>
@@ -484,6 +579,7 @@ function TeamMixNote(props: {
 }
 
 function CodeTeamMemberRow(props: {
+  readonly definition: CodeTeamRole;
   readonly draft: MemberDraft;
   readonly modelSelection: ModelSelection | null;
   readonly wantedMode: RuntimeMode | null;
@@ -512,6 +608,7 @@ function CodeTeamMemberRow(props: {
   const tooLong = teammateJobBytes(draft.job.trim()) > TEAMMATE_JOB_MAX_BYTES;
   const name = existing?.name ?? draft.name;
   const included = draft.included && existing === undefined;
+  const usesModel = props.definition.role !== "gatekeeper";
   return (
     <li>
       <div className="flex items-center gap-3 p-3">
@@ -538,7 +635,9 @@ function CodeTeamMemberRow(props: {
               ? gt`Already on the team`
               : mine !== undefined
                 ? gt`Created`
-                : [instance?.displayName, model, m(mode.label)].filter(Boolean).join(" · ")}
+                : usesModel
+                  ? [instance?.displayName, model, m(mode.label)].filter(Boolean).join(" · ")
+                  : gt`Uses no model`}
           </p>
           {included && props.hasMemory && draft.reuseMemory ? (
             <p className="text-muted-foreground text-xs">
@@ -602,20 +701,24 @@ function CodeTeamMemberRow(props: {
               </p>
             ) : null}
           </div>
-          <TeammateModelField
-            setup={setup}
-            modelSelection={modelSelection}
-            disabled={props.disabled}
-            onChange={(next) => props.onChange({ modelSelection: next })}
-          />
-          <TeammatePermissionField
-            setup={setup}
-            modelSelection={modelSelection}
-            wanted={props.wantedMode}
-            runtimeMode={props.runtimeMode}
-            disabled={props.disabled}
-            onChange={(next) => props.onChange({ runtimeMode: next })}
-          />
+          {usesModel ? (
+            <>
+              <TeammateModelField
+                setup={setup}
+                modelSelection={modelSelection}
+                disabled={props.disabled}
+                onChange={(next) => props.onChange({ modelSelection: next })}
+              />
+              <TeammatePermissionField
+                setup={setup}
+                modelSelection={modelSelection}
+                wanted={props.wantedMode}
+                runtimeMode={props.runtimeMode}
+                disabled={props.disabled}
+                onChange={(next) => props.onChange({ runtimeMode: next })}
+              />
+            </>
+          ) : null}
         </div>
       ) : null}
     </li>

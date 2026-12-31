@@ -21,6 +21,8 @@ import {
   type TeamChoice,
   teamChoicesAfterRoute,
   teammateEntry,
+  type TeammateEntry,
+  teammatesForScope,
   teammateThreadKeys,
 } from "./teammates.ts";
 
@@ -53,6 +55,35 @@ const teammate = (id: string, hidden: boolean): Teammate => ({
   ),
   createdAt: "2026-01-01T00:00:00.000Z",
   updatedAt: "2026-01-01T00:00:00.000Z",
+});
+
+it("shows the team of the chosen project on its own machine, and counts who waits elsewhere", () => {
+  const entry = (id: string, projectId: string, state = "waiting", over: object = {}) =>
+    ({
+      environmentId: id.startsWith("vps") ? "vps" : "env",
+      state,
+      teammate: { ...teammate(id, false), projectId, ...over },
+    }) as unknown as TeammateEntry;
+  const entries = [
+    entry("maestro", "app", "waiting", { role: "maestro" }),
+    entry("ana", "app"),
+    entry("vps-ana", "app"),
+    entry("bia", "site"),
+    entry("rui", "site", "working"),
+    entry("leo", "app"),
+  ];
+  const idsOf = (list: ReadonlyArray<TeammateEntry>) => list.map((one) => one.teammate.id);
+  const scoped = teammatesForScope(entries, [{ environmentId, projectId: ProjectId.make("app") }]);
+  expect(idsOf(scoped.maestros)).toEqual(["maestro"]);
+  expect(scoped.groups.map((group) => idsOf(group.entries))).toEqual([["ana", "leo"]]);
+  expect(idsOf(scoped.waitingElsewhere)).toEqual(["vps-ana", "bia"]);
+  const all = teammatesForScope(entries, []);
+  expect(all.groups.map((group) => idsOf(group.entries))).toEqual([
+    ["ana", "leo"],
+    ["vps-ana"],
+    ["bia", "rui"],
+  ]);
+  expect(all.waitingElsewhere).toEqual([]);
 });
 
 describe("limitTeammateRows", () => {

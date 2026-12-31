@@ -186,6 +186,10 @@ import * as EnvironmentTheme from "./environmentTheme.ts";
 import * as HomeWidgets from "./homeWidgets.ts";
 import * as SecondBrain from "./secondBrain/SecondBrain.ts";
 import * as NoteSync from "./secondBrain/sync/NoteSync.ts";
+import * as GatekeeperService from "./gatekeeper/GatekeeperService.ts";
+import { factoryUpdates } from "./teammates/factoryUpdates.ts";
+import * as PairService from "./teammates/PairService.ts";
+import * as TeamProposalService from "./teammates/TeamProposalService.ts";
 import * as MaestroService from "./teammates/MaestroService.ts";
 import * as ProjectRules from "./projectRules/ProjectRules.ts";
 import * as ProjectRulesService from "./projectRules/ProjectRulesService.ts";
@@ -3515,6 +3519,10 @@ const layerWsRpc = (
         const teammateRequests = yield* TeammateRequestService.TeammateRequestService;
         const teammateEvents = yield* TeammateEventService.TeammateEventService;
         const maestro = yield* MaestroService.MaestroService;
+        const pairs = yield* PairService.PairService;
+        const gatekeeper = yield* GatekeeperService.GatekeeperService;
+        const teamProposals = yield* TeamProposalService.TeamProposalService;
+        const factoryChanges = yield* factoryUpdates;
         const projectRules = yield* ProjectRules.ProjectRules;
         const projectRulesQuestions = yield* ProjectRulesService.ProjectRulesService;
         const workflows = yield* Workflows.Workflows;
@@ -4169,6 +4177,17 @@ const layerWsRpc = (
           [WS_METHODS.maestroSubscribe]: (_input) => maestro.changes,
           [WS_METHODS.maestroSave]: (input) => maestro.save(input),
           [WS_METHODS.maestroDecidePlan]: (input) => maestro.decidePlan(input),
+          [WS_METHODS.maestroSetJobMode]: (input) => maestro.setJobMode(input),
+          [WS_METHODS.factorySubscribe]: (_input) => factoryChanges,
+          [WS_METHODS.factoryReadDiff]: (input) =>
+            input.kind === "batch" ? gatekeeper.readDiff(input.batchId) : pairs.readDiff(input),
+          [WS_METHODS.teamProposalDecide]: (input) => teamProposals.decide(input),
+          [WS_METHODS.maestroPairDecide]: (input) => pairs.decide(input),
+          [WS_METHODS.maestroPairDiscard]: (input) => pairs.discard(input),
+          [WS_METHODS.gatekeeperSuggest]: (input) => gatekeeper.suggest(input.projectId),
+          [WS_METHODS.gatekeeperConfigure]: (input) => gatekeeper.configure(input),
+          [WS_METHODS.gatekeeperDecide]: (input) => gatekeeper.decide(input),
+          [WS_METHODS.gatekeeperChangeAction]: (input) => gatekeeper.changeAction(input),
           [WS_METHODS.maestroAnswerAsk]: (input) => maestro.answerAsk(input),
           [WS_METHODS.maestroDeleteDecision]: (input) => maestro.deleteDecision(input),
           [WS_METHODS.projectRulesSubscribe]: (input) => projectRulesQuestions.changes(input),

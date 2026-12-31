@@ -1,5 +1,5 @@
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedProjectRef, ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { Teammate, TeammateListResult } from "@t3tools/contracts/teammate";
 import { isMaestro } from "@t3tools/contracts/maestro";
 import * as DateTime from "effect/DateTime";
@@ -65,6 +65,8 @@ export interface TeammateEntry {
   readonly mainThread: EnvironmentThreadShell | null;
   /** The team's threads that are neither archived, settled nor snoozed, newest first. */
   readonly openThreads: ReadonlyArray<EnvironmentThreadShell>;
+  /** Conversations made for one job that wait for the user. No list shows them as the team's. */
+  readonly waitingJobThreads: ReadonlyArray<EnvironmentThreadShell>;
   readonly state: TeammateState;
   /** False when `state` is only the last one known. */
   readonly connected: boolean;
@@ -85,6 +87,7 @@ function sameEntry(left: TeammateEntry, right: TeammateEntry) {
     left.connected === right.connected &&
     left.mainThread === right.mainThread &&
     arrayElementsEqual(left.openThreads, right.openThreads) &&
+    arrayElementsEqual(left.waitingJobThreads, right.waitingJobThreads) &&
     sameData(left.teammate, right.teammate)
   );
 }
@@ -98,12 +101,18 @@ export function teammateEntry(input: {
   readonly now: string;
   /** A plan or question waits for the user in the main thread, though its turn is over. */
   readonly isAsked?: boolean;
+  /** Where it works for one job, in a folder of its own. */
+  readonly jobThreadIds?: ReadonlyArray<ThreadId>;
 }): TeammateEntry {
   const { environmentId, teammate, threadShell, now } = input;
   const mainThread = threadShell(teammate.mainThreadId);
   const openThreads = teammate.teamThreadIds.flatMap((threadId) => {
     const thread = threadShell(threadId);
     return thread !== null && isOpenThread(thread, now) ? [thread] : [];
+  });
+  const waitingJobThreads = (input.jobThreadIds ?? []).flatMap((threadId) => {
+    const thread = threadShell(threadId);
+    return thread !== null && isThreadWaitingForUser(thread) ? [thread] : [];
   });
   const state = resolveTeammateState(
     [...(mainThread === null ? [] : [mainThread]), ...openThreads].map(resolveThreadListRowStatus),
@@ -114,8 +123,9 @@ export function teammateEntry(input: {
     teammate,
     mainThread,
     openThreads,
+    waitingJobThreads,
     state:
-      input.isAsked === true
+      input.isAsked === true || waitingJobThreads.length > 0
         ? "waiting"
         : state === "idle" && input.threads !== "current"
           ? input.threads
@@ -236,14 +246,64 @@ export function moveTeammate(
   return [...next, ...stored.filter((other) => !listed.has(other))];
 }
 
+export interface TeammateGroup {
+  readonly key: string;
+  readonly environmentId: EnvironmentId;
+  readonly projectId: ProjectId;
+  readonly entries: ReadonlyArray<TeammateEntry>;
+}
+
+export interface ScopedTeammates {
+  readonly maestros: ReadonlyArray<TeammateEntry>;
+  /** By project, in the order of their first teammate. */
+  readonly groups: ReadonlyArray<TeammateGroup>;
+  /** Teammates of other projects that need the user. The Maestro works for all, so it never counts. */
+  readonly waitingElsewhere: ReadonlyArray<TeammateEntry>;
+}
+
+const projectKeyOf = (environmentId: EnvironmentId, projectId: ProjectId) =>
+  `${environmentId}:${projectId}`;
+
+/**
+ * The Maestro and the team of the chosen projects, or of all without a choice. A project is only
+ * the same on the same machine, whatever its id.
+ */
+export function teammatesForScope(
+  entries: ReadonlyArray<TeammateEntry>,
+  projects: ReadonlyArray<ScopedProjectRef>,
+): ScopedTeammates {
+  const chosen = new Set(
+    projects.map(({ environmentId, projectId }) => projectKeyOf(environmentId, projectId)),
+  );
+  const isShown = ({ environmentId, teammate }: TeammateEntry) =>
+    chosen.size === 0 || chosen.has(projectKeyOf(environmentId, teammate.projectId));
+  const team = entries.filter(({ teammate }) => !isMaestro(teammate));
+  const groups = new Map<string, TeammateEntry[]>();
+  for (const entry of team.filter(isShown)) {
+    const key = projectKeyOf(entry.environmentId, entry.teammate.projectId);
+    groups.set(key, [...(groups.get(key) ?? []), entry]);
+  }
+  return {
+    maestros: entries.filter(({ teammate }) => isMaestro(teammate)),
+    groups: [...groups].map(([key, own]) => ({
+      key,
+      environmentId: own[0]!.environmentId,
+      projectId: own[0]!.teammate.projectId,
+      entries: own,
+    })),
+    waitingElsewhere: team.filter((entry) => !isShown(entry) && entry.state === "waiting"),
+  };
+}
+
 /** The thread to open next among those waiting for the user, going around from the open one. */
 export function nextWaitingThread(
   entries: ReadonlyArray<TeammateEntry>,
   isOpen: (thread: EnvironmentThreadShell) => boolean,
 ): EnvironmentThreadShell | null {
-  const threads = entries.flatMap(({ mainThread, openThreads }) => [
+  const threads = entries.flatMap(({ mainThread, openThreads, waitingJobThreads }) => [
     ...(mainThread === null ? [] : [mainThread]),
     ...openThreads,
+    ...waitingJobThreads,
   ]);
   const openIndex = threads.findIndex(isOpen);
   return (
@@ -297,6 +357,10 @@ export function createTeammateAtoms(input: {
   readonly quietThreadShellAtom: (ref: ScopedThreadRef) => Atom.Atom<EnvironmentThreadShell | null>;
   /** Threads where the Maestro's plan or a teammate's question waits. Omit where neither shows. */
   readonly askedThreadsAtom?: (environmentId: EnvironmentId) => Atom.Atom<ReadonlySet<ThreadId>>;
+  /** Conversations made for one job, by who works there. Omit where such jobs do not show. */
+  readonly jobThreadsAtom?: (
+    environmentId: EnvironmentId,
+  ) => Atom.Atom<ReadonlyMap<Teammate["id"], ReadonlyArray<ThreadId>>>;
   /** Threads a tag filter hides, which must not come back under a teammate. */
   readonly hiddenThreadKeysAtom: Atom.Atom<ReadonlySet<string>>;
   /** What {@link rememberTeammateThreads} kept, for the environments that await their teammates. */
@@ -325,6 +389,9 @@ export function createTeammateAtoms(input: {
             isAsked:
               input.askedThreadsAtom !== undefined &&
               get(input.askedThreadsAtom(environmentId)).has(teammate.mainThreadId),
+            jobThreadIds:
+              (input.jobThreadsAtom && get(input.jobThreadsAtom(environmentId)).get(teammate.id)) ??
+              [],
             threads:
               get(input.connectionPhaseAtom(environmentId)) !== "connected"
                 ? "offline"

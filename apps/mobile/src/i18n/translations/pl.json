@@ -3841,6 +3841,22 @@
   ],
   "7b7048dd26546035": [["count", "plural", { "few": ["Przejrzano ", ["count"], " pull requesty"], "many": ["Przejrzano ", ["count"], " pull requestów"], "one": ["Przejrzano ", ["count"], " pull request"], "other": ["Przejrzano ", ["count"], " pull requestów"] }]],
   "9a2772060dcbd67b": [["count", "plural", { "few": ["Próbowano przejrzeć ", ["count"], " pull requesty"], "many": ["Próbowano przejrzeć ", ["count"], " pull requestów"], "one": ["Próbowano przejrzeć ", ["count"], " pull request"], "other": ["Próbowano przejrzeć ", ["count"], " pull requestów"] }]],
+  "4975e1449e4bfaef": "Jakie role",
+  "7959c2c51776dc6c": "Współpracownik ma sens, gdy ten sam rodzaj pracy wraca. Planista zamienia prośbę w kroki, programista pisze kod, recenzent szuka tego, co się psuje, tester to wypróbowuje, a dokumentacja dba o aktualność tekstów. Strażnik sprawdza i dostarcza, a włączyć go możesz tylko Ty.",
+  "411451f709ca217e": "Kiedy wystarczy jeden",
+  "7e4ccae3cf1a9efe": "Praca mała, jasna lub łatwa do cofnięcia oraz wszystko, w czym błąd widać od razu.",
+  "c1a0d473efe1def7": "Kiedy warto użyć dwóch",
+  "ff73ba1a77d399aa": "Praca, w której błąd drogo kosztuje lub trudno go cofnąć: logowanie, płatności, zapisane dane, bezpieczeństwo albo zmiana, na której opiera się wiele innych. Kosztuje prawie dwa razy więcej, więc nie nadaje się na co dzień.",
+  "429e2b0597ec6e38": "Jaki model dla kogo",
+  "baf8c45cb4ece376": "Do planowania i pisania daj mocny model. Do recenzji użyj innego niż do pisania, bo model nie widzi własnych błędów. Przy dwóch dostawcach użyj po jednym z każdej strony. Przy jednym użyj dwóch jego modeli.",
+  "7131ef97aa6be0cf": "Kto prowadzi",
+  "7eca755cded74fed": "Jedna osoba na projekt, zwykle planista, a w zespole bez planisty programista. Prowadzący dostaje pracę, która nikogo nie wskazuje.",
+  "4935bb875d074bae": "Zadanie, które działa",
+  "f9cd1e531c113228": "Mówi, co robić, co oddać, kiedy się zatrzymać i zapytać oraz czego nigdy nie robić. Wystarczy kilka zdań. Pomiń cechy charakteru, listy narzędzi i to, co już mówią zasady projektu.",
+  "7f057f9afb1642d2": "Niech będzie mały",
+  "21f532ae1f6b9b64": "Większości projektów wystarczy dwóch lub trzech współpracowników. Dodaj kolejnego, gdy praca naprawdę czeka, a nie na zapas.",
+  "7bd108870656f7e1": "Oznaki złego zespołu",
+  "0bb07b0763505c12": "Dwóch współpracowników z tym samym zadaniem, ktoś od tygodni bez zajęcia, zadanie o treści „wszystko”, recenzent, który też pisze, albo praca krążąca więcej niż dwa razy. Połącz, przepisz lub usuń zamiast dodawać.",
   "43db24c47d3633f2": "Otwarty pull request lub nowe commity",
   "337f6249dc125569": "Przeczytaj zmiany, wskaż ryzyka i zaproponuj ulepszenia. Nie publikuj komentarzy.",
   "6a458eef171f3f24": "Komentarz lub prośba o zmiany w pull requeście",
@@ -3857,6 +3873,10 @@
   "379b8106f06ea3f4": "Sprawdź, czy zmiana działa. Uruchom powiązane testy, wypróbuj przypadki, które najłatwiej zepsuć, i dodaj test tylko wtedy, gdy chroni ważne zachowanie. Przekaż: co zostało uruchomione, co przeszło, co nie przeszło wraz z dokładnym błędem i kroki, by to powtórzyć. Przekaż błąd programiście z tymi krokami. Nie poprawiaj kodu produktu, nie osłabiaj testu, żeby przeszedł, i nigdy nie zgłaszaj testu, który nie został uruchomiony.",
   "1c235859d8558099": "Dokumentacja",
   "43a86b06191a936c": "Dbaj o to, by dokumentacja była prawdziwa. Po zmianie znajdź strony, komentarze i przykłady, które stały się błędne, i popraw je prostym językiem, sprawdzając każde zdanie w kodzie. Przekaż: co zostało zaktualizowane i co wymaga jeszcze mojej odpowiedzi. Jeśli kod i dokumentacja się różnią i nie wiadomo, co jest poprawne, zapytaj. Nie zmieniaj działania kodu i nie opisuj rzeczy, które nie istnieją.",
+  "a5a8a1432fde7782": "Programista 2",
+  "30529dd2378fee17": "Recenzent 2",
+  "005288971e0de742": "Strażnik",
+  "68d3c56a2e77257e": "Połączyć gotowe zmiany, uruchomić testy potwierdzone przez użytkownika i poprosić go o zgodę, zanim cokolwiek trafi do głównej gałęzi.",
   "eeb4943cac98c63f": "Czyta zmiany i wskazuje, co może się zepsuć.",
   "a6a7d1dab7c85ea9": "Przejrzyj zmiany w kodzie, które wskażę. Szukaj błędów, pominiętych przypadków i wszystkiego, co trudno zrozumieć. Wyjaśnij każdy problem prostym językiem, podaj plik i powiedz, dlaczego to ważne. Nie edytuj plików, chyba że o to poproszę.",
   "08374816089175e9": "Naprawa błędów",
@@ -8421,6 +8441,24 @@
   "5835aa52681522c0": [["count", "plural", { "one": ["Próbowano zapisać decyzje ", ["count"], " raz"], "few": ["Próbowano zapisać decyzje ", ["count"], " razy"], "many": ["Próbowano zapisać decyzje ", ["count"], " razy"], "other": ["Próbowano zapisać decyzje ", ["count"], " razy"] }]],
   "f3c0c6e7345ea3fa": [["count", "plural", { "one": ["Poproszono o twoją zgodę ", ["count"], " raz"], "few": ["Poproszono o twoją zgodę ", ["count"], " razy"], "many": ["Poproszono o twoją zgodę ", ["count"], " razy"], "other": ["Poproszono o twoją zgodę ", ["count"], " razy"] }]],
   "0ebd0d2f0be3fcb0": [["count", "plural", { "one": ["Próbowano poprosić o twoją zgodę ", ["count"], " raz"], "few": ["Próbowano poprosić o twoją zgodę ", ["count"], " razy"], "many": ["Próbowano poprosić o twoją zgodę ", ["count"], " razy"], "other": ["Próbowano poprosić o twoją zgodę ", ["count"], " razy"] }]],
+  "43d6a85ff0be5628": [["count", "plural", { "one": ["Zaproponowano zmiany w zespole ", ["count"], " raz"], "few": ["Zaproponowano zmiany w zespole ", ["count"], " razy"], "many": ["Zaproponowano zmiany w zespole ", ["count"], " razy"], "other": ["Zaproponowano zmiany w zespole ", ["count"], " razy"] }]],
+  "f3aeda3f21db9491": [
+    [
+      "count",
+      "plural",
+      { "one": ["Próbowano zaproponować zmiany w zespole ", ["count"], " raz"], "few": ["Próbowano zaproponować zmiany w zespole ", ["count"], " razy"], "many": ["Próbowano zaproponować zmiany w zespole ", ["count"], " razy"], "other": ["Próbowano zaproponować zmiany w zespole ", ["count"], " razy"] }
+    ]
+  ],
+  "30b677212744e8d1": [["count", "plural", { "one": ["Przeczytano poradnik o zespołach ", ["count"], " raz"], "few": ["Przeczytano poradnik o zespołach ", ["count"], " razy"], "many": ["Przeczytano poradnik o zespołach ", ["count"], " razy"], "other": ["Przeczytano poradnik o zespołach ", ["count"], " razy"] }]],
+  "5221e0c007c390e3": [
+    [
+      "count",
+      "plural",
+      { "one": ["Próbowano przeczytać poradnik o zespołach ", ["count"], " raz"], "few": ["Próbowano przeczytać poradnik o zespołach ", ["count"], " razy"], "many": ["Próbowano przeczytać poradnik o zespołach ", ["count"], " razy"], "other": ["Próbowano przeczytać poradnik o zespołach ", ["count"], " razy"] }
+    ]
+  ],
+  "d5c7e81772363607": [["count", "plural", { "one": ["Oddano recenzję ", ["count"], " raz"], "few": ["Oddano recenzję ", ["count"], " razy"], "many": ["Oddano recenzję ", ["count"], " razy"], "other": ["Oddano recenzję ", ["count"], " razy"] }]],
+  "4ddfd25919ab9766": [["count", "plural", { "one": ["Próbowano oddać recenzję ", ["count"], " raz"], "few": ["Próbowano oddać recenzję ", ["count"], " razy"], "many": ["Próbowano oddać recenzję ", ["count"], " razy"], "other": ["Próbowano oddać recenzję ", ["count"], " razy"] }]],
   "83ddcfd47b618c5b": [["count", "plural", { "few": ["Zapytano o zasady projektu ", ["count"], " razy"], "many": ["Zapytano o zasady projektu ", ["count"], " razy"], "one": ["Zapytano o zasady projektu ", ["count"], " raz"], "other": ["Zapytano o zasady projektu ", ["count"], " razy"] }]],
   "1200d505ffebe66d": [
     ["count", "plural", { "few": ["Próbowano zapytać o zasady projektu ", ["count"], " razy"], "many": ["Próbowano zapytać o zasady projektu ", ["count"], " razy"], "one": ["Próbowano zapytać o zasady projektu ", ["count"], " raz"], "other": ["Próbowano zapytać o zasady projektu ", ["count"], " razy"] }]

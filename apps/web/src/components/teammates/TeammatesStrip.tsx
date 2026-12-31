@@ -14,12 +14,14 @@ import {
   CircleAlertIcon,
   CrownIcon,
   EllipsisIcon,
+  FolderIcon,
   ListIcon,
   PlusIcon,
   Settings2Icon,
   SmileIcon,
+  UsersIcon,
 } from "lucide-react";
-import { type ComponentProps, useRef, useState } from "react";
+import { type ComponentProps, Fragment, useRef, useState } from "react";
 
 import { observeSlots } from "../../lib/observeSlots";
 import { cn } from "../../lib/utils";
@@ -32,12 +34,19 @@ import { Button } from "../ui/button";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { useSidebarMobile } from "../ui/sidebar";
-import { useOpenTeammate, useSidebarTeammates } from "./sidebarTeammates";
+import {
+  type SidebarTeammatesProps,
+  useMissingTeam,
+  useOpenTeammate,
+  useOpenWaitingElsewhere,
+  useSidebarTeammates,
+} from "./sidebarTeammates";
 import { openTeammateDialog, projectOfThread } from "./teammateDialogStore";
 import { useCrownLabel } from "./TeammateCrown";
 import { TeammateFace, TEAMMATE_STATE_LABELS, TeammateStateIcon } from "./TeammateFace";
 import { TeammateMenuItems } from "./TeammateMenu";
 import { useCreateMaestro } from "./useCreateMaestro";
+import { WaitingElsewhere } from "./WaitingElsewhere";
 
 /** Null without a machine that would take a new teammate. */
 export function useCreateTeammate(
@@ -57,10 +66,7 @@ export function useCreateTeammate(
 }
 
 /** What both views of the teammates offer besides the teammates themselves. */
-export function SidebarTeammatesMenuItems(props: {
-  readonly excludedEnvironmentIds: ReadonlySet<string>;
-  readonly routeThreadKey: string | null;
-}) {
+export function SidebarTeammatesMenuItems(props: SidebarTeammatesProps) {
   const navigate = useNavigate();
   const { isMobile, setOpenMobile } = useSidebarMobile();
   const createTeammate = useCreateTeammate(props.excludedEnvironmentIds, props.routeThreadKey);
@@ -118,10 +124,13 @@ function StateBadge({ state }: { readonly state: TeammateState }) {
 function FaceButton({
   entry,
   isOpen,
+  project,
   ...props
 }: Pick<ComponentProps<"button">, "onClick" | "onContextMenu"> & {
   readonly entry: TeammateEntry;
   readonly isOpen: boolean;
+  /** Named only while the teams of several projects show. */
+  readonly project: string | null;
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -131,6 +140,7 @@ function FaceButton({
   const label = [
     name,
     ...(crown === null ? [] : [crown]),
+    ...(project === null ? [] : [project]),
     m(TEAMMATE_STATE_LABELS[entry.state]),
     ...(count === 0
       ? []
@@ -170,18 +180,21 @@ function FaceButton({
 }
 
 /** Teammates as faces in the user's order. The threads of their teams stay in the thread list. */
-export function TeammatesStrip(props: {
-  readonly excludedEnvironmentIds: ReadonlySet<string>;
-  readonly routeThreadKey: string | null;
-}) {
+export function TeammatesStrip(props: SidebarTeammatesProps) {
   const gt = useGT();
   const m = useMessages();
   const open = useOpenTeammate();
-  const { entries, isOpen, canMove, move } = useSidebarTeammates(props);
+  const { entries, isOpen, canMove, move, waitingElsewhere, hasSeveralTeams, projectTitleOf } =
+    useSidebarTeammates(props);
+  const missing = useMissingTeam(
+    props.scopedProjects,
+    entries.some(({ teammate }) => !isMaestro(teammate)),
+  );
+  const openWaiting = useOpenWaitingElsewhere();
   const [fitting, setFitting] = useState(6);
   const slotRef = useRef<HTMLSpanElement>(null);
   const [menu, setMenu] = useState<{ readonly key: string; readonly anchor: Element } | null>(null);
-  if (entries.length === 0) return null;
+  if (entries.length === 0 && missing === null && waitingElsewhere.length === 0) return null;
 
   const isWaiting = (entry: TeammateEntry) => entry.state === "waiting";
   const shown = limitTeammateRows(entries, { limit: fitting, isOpen, isWaiting });
@@ -208,18 +221,31 @@ export function TeammatesStrip(props: {
         }}
       >
         <span ref={slotRef} aria-hidden className="invisible absolute w-8" />
-        {shown.map((entry) => (
-          <FaceButton
-            key={entry.key}
-            entry={entry}
-            isOpen={isOpen(entry)}
-            onClick={() => open(entry)}
-            onContextMenu={(event) => {
-              event.preventDefault();
-              setMenu({ key: entry.key, anchor: event.currentTarget });
-            }}
-          />
+        {shown.map((entry, index) => (
+          <Fragment key={entry.key}>
+            {hasSeveralTeams &&
+            index > 0 &&
+            shown[index - 1]!.teammate.projectId !== entry.teammate.projectId ? (
+              <span aria-hidden className="my-1.5 w-px shrink-0 bg-sidebar-border" />
+            ) : null}
+            <FaceButton
+              entry={entry}
+              project={hasSeveralTeams ? projectTitleOf(entry) : null}
+              isOpen={isOpen(entry)}
+              onClick={() => open(entry)}
+              onContextMenu={(event) => {
+                event.preventDefault();
+                setMenu({ key: entry.key, anchor: event.currentTarget });
+              }}
+            />
+          </Fragment>
         ))}
+        {missing?.create == null ? null : (
+          <Button size="sm" variant="ghost-muted" onClick={missing.create}>
+            <UsersIcon />
+            <T>Create team</T>
+          </Button>
+        )}
       </div>
       <Menu open={menuEntry !== undefined} onOpenChange={(next) => !next && setMenu(null)}>
         <MenuPopup align="start" anchor={menu?.anchor}>
@@ -243,6 +269,23 @@ export function TeammatesStrip(props: {
           ) : null}
         </MenuPopup>
       </Menu>
+      {waitingElsewhere.length === 0 ? null : (
+        <SharedTooltipTrigger
+          side="bottom"
+          label={<WaitingElsewhere count={waitingElsewhere.length} />}
+          render={
+            <Button size="xs" variant="ghost-muted" onClick={() => openWaiting(waitingElsewhere)} />
+          }
+        >
+          <FolderIcon aria-hidden className="text-warning-foreground" />
+          <span aria-hidden className="text-warning-foreground tabular-nums">
+            {waitingElsewhere.length}
+          </span>
+          <span className="sr-only">
+            <WaitingElsewhere count={waitingElsewhere.length} />
+          </span>
+        </SharedTooltipTrigger>
+      )}
       <Menu>
         <SharedTooltipTrigger
           side="bottom"

@@ -1,3 +1,5 @@
+import { scopeProjectRef } from "@t3tools/client-runtime/environment";
+import { isGatekeeper } from "@t3tools/client-runtime/factory";
 import { nextWaitingThread, type TeammateEntry } from "@t3tools/client-runtime/state/teammates";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import { isMaestro } from "@t3tools/contracts/maestro";
@@ -11,7 +13,9 @@ import {
   EyeIcon,
   EyeOffIcon,
   MessageSquareIcon,
+  PackageCheckIcon,
   PencilIcon,
+  Settings2Icon,
   Trash2Icon,
 } from "lucide-react";
 
@@ -45,12 +49,27 @@ export function TeammateMenuItems({ entry }: { readonly entry: TeammateEntry }) 
   const hasLeads = useMaestroSupported(entry.environmentId);
   const leadsAll = isMaestro(entry.teammate);
   const leads = entry.teammate.leads === true;
+  const delivers = isGatekeeper(entry.teammate);
   return (
     <>
       <MenuItem onClick={() => void actions.openConversation(entry)}>
-        <MessageSquareIcon />
-        <T>Open conversation</T>
+        {delivers ? <PackageCheckIcon /> : <MessageSquareIcon />}
+        {delivers ? <T>Open deliveries</T> : <T>Open conversation</T>}
       </MenuItem>
+      {delivers ? (
+        <MenuItem
+          disabled={!canChange}
+          onClick={() =>
+            openTeammateDialog({
+              kind: "gatekeeper",
+              project: scopeProjectRef(entry.environmentId, entry.teammate.projectId),
+            })
+          }
+        >
+          <Settings2Icon />
+          <T>Set up delivery…</T>
+        </MenuItem>
+      ) : null}
       <MenuItem
         onClick={() =>
           void navigate({
@@ -68,10 +87,12 @@ export function TeammateMenuItems({ entry }: { readonly entry: TeammateEntry }) 
           <T>Open the next one waiting for you</T>
         </MenuItem>
       )}
-      <MenuItem onClick={() => openTeammateDialog({ kind: "routines", key: entry.key })}>
-        <CalendarClockIcon />
-        <T>Routines…</T>
-      </MenuItem>
+      {delivers ? null : (
+        <MenuItem onClick={() => openTeammateDialog({ kind: "routines", key: entry.key })}>
+          <CalendarClockIcon />
+          <T>Routines…</T>
+        </MenuItem>
+      )}
       <MenuItem
         disabled={!canChange}
         onClick={() => openTeammateDialog({ kind: "edit", key: entry.key })}
@@ -79,7 +100,7 @@ export function TeammateMenuItems({ entry }: { readonly entry: TeammateEntry }) 
         <PencilIcon />
         <T>Edit teammate…</T>
       </MenuItem>
-      {hasLeads && !leadsAll ? (
+      {hasLeads && !leadsAll && !delivers ? (
         <MenuItem disabled={!canChange} onClick={() => void actions.setLead(entry, !leads)}>
           <CrownIcon />
           {leads ? <T>Remove as project lead</T> : <T>Make project lead</T>}

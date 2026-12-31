@@ -92,6 +92,14 @@ describe("RPC authorization scopes", () => {
       WS_METHODS.teammatesDelete,
       WS_METHODS.teammatesSetTeamThread,
       WS_METHODS.teammatesOpenConversation,
+      WS_METHODS.maestroSetJobMode,
+      WS_METHODS.teamProposalDecide,
+      WS_METHODS.maestroPairDecide,
+      WS_METHODS.maestroPairDiscard,
+      WS_METHODS.gatekeeperSuggest,
+      WS_METHODS.gatekeeperConfigure,
+      WS_METHODS.gatekeeperDecide,
+      WS_METHODS.gatekeeperChangeAction,
     ]) {
       expect(requiredScopeForRpcMethod(method)).toBe(AuthOrchestrationOperateScope);
     }
