@@ -8421,6 +8421,14 @@
   "5835aa52681522c0": [["count", "plural", { "one": ["Próbowano zapisać decyzje ", ["count"], " raz"], "few": ["Próbowano zapisać decyzje ", ["count"], " razy"], "many": ["Próbowano zapisać decyzje ", ["count"], " razy"], "other": ["Próbowano zapisać decyzje ", ["count"], " razy"] }]],
   "f3c0c6e7345ea3fa": [["count", "plural", { "one": ["Poproszono o twoją zgodę ", ["count"], " raz"], "few": ["Poproszono o twoją zgodę ", ["count"], " razy"], "many": ["Poproszono o twoją zgodę ", ["count"], " razy"], "other": ["Poproszono o twoją zgodę ", ["count"], " razy"] }]],
   "0ebd0d2f0be3fcb0": [["count", "plural", { "one": ["Próbowano poprosić o twoją zgodę ", ["count"], " raz"], "few": ["Próbowano poprosić o twoją zgodę ", ["count"], " razy"], "many": ["Próbowano poprosić o twoją zgodę ", ["count"], " razy"], "other": ["Próbowano poprosić o twoją zgodę ", ["count"], " razy"] }]],
+  "83ddcfd47b618c5b": [["count", "plural", { "few": ["Zapytano o zasady projektu ", ["count"], " razy"], "many": ["Zapytano o zasady projektu ", ["count"], " razy"], "one": ["Zapytano o zasady projektu ", ["count"], " raz"], "other": ["Zapytano o zasady projektu ", ["count"], " razy"] }]],
+  "1200d505ffebe66d": [
+    ["count", "plural", { "few": ["Próbowano zapytać o zasady projektu ", ["count"], " razy"], "many": ["Próbowano zapytać o zasady projektu ", ["count"], " razy"], "one": ["Próbowano zapytać o zasady projektu ", ["count"], " raz"], "other": ["Próbowano zapytać o zasady projektu ", ["count"], " razy"] }]
+  ],
+  "7dfb9755fc4ad0ef": [["count", "plural", { "few": ["Zasugerowano zasady projektu ", ["count"], " razy"], "many": ["Zasugerowano zasady projektu ", ["count"], " razy"], "one": ["Zasugerowano zasady projektu ", ["count"], " raz"], "other": ["Zasugerowano zasady projektu ", ["count"], " razy"] }]],
+  "d92c5c63aea3bf7f": [
+    ["count", "plural", { "few": ["Próbowano zasugerować zasady projektu ", ["count"], " razy"], "many": ["Próbowano zasugerować zasady projektu ", ["count"], " razy"], "one": ["Próbowano zasugerować zasady projektu ", ["count"], " raz"], "other": ["Próbowano zasugerować zasady projektu ", ["count"], " razy"] }]
+  ],
   "55f5c0bef715e69a": [["count", "plural", { "few": ["Przeszukano notatki ", ["count"], " razy"], "many": ["Przeszukano notatki ", ["count"], " razy"], "one": ["Przeszukano notatki ", ["count"], " raz"], "other": ["Przeszukano notatki ", ["count"], " razy"] }]],
   "d96103f28ca96f3a": [["count", "plural", { "few": ["Próbowano przeszukać notatki ", ["count"], " razy"], "many": ["Próbowano przeszukać notatki ", ["count"], " razy"], "one": ["Próbowano przeszukać notatki ", ["count"], " raz"], "other": ["Próbowano przeszukać notatki ", ["count"], " razy"] }]],
   "803d9a64d376487f": [["count", "plural", { "few": ["Odczytano notatki ", ["count"], " razy"], "many": ["Odczytano notatki ", ["count"], " razy"], "one": ["Odczytano notatkę ", ["count"], " raz"], "other": ["Odczytano notatki ", ["count"], " razy"] }]],
@@ -8978,7 +8986,7 @@
   "8971e6bb65d28386": "Notatki mogą mieć do 1 MB.",
   "5d6e557d1912e8aa": "Ten plik nie jest tekstem UTF-8, więc nie można go otworzyć jako notatki.",
   "b007bbd9c8d37cdf": "Na tę propozycję już odpowiedziano.",
-  "408e0545c27be491": "Wygląda na to, że tekst zawiera hasło, klucz lub token, których pamięć współpracownika nie może przechowywać. Nic nie zapisano.",
+  "d33ecaf54b218b9b": "To wygląda, jakby zawierało hasło, klucz lub token, a notatki przekazywane agentom nie mogą ich przechowywać. Niczego nie zapisano.",
   "e2b197dc628aa587": "Folder notatek nie odpowiedział zgodnie z oczekiwaniami. Inny program może używać pliku. Spróbuj ponownie.",
   "7db2102de03b159a": "Synchronizuj notatki",
   "7490d6514a7dc58d": "Synchronizacja wyłączona",

@@ -60,7 +60,8 @@ model.
 - **Agents suggest notes; only a signed-in client approves them.** Second Brain's writes, including
   approval, are client RPCs. Never add an MCP tool for one: an agent could then approve its own
   suggestion. This guards T3 Code's tools, not the files: an agent with shell access still writes to
-  the notes folder as the OS user.
+  the notes folder as the OS user. Answering a teammate's question about a project's rules is
+  person-only for the same reason: the answer can become a rule.
 - **MCP clients (`mcp-client`) are a separate audience.** Outside agents authenticate on `/mcp` via
   PKCE OAuth ([McpOAuth](../../apps/server/src/auth/McpOAuth.ts)), with stateless client
   registration so unauthenticated callers cannot grow server state. Users grant read-only access or

@@ -97,6 +97,10 @@ What a [teammate](./teammates.md#memory) remembers is kept as notes in `Colegas`
 
 T3 Code refuses a memory that looks like it holds a password, key or token. If you write one into a memory note yourself, the note stays but the teammate is not given it. A suggestion about that note hides the text; open the note itself to see it. This is a guess and can miss some, so do not keep secrets in your notes.
 
+## Project rules
+
+The [rules of a project](./teammates.md#project-rules) are up to three notes in `Regras`, in a folder for each project: `principios.md`, `metas.md` and `pesquisa.md`. Edit them here or in Obsidian, and the project's teammates get the new text with the next message. If you rename the folder, choose it again in **Rules**, in the Central. As with memories, a rule that looks like it holds a password, key or token is not given to teammates.
+
 ## Get a note back
 
 Deleted notes move to **Trash**, where you can restore them. They stay in a hidden `.trash` folder inside the notes folder until you remove them there yourself.
