@@ -85,7 +85,7 @@ What an agent wants to add or change waits under **Suggestions**, with the reaso
 
 Only you can approve a suggestion. This covers the note tools T3 Code gives agents. An agent that is allowed to run commands or edit files on that machine can still change files in the folder directly, like any other files there. See [permission modes](./permission-modes.md).
 
-People with a [guest link](./guest-links.md) cannot open your notes.
+People with a [guest link](./guest-links.md) cannot open your notes or see what the note tools read. They still see what the agent writes about them in its replies.
 
 ### Ask for missing links
 

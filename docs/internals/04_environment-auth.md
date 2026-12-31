@@ -56,7 +56,8 @@ model.
   issues HMAC tokens bound to one share in the thread projection—never `SessionStore` rows—so no
   RPC, WebSocket, or MCP route can accept one. Closing, replacing, or archiving the share revokes
   every token. Guest routes also require T3 Connect to still serve the link's hostname (never rely
-  on the request `Host` header alone).
+  on the request `Host` header alone). A guest sees that a note or project-rules tool ran, never its
+  input or output: the notes hold the projects' rules.
 - **Agents suggest notes; only a signed-in client approves them.** Second Brain's writes, including
   approval, are client RPCs. Never add an MCP tool for one: an agent could then approve its own
   suggestion. This guards T3 Code's tools, not the files: an agent with shell access still writes to

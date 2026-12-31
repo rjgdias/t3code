@@ -8,6 +8,7 @@ import {
   ProjectId,
   RunId,
   ThreadId,
+  RuntimeRequestId,
   TurnItemId,
 } from "@t3tools/contracts/baseSchemas";
 import { ChatAttachmentId } from "@t3tools/contracts/chatAttachment";
@@ -532,9 +533,13 @@ const writeItem = (
         Extract<OrchestrationV2TurnItem, { type: "file_change" }>,
         "type" | "status" | "fileName" | "diffStr" | "oldStr" | "newStr"
       >
-    | Pick<
+    | (Pick<
         Extract<OrchestrationV2TurnItem, { type: "dynamic_tool" }>,
         "type" | "status" | "toolName" | "input" | "output"
+      > & { readonly title?: string })
+    | Pick<
+        Extract<OrchestrationV2TurnItem, { type: "approval_request" }>,
+        "type" | "status" | "requestId" | "requestKind" | "prompt"
       >
     | Pick<
         Extract<OrchestrationV2TurnItem, { type: "user_message" }>,
@@ -647,9 +652,9 @@ it.effect("gives the guest a command's detail and output, but no file diffs", ()
   }).pipe(Effect.provide(layerTest)),
 );
 
-it.effect("keeps a question about the project's rules, and its answer, from the guest", () =>
+it.effect("keeps the project's rules, their questions and the notes from the guest", () =>
   Effect.gen(function* () {
-    const { guestShares, credential } = yield* shareThread;
+    const { orchestrator, guestShares, credential } = yield* shareThread;
     const { token: session } = yield* guestShares.redeem({ credential, name: "Sam" });
     const ask = yield* writeItem("item:rules-ask", {
       type: "dynamic_tool",
@@ -668,10 +673,62 @@ it.effect("keeps a question about the project's rules, and its answer, from the 
       text: "Private price: 10",
       attachments: [],
     });
-    for (const id of [ask, answer]) {
+    const noteCall = (id: string, toolName: string, input: object) =>
+      writeItem(id, {
+        type: "dynamic_tool",
+        status: "completed",
+        title: "Private price",
+        toolName,
+        input,
+        output: { note: { path: "Regras/App/principios.md" }, contents: "Private price: 10" },
+      });
+    const path = "Regras/Private price/principios.md";
+    const before = [
+      ask,
+      answer,
+      yield* noteCall("item:read", "mcp__t3-code__t3_note_read", { path }),
+      yield* noteCall("item:search", "t3-code.t3_note_search", { query: "Private price" }),
+      yield* noteCall("item:suggest", "t3-code-t3_note_suggest", { path }),
+      yield* noteCall("item:proxy", "mcp__t3-code__tool_call", {
+        name: "t3_note_read",
+        arguments: { path },
+      }),
+      yield* noteCall("item:nested-proxy", "call_mcp_tool", {
+        ToolName: "tool_call",
+        Arguments: { name: "t3_note_read", arguments: { path } },
+      }),
+      yield* writeItem("item:approval", {
+        type: "approval_request",
+        status: "waiting",
+        requestId: RuntimeRequestId.make("request:rules"),
+        requestKind: "command",
+        prompt: 'mcp__t3-code__t3_project_rules_ask: {"question":"Private price?"}',
+      }),
+    ];
+    for (const id of before) {
       const { item } = yield* guestShares.item(session, id);
-      assert.notInclude(JSON.stringify(item), "Private price");
+      assert.notInclude(JSON.stringify(item), "Private price", id);
     }
+
+    const events = yield* guestShares.stream(session);
+    const during = yield* noteCall("item:read-during", "mcp__t3-code__t3_note_read", { path });
+    const other = yield* writeItem("item:other", {
+      type: "dynamic_tool",
+      status: "completed",
+      toolName: "mcp__t3-code__t3_thread_read",
+      input: { threadId: "public" },
+      output: "Public answer",
+    });
+    const shown = (yield* guestShares.item(session, other)).item;
+    assert.deepInclude(shown, { input: { threadId: "public" }, output: "Public answer" });
+    yield* orchestrator.dispatch({
+      type: "thread.guest-share.close",
+      commandId: CommandId.make("close-after-notes"),
+      threadId,
+    });
+    const received = JSON.stringify(Array.from(yield* Stream.runCollect(events)));
+    for (const id of [...before, during, other]) assert.include(received, id);
+    assert.notInclude(received, "Private price");
   }).pipe(Effect.provide(layerTest)),
 );
 

@@ -248,12 +248,24 @@ const threadOf = (event: OrchestrationV2DomainEvent): OrchestrationV2AppThread |
   }
 };
 
-/** What a teammate asked about its project's rules, and the owner's answer, are not a guest's. */
-const isProjectRulesItem = (item: OrchestrationV2TurnItem) =>
-  item.type === "dynamic_tool"
-    ? item.toolName !== null && /(?:^|[_.])t3_project_rules_\w+$/.test(item.toolName)
-    : item.type === "user_message" &&
-      item.messageId.startsWith(PROJECT_RULES_ANSWER_MESSAGE_PREFIX);
+const PRIVATE_TOOL = /(?<![a-z0-9])t3_(?:note|project_rules)_/i;
+
+const namesPrivateTool = (value: unknown, depth: number): boolean =>
+  typeof value === "string"
+    ? PRIVATE_TOOL.test(value)
+    : depth > 0 &&
+      typeof value === "object" &&
+      value !== null &&
+      Object.values(value).some((inner) => namesPrivateTool(inner, depth - 1));
+
+/**
+ * The owner's notes hold the projects' rules, so what a note tool read or a teammate asked is not a
+ * guest's. A proxy such as `tool_call` names the tool in its input, at most one object deep.
+ */
+const usesPrivateTool = (item: Extract<OrchestrationV2TurnItem, { type: "dynamic_tool" }>) =>
+  namesPrivateTool(item.toolName, 0) ||
+  namesPrivateTool(item.title, 0) ||
+  namesPrivateTool(item.input, 2);
 
 const guestMessage = <Message extends { readonly id: string; readonly text: string }>(
   message: Message,
@@ -262,9 +274,19 @@ const guestMessage = <Message extends { readonly id: string; readonly text: stri
 
 /** Guests see the command preview and changed filenames, without host log paths or file diffs. */
 const guestTurnItem = (item: OrchestrationV2TurnItem): OrchestrationV2TurnItem => {
-  if (isProjectRulesItem(item)) {
-    if (item.type === "user_message") return { ...item, text: "", attachments: [] };
-    if (item.type === "dynamic_tool") return { ...item, input: {}, output: undefined };
+  if (
+    item.type === "user_message" &&
+    item.messageId.startsWith(PROJECT_RULES_ANSWER_MESSAGE_PREFIX)
+  ) {
+    return { ...item, text: "", attachments: [] };
+  }
+  if (item.type === "dynamic_tool" && usesPrivateTool(item)) {
+    return { ...item, title: null, input: {}, output: undefined };
+  }
+  // The prompt can carry the input of the tool it asks about.
+  if (item.type === "approval_request" && namesPrivateTool(item.prompt, 0)) {
+    const { prompt: _prompt, reason: _reason, ...shown } = item;
+    return shown;
   }
   if (item.type === "command_execution" && item.savedOutputPath) {
     return { ...item, savedOutputPath: null };
