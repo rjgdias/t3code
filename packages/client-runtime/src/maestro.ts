@@ -137,6 +137,12 @@ export function maestroCards(state: MaestroState, threadId: ThreadId): MaestroCa
 export const maestroWaitingThreads = (state: MaestroState): ReadonlySet<ThreadId> =>
   new Set([
     ...state.plans.flatMap(({ status, threadId }) => (status === "pending" ? [threadId] : [])),
+    // Its turn is over, and the job waits for an answer.
+    ...state.plans.flatMap(({ jobs }) =>
+      jobs.flatMap(({ status, threadId }) =>
+        status === "needs-you" && threadId !== null ? [threadId] : [],
+      ),
+    ),
     ...state.asks.flatMap(({ status, askerThreadId }) =>
       status === "open" ? [askerThreadId] : [],
     ),

@@ -94,7 +94,7 @@ it("counts what goes on, what waits for the user and what was decided", () => {
     ),
   ).toEqual(["2", "ask b", "e", "f"]);
   expect(summary.decisions.map(({ id }) => id)).toEqual(["new", "old"]);
-  expect([...maestroWaitingThreads(state)]).toEqual(["maestro", "thread-b"]);
+  expect([...maestroWaitingThreads(state)]).toEqual(["maestro", "thread-b", "thread-e"]);
 
   expect(maestroCards(state, ThreadId.make("maestro")).plans).toHaveLength(3);
   const asker = maestroCards(state, ThreadId.make("thread-b"));
