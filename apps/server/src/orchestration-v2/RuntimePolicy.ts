@@ -14,6 +14,7 @@ import * as Schema from "effect/Schema";
 import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as ServerSettings from "../serverSettings.ts";
+import * as ProjectRules from "../projectRules/ProjectRules.ts";
 import * as MaestroStore from "../teammates/MaestroStore.ts";
 import { isPlanJobOpen } from "../teammates/maestro.logic.ts";
 import {
@@ -150,6 +151,7 @@ export const layerFromProjectStore: Layer.Layer<
   | WorkspaceFolders.WorkspaceFolders
   | AgentSourceControlEnvironment.AgentSourceControlEnvironment
   | MaestroStore.MaestroStore
+  | ProjectRules.ProjectRules
   | TeammateMemory.TeammateMemory
   | TeammateRequestStore.TeammateRequestStore
   | TeammateStore.TeammateStore
@@ -162,6 +164,7 @@ export const layerFromProjectStore: Layer.Layer<
     const teammates = yield* TeammateStore.TeammateStore;
     const teammateMemory = yield* TeammateMemory.TeammateMemory;
     const maestroStore = yield* MaestroStore.MaestroStore;
+    const projectRules = yield* ProjectRules.ProjectRules;
     const teammateRequests = yield* TeammateRequestStore.TeammateRequestStore;
     const providerInstances = yield* ProviderInstanceRegistry.ProviderInstanceRegistry;
     // The same ceiling the orchestrator enforces, fixed for the server's life.
@@ -269,6 +272,12 @@ export const layerFromProjectStore: Layer.Layer<
                   {
                     id: "teammate_memory" as const,
                     text: yield* teammateMemory.instructionsFor(teammate),
+                  },
+                  {
+                    id: "project_rules" as const,
+                    text: yield* isMaestro(teammate)
+                      ? projectRules.maestroInstructions
+                      : projectRules.instructionsFor(input.thread.projectId),
                   },
                   ...(leadsMaestro || maestroJobs.length > 0
                     ? [

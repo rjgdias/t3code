@@ -83,14 +83,13 @@ export const ProviderAdapterRuntimePolicy = Schema.Struct({
   maxRuntimeMode: Schema.optional(RuntimeMode),
   workspace: Schema.optional(ProviderAdapterRuntimeWorkspace),
   /**
-   * Tagged blocks the thread's agent follows on every turn: a teammate's job, its memory and
-   * what the Maestro asked of it. Each
-   * stays under the 4,000 bytes at which Codex cuts a context entry, so they cannot be one text.
+   * Tagged blocks the thread's agent follows on every turn: a teammate's job, its memory,
+   * the project's rules and what the Maestro asked of it. Each stays under the 4,000 bytes at which Codex cuts a context entry, so they cannot be one text.
    */
   standingInstructions: Schema.optional(
     Schema.Array(
       Schema.Struct({
-        id: Schema.Literals(["teammate", "teammate_memory", "maestro"]),
+        id: Schema.Literals(["teammate", "teammate_memory", "project_rules", "maestro"]),
         text: Schema.String,
       }),
     ),

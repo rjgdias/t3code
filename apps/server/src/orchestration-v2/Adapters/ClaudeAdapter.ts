@@ -3442,6 +3442,7 @@ export const CLAUDE_READ_ONLY_T3_MCP_ALLOWED_TOOLS: ReadonlyArray<string> = [
   "mcp__t3-code__t3_maestro_status",
   "mcp__t3-code__t3_maestro_decision",
   "mcp__t3-code__t3_maestro_ask",
+  "mcp__t3-code__t3_project_rules_ask",
   "mcp__t3-code__html_preview",
   "mcp__t3-code__html_render",
   "mcp__t3-code__send_to_user",

@@ -1,8 +1,10 @@
 import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
 import { isMaestro, isMaestroPlanOpen, type MaestroError } from "@t3tools/contracts/maestro";
 import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
+import type { ProjectRulesError } from "@t3tools/contracts/projectRules";
 import * as Effect from "effect/Effect";
 
+import * as ProjectRulesService from "../../../projectRules/ProjectRulesService.ts";
 import * as MaestroService from "../../../teammates/MaestroService.ts";
 import * as TeammateMemory from "../../../teammates/TeammateMemory.ts";
 import * as TeammateRequestService from "../../../teammates/TeammateRequestService.ts";
@@ -18,7 +20,7 @@ const JOB_PREVIEW_LENGTH = 300;
 /** Ended plans the Maestro reads again. Its own conversation has the older ones. */
 const ENDED_PLANS_SHOWN = 5;
 
-const maestroFailure = ({ reason, message }: MaestroError) =>
+const teamFailure = ({ reason, message }: MaestroError | ProjectRulesError) =>
   new OrchestratorMcpFailure({
     code:
       reason === "not-allowed"
@@ -124,7 +126,7 @@ export const layer = McpToolAccess.toLayer(TeammateToolkit, {
       const thread = yield* callingThread;
       const plan = yield* (yield* MaestroService.MaestroService)
         .propose(thread.id, draft)
-        .pipe(Effect.mapError(maestroFailure));
+        .pipe(Effect.mapError(teamFailure));
       const waits = plan.status === "pending";
       return {
         planId: plan.id,
@@ -141,7 +143,7 @@ export const layer = McpToolAccess.toLayer(TeammateToolkit, {
       const thread = yield* callingThread;
       const data = yield* (yield* MaestroService.MaestroService)
         .status(thread.id)
-        .pipe(Effect.mapError(maestroFailure));
+        .pipe(Effect.mapError(teamFailure));
       const ended = data.plans.filter((plan) => !isMaestroPlanOpen(plan));
       return {
         plans: [...data.plans.filter(isMaestroPlanOpen), ...ended.slice(-ENDED_PLANS_SHOWN)],
@@ -157,7 +159,7 @@ export const layer = McpToolAccess.toLayer(TeammateToolkit, {
       const thread = yield* callingThread;
       yield* (yield* MaestroService.MaestroService)
         .recordDecision(thread.id, text)
-        .pipe(Effect.mapError(maestroFailure));
+        .pipe(Effect.mapError(teamFailure));
       return { saved: true as const };
     }),
   ),
@@ -166,9 +168,40 @@ export const layer = McpToolAccess.toLayer(TeammateToolkit, {
       const thread = yield* callingThread;
       yield* (yield* MaestroService.MaestroService)
         .ask(thread.id, input)
-        .pipe(Effect.mapError(maestroFailure));
+        .pipe(Effect.mapError(teamFailure));
       return {
         next: "The user was asked. Do not do it yet, in any way. Say where the work stands and end your turn. The answer comes as a message.",
+      };
+    }),
+  ),
+  t3_project_rules_ask: McpToolAccess.actsAsCaller((input) =>
+    Effect.gen(function* () {
+      const thread = yield* callingThread;
+      yield* (yield* ProjectRulesService.ProjectRulesService)
+        .ask(thread.id, input)
+        .pipe(Effect.mapError(teamFailure));
+      return {
+        next: "The user sees the question. Do not ask it again or guess the answer. Say where the work stands and end your turn. The answer comes as a message.",
+      };
+    }),
+  ),
+  t3_project_rules_suggest: McpToolAccess.actsAsCaller(({ source, sourceDetail, ...input }) =>
+    Effect.gen(function* () {
+      const thread = yield* callingThread;
+      const { id } = yield* (yield* ProjectRulesService.ProjectRulesService)
+        .suggest(thread.id, {
+          ...input,
+          source: { kind: source, ...(sourceDetail === undefined ? {} : { detail: sourceDetail }) },
+          threadTitle: thread.title,
+        })
+        .pipe(
+          Effect.mapError((error) =>
+            error._tag === "ProjectRulesError" ? teamFailure(error) : toNoteFailure(error),
+          ),
+        );
+      return {
+        suggestionId: id,
+        status: "Waiting for the user, with the project's rules. It is not a rule yet.",
       };
     }),
   ),

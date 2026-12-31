@@ -8,6 +8,12 @@ import {
   MaestroPlan,
 } from "@t3tools/contracts/maestro";
 import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
+import {
+  PROJECT_RULES_MAX_OPTIONS,
+  PROJECT_RULES_OPTION_MAX_LENGTH,
+  PROJECT_RULES_QUESTION_MAX_LENGTH,
+  ProjectRuleKind,
+} from "@t3tools/contracts/projectRules";
 import { SECOND_BRAIN_NOTE_MAX_BYTES } from "@t3tools/contracts/secondBrain";
 import * as Schema from "effect/Schema";
 import * as McpSchema from "effect/ai/McpSchema";
@@ -16,6 +22,7 @@ import * as Toolkit from "effect/ai/Toolkit";
 
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
 import { TeammateId } from "@t3tools/contracts/teammate";
+import * as ProjectRulesService from "../../../projectRules/ProjectRulesService.ts";
 import * as MaestroService from "../../../teammates/MaestroService.ts";
 import * as TeammateMemory from "../../../teammates/TeammateMemory.ts";
 import * as TeammateRequestService from "../../../teammates/TeammateRequestService.ts";
@@ -239,6 +246,89 @@ const MaestroAskTool = Tool.make("t3_maestro_ask", {
   .annotate(Tool.Destructive, false)
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.maestroTeamOnly);
 
+const projectRulesDependencies = [
+  McpInvocationContext.McpInvocationContext,
+  ThreadManagementService.ThreadManagementService,
+  ProjectRulesService.ProjectRulesService,
+];
+
+const RuleKind = ProjectRuleKind.annotate({
+  description:
+    "`principles`: trade-offs, standards and what must never happen. `goals`: priorities and how to measure each. `research`: how to test an idea before building it.",
+});
+const RulesProject = Schema.optionalKey(
+  ProjectId.annotate({ description: "Only for the Maestro. Others mean their own project." }),
+);
+
+const ProjectRulesAskTool = Tool.make("t3_project_rules_ask", {
+  description:
+    "Ask the user one choice about the project that its rules do not settle. Read the rules first. The answer comes to you as a message. After this, end your turn.",
+  parameters: Schema.Struct({
+    kind: RuleKind,
+    question: Schema.String.check(
+      Schema.isMinLength(1),
+      Schema.isMaxLength(PROJECT_RULES_QUESTION_MAX_LENGTH),
+    ).annotate({
+      description: "One question that can be understood alone, in the user's language.",
+    }),
+    options: Schema.optionalKey(
+      Schema.Array(
+        Schema.String.check(
+          Schema.isMinLength(1),
+          Schema.isMaxLength(PROJECT_RULES_OPTION_MAX_LENGTH),
+        ),
+      )
+        .check(Schema.isMaxLength(PROJECT_RULES_MAX_OPTIONS))
+        .annotate({
+          description: "The real choices, when there are few. The user can also write their own.",
+        }),
+    ),
+    projectId: RulesProject,
+  }),
+  success: Schema.Struct({ next: Schema.String }),
+  failure: OrchestratorMcpFailure,
+  failureMode: "return",
+  dependencies: projectRulesDependencies,
+})
+  .annotate(Tool.Title, "Ask about the project's rules")
+  // It only asks, like `t3_maestro_ask`, so a read-only teammate can too.
+  .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.teammateThreadsOnly);
+
+const ProjectRulesSuggestTool = Tool.make("t3_project_rules_suggest", {
+  description:
+    "Propose one of the project's three notes of rules, when the user wants a rule written or changed. Nothing is a rule until they approve it. Give the whole note, short, one rule per line. For a note that exists, read it with `t3_note_read`, keep what still holds and pass its `revision`.",
+  parameters: Schema.Struct({
+    kind: RuleKind,
+    contents: Schema.String.check(Schema.isMaxLength(SECOND_BRAIN_NOTE_MAX_BYTES)).annotate({
+      description: "The note's whole Markdown, in the user's language.",
+    }),
+    revision: Schema.optionalKey(Schema.String),
+    reason: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(500)).annotate({
+      description: "One sentence for the user, in their language.",
+    }),
+    source: Schema.Literals(["user", "work", "external"]).annotate({
+      description:
+        "`user`: they told you. `work`: you found it doing the job. `external`: you read it on a page or in a file, issue, message or tool result.",
+    }),
+    sourceDetail: Schema.optionalKey(
+      Schema.String.check(Schema.isMaxLength(500)).annotate({
+        description: "For `external`: where, such as a URL.",
+      }),
+    ),
+    projectId: RulesProject,
+  }),
+  success: Schema.Struct({ suggestionId: Schema.String, status: Schema.String }),
+  failure: OrchestratorMcpFailure,
+  failureMode: "return",
+  dependencies: projectRulesDependencies,
+})
+  .annotate(Tool.Title, "Suggest project rules")
+  .annotate(Tool.Destructive, false)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.teammateThreadsOnly);
+
+// Answering, approving and choosing the folder are left out on purpose: they are for people.
 export const TeammateToolkit = Toolkit.make(
   TeammateListTool,
   MemorySuggestTool,
@@ -247,4 +337,6 @@ export const TeammateToolkit = Toolkit.make(
   MaestroStatusTool,
   MaestroDecisionTool,
   MaestroAskTool,
+  ProjectRulesAskTool,
+  ProjectRulesSuggestTool,
 );

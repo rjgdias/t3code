@@ -65,6 +65,8 @@ export type T3McpToolSummaryAction =
   | "maestro-status"
   | "maestro-decision"
   | "maestro-ask"
+  | "project-rules-ask"
+  | "project-rules-suggest"
   | "widget-delete"
   | "note-search"
   | "note-read"
@@ -472,6 +474,14 @@ const T3_MCP_TOOL_DEFINITIONS = {
   t3_maestro_status: tool(["Check", "Checking", "Checked", "the plans"], "maestro-status"),
   t3_maestro_decision: tool(["Keep", "Keeping", "Kept", "a decision"], "maestro-decision"),
   t3_maestro_ask: tool(["Ask for", "Asking for", "Asked for", "your yes"], "maestro-ask"),
+  t3_project_rules_ask: tool(
+    ["Ask", "Asking", "Asked", "about the project's rules"],
+    "project-rules-ask",
+  ),
+  t3_project_rules_suggest: tool(
+    ["Suggest", "Suggesting", "Suggested", "project rules"],
+    "project-rules-suggest",
+  ),
   t3_widget_delete: tool(
     ["Delete", "Deleting", "Deleted", "a Home Screen widget"],
     "widget-delete",

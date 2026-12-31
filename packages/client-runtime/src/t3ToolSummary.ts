@@ -1794,6 +1794,52 @@ export function summarizeT3ToolCalls(
           );
       break;
     }
+    case "project-rules-ask": {
+      const count = selected.length;
+      label = done
+        ? resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Asked about the project's rules ${{ count }} time`,
+                other: part`Asked about the project's rules ${{ count }} times`,
+              },
+            )}`,
+          )
+        : resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Tried to ask about the project's rules ${{ count }} time`,
+                other: part`Tried to ask about the project's rules ${{ count }} times`,
+              },
+            )}`,
+          );
+      break;
+    }
+    case "project-rules-suggest": {
+      const count = selected.length;
+      label = done
+        ? resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Suggested project rules ${{ count }} time`,
+                other: part`Suggested project rules ${{ count }} times`,
+              },
+            )}`,
+          )
+        : resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Tried to suggest project rules ${{ count }} time`,
+                other: part`Tried to suggest project rules ${{ count }} times`,
+              },
+            )}`,
+          );
+      break;
+    }
     case "note-search": {
       const count = selected.length;
       label = done

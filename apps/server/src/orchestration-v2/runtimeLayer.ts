@@ -21,6 +21,9 @@ import * as ProjectService from "../project/ProjectService.ts";
 import * as ProjectSetupScriptRunner from "../project/ProjectSetupScriptRunner.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as ThreadWorkspaceService from "../project/ThreadWorkspaceService.ts";
+import * as ProjectRules from "../projectRules/ProjectRules.ts";
+import * as ProjectRulesService from "../projectRules/ProjectRulesService.ts";
+import * as ProjectRulesStore from "../projectRules/ProjectRulesStore.ts";
 import * as MaestroService from "../teammates/MaestroService.ts";
 import * as MaestroStore from "../teammates/MaestroStore.ts";
 import * as TeammateMemory from "../teammates/TeammateMemory.ts";
@@ -96,6 +99,10 @@ const layerWorkspaceFoldersProvided = WorkspaceFolders.layer.pipe(
 
 const layerTeammateMemoryProvided = TeammateMemory.layer.pipe(Layer.provide(TeammateStore.layer));
 
+const layerProjectRulesProvided = ProjectRules.layer.pipe(
+  Layer.provide(Layer.merge(ProjectRulesStore.layer, ProjectStore.layer)),
+);
+
 const layerRuntimePolicyProvided = RuntimePolicy.layerFromProjectStore.pipe(
   Layer.provide(layerWorkspaceFoldersProvided),
   Layer.provide(AgentSourceControlEnvironment.layer),
@@ -106,6 +113,7 @@ const layerRuntimePolicyProvided = RuntimePolicy.layerFromProjectStore.pipe(
       TeammateRequestStore.layer,
       MaestroStore.layer,
       layerTeammateMemoryProvided,
+      layerProjectRulesProvided,
     ),
   ),
 );
@@ -402,6 +410,19 @@ const layerMaestroProvided = MaestroService.layer.pipe(
     ),
   ),
 );
+const layerProjectRulesQuestionsProvided = ProjectRulesService.layer.pipe(
+  Layer.provide(
+    Layer.mergeAll(
+      layerTeammateRequestsProvided,
+      layerTeammatesProvided,
+      layerThreadManagementProvided,
+      layerProjectService,
+      TeammateRequestStore.layer,
+      ProjectRulesStore.layer,
+    ),
+  ),
+  Layer.provideMerge(layerProjectRulesProvided),
+);
 const layerTeammateEventsProvided = TeammateEventService.layer.pipe(
   Layer.provide(
     Layer.mergeAll(
@@ -525,6 +546,7 @@ export const layerProduction = Layer.mergeAll(
   layerTeammateEventsProvided,
   layerTeammateRequestsProvided,
   layerMaestroProvided,
+  layerProjectRulesQuestionsProvided,
   layerSecretRequestsProvided,
   layerFeedbackStoreProvided,
   GuestShareService.layer.pipe(

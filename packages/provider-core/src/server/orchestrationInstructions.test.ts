@@ -223,6 +223,7 @@ describe("T3 device instructions", () => {
           standingInstructions: [
             { id: "teammate", text: "<teammate>\nReview code.\n</teammate>" },
             { id: "teammate_memory", text: "<teammate_memory>\nTabs.\n</teammate_memory>" },
+            { id: "project_rules", text: "<project_rules>\nAsk.\n</project_rules>" },
           ],
           ...(withFolders
             ? {

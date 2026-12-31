@@ -25,6 +25,7 @@ import * as SecondBrain from "../secondBrain/SecondBrain.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as VcsProcess from "../vcs/VcsProcess.ts";
+import * as ProjectRules from "../projectRules/ProjectRules.ts";
 import * as MaestroStore from "../teammates/MaestroStore.ts";
 import { MAESTRO_BLOCK_MAX_BYTES } from "../teammates/maestroInstructions.ts";
 import * as TeammateMemory from "../teammates/TeammateMemory.ts";
@@ -180,6 +181,19 @@ const layerTeammateMemoryTest = TeammateMemory.layer.pipe(
   Layer.orDie,
 );
 
+const notUsedHere = Effect.die("Not used by the runtime policy.");
+const layerProjectRulesTest = Layer.succeed(
+  ProjectRules.ProjectRules,
+  ProjectRules.ProjectRules.of({
+    stateOf: () => notUsedHere,
+    setFolder: () => notUsedHere,
+    suggest: () => notUsedHere,
+    suggestAnswer: () => notUsedHere,
+    instructionsFor: (id) => Effect.succeed(`<project_rules>${id}</project_rules>`),
+    maestroInstructions: Effect.succeed("<project_rules>every project</project_rules>"),
+  }),
+);
+
 const layerWorkspaceFoldersTest = (onLookup?: () => void) =>
   Layer.succeed(
     WorkspaceFolders.WorkspaceFolders,
@@ -249,7 +263,14 @@ const layerWithPolicy = (
     Layer.provide(ServerSettings.layerTest(options?.settings ?? {}, policy)),
     Layer.provide(options?.agentEnvironment ?? AgentSourceControlEnvironment.layerNone),
     Layer.provide(options?.workspaceFolders ?? layerWorkspaceFoldersTest()),
-    Layer.provide(Layer.mergeAll(layerTeammatesTest, layerTeammateMemoryTest, layerMaestroTest)),
+    Layer.provide(
+      Layer.mergeAll(
+        layerTeammatesTest,
+        layerTeammateMemoryTest,
+        layerProjectRulesTest,
+        layerMaestroTest,
+      ),
+    ),
     Layer.provide(
       Layer.succeed(ProviderInstanceRegistry.ProviderInstanceRegistry, {
         getInstance: (instanceId) => Effect.succeed(providerInstanceFor(instanceId)),
@@ -374,11 +395,15 @@ it.layer(layerTest)("RuntimePolicyV2", (it) => {
         thread: { ...thread, id: ThreadId.make("thread:teammate") },
         modelSelection,
       });
-      const [job, memory] = standingInstructions!;
+      const [job, memory, rules] = standingInstructions!;
       assert.strictEqual(memory!.id, "teammate_memory");
       assert.include(memory!.text, "approved no lasting notes");
       assert.include(job!.text, "Review changes");
       assert.lengthOf(job!.text.match(/<\/(?:job|teammate)>/g)!, 2);
+      assert.deepStrictEqual(rules, {
+        id: "project_rules",
+        text: `<project_rules>${projectId}</project_rules>`,
+      });
       assert.deepStrictEqual(rest, plain);
 
       const team = yield* policy.resolve({
@@ -403,6 +428,8 @@ it.layer(layerTest)("RuntimePolicyV2", (it) => {
       const about = standingInstructions!.find(({ text }) => text.includes("t3_maestro_plan"))!;
       assert.include(about.text, "publish or deploy");
       assert.include(about.text, `6${"x".repeat(119)}`);
+      const rules = standingInstructions!.find(({ id }) => id === "project_rules")!;
+      assert.include(rules.text, "every project");
       const state = standingInstructions!.find(({ id }) => id === "maestro")!;
       assert.include(state.text, "- Decided: 39 ");
       assert.include(state.text, "more in `t3_maestro_status`");
