@@ -215,7 +215,7 @@ function NeedRow(props: {
             <Button
               ref={toggleRef}
               size="sm"
-              variant={answers && !expanded ? "default" : "secondary"}
+              variant={answers && actions.connected && !expanded ? "default" : "secondary"}
               aria-expanded={expanded}
               aria-controls={expanded ? panelId : undefined}
               aria-describedby={titleId}

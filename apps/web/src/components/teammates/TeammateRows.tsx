@@ -81,7 +81,7 @@ export function TeammateRows(props: {
             accessory={
               folded && waiting > 0 ? (
                 <span className="shrink-0 text-warning-foreground tabular-nums">
-                  {gt`${plural({ count: waiting }, { one: part`${{ count: waiting }} waiting`, other: part`${{ count: waiting }} waiting` })}`}
+                  {gt`${plural({ count: waiting }, { one: part`${{ count: waiting }} needs you`, other: part`${{ count: waiting }} need you` })}`}
                 </span>
               ) : undefined
             }

@@ -367,8 +367,9 @@ function Interview(props: {
   const navigate = useNavigate();
   const { project, interviewer, actions, hasEmpty } = props;
   const model = useModelText(interviewer);
-  // A second click asks for the same interview.
-  const [requestId] = useState(() => randomUUID());
+  // A second click asks for the same interview, also when the connection dropped before the reply.
+  // The server repeats a refusal for the same id, so a refused one needs another.
+  const [requestId, setRequestId] = useState(() => randomUUID());
   const notes = PROJECT_RULE_KINDS.map(
     (kind) => `- ${m(PROJECT_RULE_LABELS[kind])} (${kind}): ${m(PROJECT_RULE_DESCRIPTIONS[kind])}`,
   ).join("\n");
@@ -378,7 +379,9 @@ function Interview(props: {
     gt`At the end, suggest each note with ${{ tool: "t3_project_rules_suggest" }} (projectId ${{ projectId: project.id }}, and the kind in parentheses above), in short sentences and in my language.`,
   ].join("\n\n");
   const start = async () => {
-    const result = await actions.startInterview({ projectId: project.id, requestId, text });
+    const result = await actions.startInterview({ projectId: project.id, requestId, text }, () =>
+      setRequestId(randomUUID()),
+    );
     if (result === null) return;
     await navigate({
       to: "/$environmentId/$threadId",

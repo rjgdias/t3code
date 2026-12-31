@@ -115,6 +115,7 @@ export function useProjectRulesActions(environmentId: EnvironmentId) {
   const run = async <A>(
     title: string,
     send: () => Promise<AtomCommandResult<A, unknown>>,
+    onRefused?: () => void,
   ): Promise<A | null> => {
     if (running.current) return null;
     running.current = true;
@@ -125,6 +126,7 @@ export function useProjectRulesActions(environmentId: EnvironmentId) {
     if (result._tag === "Success") return result.value;
     if (!isAtomCommandInterrupted(result)) {
       const error = squashAtomCommandFailure(result);
+      if (isProjectRulesError(error)) onRefused?.();
       toastManager.add(
         stackedThreadToast({
           type: "error",
@@ -148,7 +150,7 @@ export function useProjectRulesActions(environmentId: EnvironmentId) {
       run(gt`Could not make the rule`, () => retry({ environmentId, input: { id } })),
     setFolder: (input: ProjectRulesSetFolderInput) =>
       run(gt`Could not choose the folder`, () => setFolder({ environmentId, input })),
-    startInterview: (input: ProjectRulesInterviewInput) =>
-      run(gt`Could not start the interview`, () => interview({ environmentId, input })),
+    startInterview: (input: ProjectRulesInterviewInput, onRefused: () => void) =>
+      run(gt`Could not start the interview`, () => interview({ environmentId, input }), onRefused),
   };
 }

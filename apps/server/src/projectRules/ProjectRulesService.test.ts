@@ -214,6 +214,27 @@ it.live("takes the asker and its project from the thread, and an interview only 
         (yield* server.messages(maestro)).filter((text) => text === "Interview me"),
         1,
       );
+
+      // A refusal is repeated for its id, so the client asks again with another one.
+      const refused = { ...start, requestId: "refused" };
+      yield* server.threads.dispatch({
+        type: "message.dispatch",
+        commandId: CommandId.make("project-rules:interview:refused"),
+        threadId: lia,
+        messageId: MessageId.make("takes-the-command-id"),
+        text: "Other",
+        attachments: [],
+        dispatchMode: { type: "queue_after_active" },
+        createdBy: "user",
+        creationSource: "web",
+      });
+      assert.strictEqual(yield* failure(server.rules.startInterview(refused)), "work");
+      assert.strictEqual(yield* failure(server.rules.startInterview(refused)), "work");
+      yield* server.rules.startInterview({ ...start, requestId: "again" });
+      assert.lengthOf(
+        (yield* server.messages(maestro)).filter((text) => text === "Interview me"),
+        2,
+      );
     }),
   ),
 );
