@@ -192,8 +192,8 @@ function Central(props: {
   const tab: CentralTab = search.panel ?? "board";
   const go = (next: Partial<CentralSearch>) =>
     void navigate({ to: "/central", search: { ...search, ...next }, replace: true });
-  const onTab = (next: CentralTab) =>
-    go({ panel: next === "board" && !isNarrow ? undefined : next });
+  // The address says that the board was asked for, which is what the sidebar marks.
+  const onTab = (next: CentralTab) => go({ panel: next });
   // In a narrow window the panel covers what waits.
   const onNeed = (need: string) => go({ need, ...(isNarrow ? { panel: undefined } : {}) });
   const waiting = jobs === null ? 0 : centralBoardWaiting(jobs);

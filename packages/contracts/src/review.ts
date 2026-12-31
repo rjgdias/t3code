@@ -44,6 +44,8 @@ export const ReviewDiffPreviewInput = Schema.Struct({
   /** Attach per-file content fingerprints so patch caches survive unchanged refreshes. */
   includeFileFingerprints: Schema.optionalKey(Schema.Boolean),
   metadataOnly: Schema.optionalKey(Schema.Boolean),
+  /** Never fetch what a partial clone left on the remote: a diff that needs it fails instead. */
+  localOnly: Schema.optionalKey(Schema.Boolean),
   file: Schema.optionalKey(ReviewDiffFileInput),
   /**
    * Files of one comparison, answered with one source each. A file with no source in the answer

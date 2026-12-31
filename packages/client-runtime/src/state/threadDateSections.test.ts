@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 import { localDayTick } from "../clock.ts";
 import {
   createOpenThreadHold,
+  filterThreadsByKind,
   localDayBounds,
   matchesThreadKind,
   planSettleAll,
@@ -217,4 +218,60 @@ it("announces a new local day at midnight and stays quiet through the day", () =
   expect(localDayTick.getSnapshot()).not.toBe(first);
   unsubscribe();
   expect(vi.getTimerCount()).toBe(0);
+});
+
+describe("filterThreadsByKind", () => {
+  const row = (id: string, projectId: string, extra: object = {}) =>
+    ({
+      ...thread(id, "2026-12-28T12:00:00Z"),
+      projectId,
+      archivedAt: null,
+      settledOverride: null,
+      lineage: { relationshipToParent: null },
+      hasPendingApprovals: false,
+      hasPendingUserInput: false,
+      runtime: null,
+      ...extra,
+    }) as unknown as Parameters<typeof filterThreadsByKind>[0]["threads"][number];
+  const waits = { hasPendingApprovals: true };
+  const filter = (
+    threads: ReturnType<typeof row>[],
+    input: Partial<Parameters<typeof filterThreadsByKind>[0]> = {},
+  ) => {
+    const result = filterThreadsByKind({
+      stored: "conversations",
+      enabled: true,
+      threads,
+      projectOf: ({ projectId }) => ({ isScratch: (projectId as string) === "scratch" }),
+      openThreadKey: null,
+      shownElsewhere: new Set(),
+      ...input,
+    });
+    return { ...result, threads: result.threads.map(({ id }) => id as string) };
+  };
+  const mixed = [
+    row("code", "p"),
+    row("asks", "p", waits),
+    row("settled-asks", "p", { ...waits, settledOverride: "settled" }),
+    row("chat", "scratch"),
+  ];
+
+  it("counts what waits outside, and keeps the open thread", () => {
+    expect(filter(mixed)).toEqual({
+      filter: "conversations",
+      threads: ["chat"],
+      waitingOutside: 1,
+    });
+    expect(filter(mixed, { stored: "code", openThreadKey: keyOf("chat") }).threads).toHaveLength(4);
+  });
+
+  it("hides nothing while the choice is not on screen", () => {
+    const everything = { filter: null, waitingOutside: 0 };
+    expect(filter(mixed, { enabled: false })).toMatchObject(everything);
+    expect(filter(mixed.slice(0, 3))).toMatchObject({ ...everything, threads: expect.any(Array) });
+    expect(filter(mixed.slice(0, 3)).threads).toHaveLength(3);
+    // The only conversation shows with the teammates, so the list has one kind.
+    expect(filter(mixed, { shownElsewhere: new Set([keyOf("chat")]) })).toMatchObject(everything);
+    expect(filter(mixed, { stored: "all" })).toMatchObject({ filter: "all", waitingOutside: 0 });
+  });
 });

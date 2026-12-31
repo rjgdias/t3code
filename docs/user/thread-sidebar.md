@@ -43,9 +43,10 @@ On web and desktop, the sidebar groups threads by the last day you or the agent 
 
 - **Collapse a section**: Select its heading. **Older** starts collapsed, and each device remembers your choice.
 - **Settle all older threads**: Use the button on the **Older** heading. It tells you how many threads it will settle and how many stay open before you confirm, and you can undo it.
-- **Show only code or conversations**: Select **Code** for threads in a project or **Conversations** for threads without one. Select it again, or **See all**, to show everything. A count tells you when a thread outside the filter needs you.
+- **Show one kind of thread**: Above the list, choose **All**, **In projects** or **Standalone**. The choice appears only when you have both kinds, and waits while a project is selected. If a thread outside it needs you, a line below says so. Select that line to show everything.
 - **Go back to one list in your own order**: Set **Settings → Appearance → Sidebar layout** to **Classic**. The choice applies to this device.
 - **See one project**: Select it under **Projects** to list only its threads, and select it again to see all. The number beside it counts the jobs your [Maestro](./teammates.md) has open there.
+- **Read a project's code**: Select **Code** to open the [Code page](./code-page.md).
 - **Make room**: Select the heading of **Projects**, **Teammates** or the rules to fold it. Choose which pages show, and whether projects do, in **Settings → General**.
 - **Say your name**: Select the row at the top of the sidebar. The name stays on this device.
 - **Choose what thread rows show**: **Settings → Appearance → Sidebar thread rows** applies to the classic layout and to project folders. By date, every thread keeps the same single line.

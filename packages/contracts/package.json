@@ -89,6 +89,7 @@
     "./teamProposal": "./src/teamProposal.ts",
     "./gatekeeper": "./src/gatekeeper.ts",
     "./factory": "./src/factory.ts",
+    "./projectCode": "./src/projectCode.ts",
     "./projectRules": "./src/projectRules.ts",
     "./teammateRequest": "./src/teammateRequest.ts",
     "./teammateEvents": "./src/teammateEvents.ts",

@@ -83,7 +83,10 @@ export function useMissingTeam(
 /** The teammates the sidebar shows, in the user's order, and how to change that order. */
 export function useSidebarTeammates(props: SidebarTeammatesProps) {
   const [order, setOrder] = useLocalStorage("t3code:sidebar:teammate-order", NO_ORDER, Order);
-  const isCentral = useLocation({ select: ({ pathname }) => pathname === "/central" });
+  // The Board is the same page, opened by a row of its own.
+  const isCentral = useLocation({
+    select: ({ pathname, search }) => pathname === "/central" && search.panel !== "board",
+  });
   const projects = useProjects();
   const ordered = orderTeammates(
     useTeammates().filter(

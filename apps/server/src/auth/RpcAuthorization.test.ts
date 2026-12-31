@@ -317,6 +317,43 @@ it.effect("allows issue reads but requires a source-control grant before comment
   }).pipe(Effect.scoped),
 );
 
+it.effect("names a project's threads only for a client that may read them too", () =>
+  Effect.gen(function* () {
+    const group = WsRpcGroup.omit(
+      ...[...WsRpcGroup.requests.keys()].filter(
+        (
+          tag,
+        ): tag is Exclude<
+          keyof typeof RPC_REQUIRED_SCOPES,
+          typeof WS_METHODS.projectCodeWorktrees
+        > => tag !== WS_METHODS.projectCodeWorktrees,
+      ),
+    );
+    const answer = { worktrees: [], truncated: false };
+    const clientWith = (scopes: Parameters<typeof RpcAuthorization.layer>[0]) =>
+      RpcTest.makeClient(group).pipe(
+        Effect.provide(
+          Layer.merge(
+            group.toLayerHandler(WS_METHODS.projectCodeWorktrees, () => Effect.succeed(answer)),
+            RpcAuthorization.layer(scopes),
+          ),
+        ),
+      );
+    const input = { projectId: ProjectId.make("web") };
+    for (const [scope, missing] of [
+      [AuthFilesystemReadScope, AuthOrchestrationReadScope],
+      [AuthOrchestrationReadScope, AuthFilesystemReadScope],
+    ] as const) {
+      const client = yield* clientWith([scope]);
+      expect(yield* client[WS_METHODS.projectCodeWorktrees](input).pipe(Effect.flip)).toMatchObject(
+        { _tag: "EnvironmentAuthorizationError", requiredPermission: missing },
+      );
+    }
+    const reader = yield* clientWith([AuthFilesystemReadScope, AuthOrchestrationReadScope]);
+    expect(yield* reader[WS_METHODS.projectCodeWorktrees](input)).toEqual(answer);
+  }).pipe(Effect.scoped),
+);
+
 it.effect("reads a linked environment's thread only for a client that may read threads here", () =>
   Effect.gen(function* () {
     const linkedThreadTags = [

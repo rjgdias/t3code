@@ -1,9 +1,9 @@
 import * as Schema from "effect/Schema";
 
-import { SECTIONED_NAVIGATION_ENTRIES } from "../components/sidebar/navigationEntries";
+import { STORED_NAVIGATION_ENTRIES } from "../components/sidebar/navigationEntries";
 import { useLocalStorage } from "./useLocalStorage";
 
-const HiddenNavigationEntries = Schema.Array(Schema.Literals(SECTIONED_NAVIGATION_ENTRIES));
+const HiddenNavigationEntries = Schema.Array(Schema.Literals(STORED_NAVIGATION_ENTRIES));
 const DEFAULT_HIDDEN_ENTRIES: typeof HiddenNavigationEntries.Type = [];
 
 export function useHiddenNavigationEntries() {

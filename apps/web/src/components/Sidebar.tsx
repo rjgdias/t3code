@@ -283,7 +283,9 @@ import {
 } from "./sidebar/SidebarThreadGroup";
 import { SidebarChromeFooter, SidebarChromeHeader } from "./sidebar/SidebarChrome";
 import { SettleAllDialog } from "./sidebar/SettleAllDialog";
-import { SidebarKindFilterChip, SidebarTopNavigation } from "./sidebar/SidebarTopNavigation";
+import { SidebarKindFilter, SidebarKindFilterEmpty } from "./sidebar/SidebarKindFilter";
+import { SidebarTopNavigation } from "./sidebar/SidebarTopNavigation";
+import { useOpenCodePage } from "./code/useOpenCodePage";
 import { TeammateRows } from "./teammates/TeammateRows";
 import { TeammatesStrip, useCreateTeammate } from "./teammates/TeammatesStrip";
 import { ProjectRulesSection } from "./sidebar/ProjectRulesSection";
@@ -1287,9 +1289,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
 
   // A selection made under one scope can hold threads the next scope hides.
   // The viewport outlives the scope and does not anchor, so a new list starts at the top.
+  const { follow: followOnCodePage } = useOpenCodePage();
   const setProjectScopeKeys = useStableCallback((keys: readonly string[]) => {
     clearSelection();
     setPersistedProjectScopeKeys(keys);
+    followOnCodePage(keys);
     scrollSidebarToTop(sidebarContentRef.current);
   });
   // A scope whose project is gone reads as all projects once every snapshot has
@@ -1341,7 +1345,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     projectKeys: kindProjectKeys,
     waitingOutside: waitingOutsideKind,
   } = useSidebarKindScope({
-    enabled: showThreadList,
+    // A chosen project says more than the filter, which waits until the choice is cleared.
+    enabled: showThreadList && sectioned && chosenProjectScope.scopedProjectKeys === null,
     threads: allListedThreads,
     projects,
     projectByKey,
@@ -2632,14 +2637,16 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   };
   const hasProjectFolders = projectFolders !== null && projectFolders.length > 0;
   // Subscribe to draft content only when an otherwise empty sidebar could toggle its empty state.
+  const isKindFiltered = kindFilter !== null && kindFilter !== "all";
   const canShowEmptyState =
     showThreadList &&
     draftIds.length === 0 &&
     !hasProjectFolders &&
     pinnedThreads.length + activeThreads.length + workingThreads.length + snoozedThreads.length ===
       0 &&
-    (settledCount === 0 || scopedProjectGroups.length > 0) &&
-    (teammateThreadKeys.size === 0 || scopedProjectGroups.length > 0);
+    (settledCount === 0 || scopedProjectGroups.length > 0 || isKindFiltered) &&
+    (teammateThreadKeys.size === 0 || scopedProjectGroups.length > 0 || isKindFiltered);
+  const draftScopeKeys = scopedProjectKeys ?? kindProjectKeys;
   const showEmptyState = useComposerDraftStore(
     (store) =>
       canShowEmptyState &&
@@ -2647,8 +2654,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         ([draftKey, session]) =>
           session.promotedTo == null &&
           !excludedEnvironmentIds.has(session.environmentId) &&
-          (scopedProjectKeys === null ||
-            scopedProjectKeys.has(`${session.environmentId}:${session.projectId}`)) &&
+          (draftScopeKeys === null ||
+            draftScopeKeys.has(`${session.environmentId}:${session.projectId}`)) &&
           (draftTerminalLabel(session, draftTerminalLabels) !== null ||
             composerDraftHasUserContent(store.draftsByThreadKey[draftKey])),
       ),
@@ -3982,12 +3989,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     openCommandPalette({ open: "new-thread-in" });
   };
 
-  const changeKindFilter = (next: typeof kindFilter) => {
+  const changeKindFilter = (next: NonNullable<typeof kindFilter>) => {
     clearSelection();
     setKindFilter(next);
-    // Conversations are outside projects, so a project scope would leave the list empty.
-    if (next === "conversations") setPersistedProjectScopeKeys([]);
-    if (routeUtilityPathname === null) scrollSidebarToTop(sidebarContentRef.current);
   };
   const dateSectionByKey =
     dateSections === null
@@ -4238,13 +4242,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               searchHighlight={searchHighlight}
               onClearSearch={clearThreadSearch}
             />
-            {kindFilter !== "all" && showThreadList ? (
-              <SidebarKindFilterChip
-                filter={kindFilter}
-                waitingOutside={waitingOutsideKind}
-                onClear={() => changeKindFilter("all")}
-              />
-            ) : null}
             {scopedProjectGroups.length > 0 && !showEmptyState ? (
               <div className="mt-1 flex px-2">
                 <SharedTooltipTrigger
@@ -4287,7 +4284,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         ) : null}
         {showThreadList && sectioned ? (
           <>
-            <SidebarPages filter={kindFilter} onFilterChange={changeKindFilter} />
+            <SidebarPages />
             <SidebarProjects
               groups={scopeGroups.filter(({ isScratch }) => isScratch !== true)}
               scopeKeys={projectScopeKeys}
@@ -4395,6 +4392,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               </p>
             )
           ) : null}
+          {kindFilter === null ? null : (
+            <SidebarKindFilter
+              filter={kindFilter}
+              waitingOutside={waitingOutsideKind}
+              onChange={changeKindFilter}
+            />
+          )}
           {/* A scope can hide every active thread; say so even when its project still has settled ones. */}
           {showEmptyState ? (
             <div className="flex flex-col items-center gap-2 px-2 py-6 text-center text-xs text-muted-foreground/60">
@@ -4431,6 +4435,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                     <T>Show all projects</T>
                   </button>
                 </>
+              ) : isKindFiltered ? (
+                <SidebarKindFilterEmpty
+                  filter={kindFilter}
+                  onSeeAll={() => changeKindFilter("all")}
+                />
               ) : hasEnvironmentFilter ? (
                 <>
                   <span>

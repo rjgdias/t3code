@@ -73,6 +73,7 @@ import {
   BugIcon,
   ChartNoAxesColumnIcon,
   GiftIcon,
+  CodeIcon,
   ImagesIcon,
   PanelLeftIcon,
   CheckIcon,
@@ -102,6 +103,7 @@ import {
   ExternalLinkIcon,
 } from "lucide-react";
 import { openThreadFind } from "./chat/threadFindStore";
+import { useOpenCodePage } from "./code/useOpenCodePage";
 import { preloadThreadPullRequestsPanel } from "./chat/rightPanelSurfacePreload";
 import { dispatchPreviewAction } from "./preview/previewActionBus";
 import { previewBridge } from "./preview/previewBridge";
@@ -166,6 +168,7 @@ import {
   useNoteSyncEnvironmentIds,
   useSecondBrainEnvironmentIds,
 } from "../state/environments";
+import { useProjectCodeEnvironmentIds } from "../state/projectCode";
 import { useImagesSupported } from "../state/threadImages";
 import { useSidebarSectioned } from "./sidebar/sidebarSections";
 import {
@@ -580,6 +583,8 @@ function OpenCommandPaletteDialog(props: {
   const secondBrainEnvironmentIds = useSecondBrainEnvironmentIds();
   const secondBrainReachable = secondBrainEnvironmentIds.length > 0;
   const imagesReachable = useImagesSupported();
+  const codeReachable = useProjectCodeEnvironmentIds().length > 0;
+  const { open: openCode } = useOpenCodePage();
   const serverConfigs = useServerConfigs();
   const noteGraphEnvironmentIds = secondBrainEnvironmentIds.filter(
     (id) => serverConfigs.get(id)?.environment.capabilities.secondBrainGraph === true,
@@ -2204,6 +2209,21 @@ function OpenCommandPaletteDialog(props: {
         },
       });
     }
+  }
+
+  if (codeReachable) {
+    actionItems.push({
+      kind: "action",
+      value: "action:code",
+      searchTerms: ["code", "changes", "diff", "history", "commits", "files", "worktrees", "git"],
+      title: gt({
+        context: "opens the page with a project's changes, history and files",
+      })`Open code`,
+      icon: <CodeIcon className={ITEM_ICON_CLASS} />,
+      run: async () => {
+        openCode();
+      },
+    });
   }
 
   if (imagesReachable) {

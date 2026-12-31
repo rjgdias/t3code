@@ -1,6 +1,4 @@
-import type { ThreadKindFilter } from "@t3tools/client-runtime/state/thread-date-sections";
-import { part, plural, T, useGT, useMessages } from "gt-react";
-import { CircleAlertIcon, XIcon } from "lucide-react";
+import { useGT } from "gt-react";
 
 import { isElectron } from "../../env";
 import { useEnvironmentIdentificationMode } from "../../hooks/useSettings";
@@ -12,9 +10,7 @@ import {
   useEnvironmentStageLabel,
 } from "../SidebarStageBackdrop";
 import { Badge } from "../ui/badge";
-import { Button } from "../ui/button";
 import { SidebarTrigger } from "../ui/sidebar";
-import { SIDEBAR_NAVIGATION_LABELS } from "./navigationEntries";
 import { HistoryNavigationButton } from "./SidebarChrome";
 
 const HAS_NAVIGATION_API = "navigation" in window;
@@ -63,38 +59,6 @@ export function SidebarTopNavigation() {
           {pillLabel}
         </Badge>
       ) : null}
-    </div>
-  );
-}
-
-/** Says which filter is on, and what waits for the user where it does not look. */
-export function SidebarKindFilterChip(props: {
-  readonly filter: Exclude<ThreadKindFilter, "all">;
-  readonly waitingOutside: number;
-  readonly onClear: () => void;
-}) {
-  const gt = useGT();
-  const m = useMessages();
-  const { waitingOutside: count } = props;
-  return (
-    <div className="mt-1 flex items-center gap-2 px-2.5 text-xs text-sidebar-muted-foreground">
-      <span className="min-w-0 truncate font-medium text-sidebar-foreground">
-        {m(SIDEBAR_NAVIGATION_LABELS[props.filter])}
-      </span>
-      {count > 0 ? (
-        <span role="status" className="flex min-w-0 items-center gap-1 text-warning-foreground">
-          <CircleAlertIcon aria-hidden className="size-3.5 shrink-0" />
-          <span className="truncate">
-            {gt`${plural({ count }, { one: part`${{ count }} outside needs you`, other: part`${{ count }} outside need you` })}`}
-          </span>
-        </span>
-      ) : null}
-      <span className="ms-auto">
-        <Button size="xs" variant="ghost-muted" onClick={props.onClear}>
-          <T>See all</T>
-          <XIcon aria-hidden />
-        </Button>
-      </span>
     </div>
   );
 }

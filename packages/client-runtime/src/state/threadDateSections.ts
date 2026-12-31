@@ -132,6 +132,68 @@ export function matchesThreadKind(
   return (project.isScratch === true) === (filter === "conversations");
 }
 
+type KindThread = ThreadListRowStatusInput &
+  Pick<
+    EnvironmentThreadShell,
+    "environmentId" | "id" | "projectId" | "archivedAt" | "settledOverride" | "lineage"
+  >;
+
+/**
+ * What the kind filter leaves in the list, and what waits for the user outside it. The filter is
+ * offered only while the list has both kinds. Otherwise a stored choice waits: it would hide threads
+ * with nothing on screen to say so.
+ */
+export function filterThreadsByKind<T extends KindThread>(input: {
+  readonly stored: ThreadKindFilter;
+  /** False where the list keeps every thread, such as in a search or a chosen project. */
+  readonly enabled: boolean;
+  readonly threads: readonly T[];
+  readonly projectOf: (
+    thread: T,
+  ) => { readonly isScratch?: boolean | undefined } | null | undefined;
+  readonly openThreadKey: string | null;
+  /** Threads that show elsewhere, so they are not missing from the list. */
+  readonly shownElsewhere: ReadonlySet<string>;
+}): {
+  /** Null while there is nothing to choose between. */
+  readonly filter: ThreadKindFilter | null;
+  readonly threads: readonly T[];
+  readonly waitingOutside: number;
+} {
+  const everything = { filter: null, threads: input.threads, waitingOutside: 0 };
+  if (!input.enabled) return everything;
+  const isListed = (thread: T) =>
+    thread.archivedAt === null &&
+    thread.lineage.relationshipToParent === null &&
+    !input.shownElsewhere.has(keyOf(thread));
+  const kinds = new Set<boolean>();
+  for (const thread of input.threads) {
+    const project = input.projectOf(thread);
+    if (project != null && isListed(thread)) kinds.add(project.isScratch === true);
+    if (kinds.size === 2) break;
+  }
+  if (kinds.size < 2) return everything;
+  if (input.stored === "all") return { ...everything, filter: "all" };
+  const threads: T[] = [];
+  let waitingOutside = 0;
+  for (const thread of input.threads) {
+    // The open thread stays listed, so a filter never takes the user's place away.
+    if (
+      matchesThreadKind(input.stored, input.projectOf(thread)) ||
+      keyOf(thread) === input.openThreadKey
+    ) {
+      threads.push(thread);
+    } else if (
+      isListed(thread) &&
+      thread.settledOverride !== "settled" &&
+      threadNeedsUser(thread)
+    ) {
+      waitingOutside += 1;
+    }
+  }
+  return { filter: input.stored, threads, waitingOutside };
+}
+
 /** Which threads Settle all settles: those that neither work nor wait on a person. */
 export function planSettleAll<T extends ThreadListRowStatusInput>(
   threads: readonly T[],

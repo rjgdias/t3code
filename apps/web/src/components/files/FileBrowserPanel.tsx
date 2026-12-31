@@ -297,7 +297,7 @@ export default function FileBrowserPanel({
               : []),
             { id: "copy-path", label: gt`Copy path` },
             { id: "copy-mention", label: gt`Copy mention` },
-            { id: "add-to-chat", label: gt`Add to chat` },
+            ...(composerRef === null ? [] : [{ id: "add-to-chat", label: gt`Add to chat` }]),
           ],
           position,
           pointerIsFresh ? pointer.source : undefined,

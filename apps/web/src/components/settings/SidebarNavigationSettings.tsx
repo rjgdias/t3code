@@ -8,7 +8,6 @@ import {
   CodeIcon,
   CrownIcon,
   ImagesIcon,
-  MessagesSquareIcon,
   NetworkIcon,
 } from "lucide-react";
 import { useHiddenNavigationEntries } from "../../hooks/useHiddenNavigationEntries";
@@ -36,7 +35,6 @@ const NAVIGATION_ENTRY_ICONS = {
   central: CrownIcon,
   scheduledTasks: CalendarCheckIcon,
   code: CodeIcon,
-  conversations: MessagesSquareIcon,
   images: ImagesIcon,
   pullRequests: PullRequestGlyph.pullRequest,
   issues: IssueGlyph.issue,
@@ -72,7 +70,7 @@ export function SidebarNavigationSettings() {
         </T>
       }
       resetAction={
-        hidden.length > 0 ? (
+        hidden.some((entry) => entry !== "conversations") ? (
           <SettingResetButton
             ariaLabel={gt`Show all navigation entries`}
             onClick={() => setHidden([])}

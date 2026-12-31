@@ -27,6 +27,7 @@ import { Route as ChatPullRequestsRouteImport } from './routes/_chat.pull-reques
 import { Route as ChatNewRouteImport } from './routes/_chat.new'
 import { Route as ChatIssuesRouteImport } from './routes/_chat.issues'
 import { Route as ChatImagesRouteImport } from './routes/_chat.images'
+import { Route as ChatCodeRouteImport } from './routes/_chat.code'
 import { Route as ChatCentralRouteImport } from './routes/_chat.central'
 import { Route as ChatCanvasRouteImport } from './routes/_chat.canvas'
 import { Route as ThreadsEnvironmentIdThreadIdRouteImport } from './routes/threads.$environmentId.$threadId'
@@ -151,6 +152,11 @@ const ChatIssuesRoute = ChatIssuesRouteImport.update({
 const ChatImagesRoute = ChatImagesRouteImport.update({
   id: '/images',
   path: '/images',
+  getParentRoute: () => ChatRoute,
+} as any)
+const ChatCodeRoute = ChatCodeRouteImport.update({
+  id: '/code',
+  path: '/code',
   getParentRoute: () => ChatRoute,
 } as any)
 const ChatCentralRoute = ChatCentralRouteImport.update({
@@ -355,6 +361,7 @@ export interface FileRoutesByFullPath {
   '/wrapped': typeof WrappedRoute
   '/canvas': typeof ChatCanvasRoute
   '/central': typeof ChatCentralRoute
+  '/code': typeof ChatCodeRoute
   '/images': typeof ChatImagesRoute
   '/issues': typeof ChatIssuesRoute
   '/new': typeof ChatNewRoute
@@ -409,6 +416,7 @@ export interface FileRoutesByTo {
   '/wrapped': typeof WrappedRoute
   '/canvas': typeof ChatCanvasRoute
   '/central': typeof ChatCentralRoute
+  '/code': typeof ChatCodeRoute
   '/images': typeof ChatImagesRoute
   '/issues': typeof ChatIssuesRoute
   '/new': typeof ChatNewRoute
@@ -466,6 +474,7 @@ export interface FileRoutesById {
   '/wrapped': typeof WrappedRoute
   '/_chat/canvas': typeof ChatCanvasRoute
   '/_chat/central': typeof ChatCentralRoute
+  '/_chat/code': typeof ChatCodeRoute
   '/_chat/images': typeof ChatImagesRoute
   '/_chat/issues': typeof ChatIssuesRoute
   '/_chat/new': typeof ChatNewRoute
@@ -524,6 +533,7 @@ export interface FileRouteTypes {
     | '/wrapped'
     | '/canvas'
     | '/central'
+    | '/code'
     | '/images'
     | '/issues'
     | '/new'
@@ -578,6 +588,7 @@ export interface FileRouteTypes {
     | '/wrapped'
     | '/canvas'
     | '/central'
+    | '/code'
     | '/images'
     | '/issues'
     | '/new'
@@ -634,6 +645,7 @@ export interface FileRouteTypes {
     | '/wrapped'
     | '/_chat/canvas'
     | '/_chat/central'
+    | '/_chat/code'
     | '/_chat/images'
     | '/_chat/issues'
     | '/_chat/new'
@@ -819,6 +831,13 @@ declare module '@tanstack/react-router' {
       path: '/images'
       fullPath: '/images'
       preLoaderRoute: typeof ChatImagesRouteImport
+      parentRoute: typeof ChatRoute
+    }
+    '/_chat/code': {
+      id: '/_chat/code'
+      path: '/code'
+      fullPath: '/code'
+      preLoaderRoute: typeof ChatCodeRouteImport
       parentRoute: typeof ChatRoute
     }
     '/_chat/central': {
@@ -1147,6 +1166,7 @@ const ChatSettingsRouteWithChildren = ChatSettingsRoute._addFileChildren(
 interface ChatRouteChildren {
   ChatCanvasRoute: typeof ChatCanvasRoute
   ChatCentralRoute: typeof ChatCentralRoute
+  ChatCodeRoute: typeof ChatCodeRoute
   ChatImagesRoute: typeof ChatImagesRoute
   ChatIssuesRoute: typeof ChatIssuesRoute
   ChatNewRoute: typeof ChatNewRoute
@@ -1165,6 +1185,7 @@ interface ChatRouteChildren {
 const ChatRouteChildren: ChatRouteChildren = {
   ChatCanvasRoute: ChatCanvasRoute,
   ChatCentralRoute: ChatCentralRoute,
+  ChatCodeRoute: ChatCodeRoute,
   ChatImagesRoute: ChatImagesRoute,
   ChatIssuesRoute: ChatIssuesRoute,
   ChatNewRoute: ChatNewRoute,

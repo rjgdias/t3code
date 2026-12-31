@@ -175,6 +175,9 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.homeWidgetsSubscribe]: AuthOrchestrationReadScope,
   [WS_METHODS.threadActivityList]: AuthOrchestrationReadScope,
   [WS_METHODS.threadImagesList]: AuthOrchestrationReadScope,
+  [WS_METHODS.projectCodeOverview]: AuthFilesystemReadScope,
+  [WS_METHODS.projectCodeCommits]: AuthFilesystemReadScope,
+  [WS_METHODS.projectCodeWorktrees]: AuthFilesystemReadScope,
   [WS_METHODS.teammatesSubscribe]: AuthOrchestrationReadScope,
   [WS_METHODS.teammateEventsSubscribe]: AuthOrchestrationReadScope,
   [WS_METHODS.teammateEventsHistory]: AuthOrchestrationOperateScope,
@@ -386,6 +389,10 @@ const requiredScopesForRpcCall = (
   }
   if (method === WS_METHODS.serverGetWrappedHistory) {
     return [AuthDiagnosticsReadScope, AuthOrchestrationReadScope];
+  }
+  // It names the threads that work in each folder.
+  if (method === WS_METHODS.projectCodeWorktrees) {
+    return [AuthFilesystemReadScope, AuthOrchestrationReadScope];
   }
   if (method === WS_METHODS.assetsCreateUrl) {
     const { resource } = decodeAssetCreateUrlInput(payload);

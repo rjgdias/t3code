@@ -590,6 +590,15 @@ import {
   ThreadActivityListResult,
 } from "./threadActivity.ts";
 import {
+  ProjectCodeCommitsInput,
+  ProjectCodeCommitsResult,
+  ProjectCodeError,
+  ProjectCodeOverview,
+  ProjectCodeOverviewInput,
+  ProjectCodeWorktreesInput,
+  ProjectCodeWorktreesResult,
+} from "./projectCode.ts";
+import {
   ThreadImagesError,
   ThreadImagesListInput,
   ThreadImagesListResult,
@@ -915,6 +924,9 @@ export const WS_METHODS = {
   homeWidgetsApplyEdits: "homeWidgets.applyEdits",
   threadActivityList: "threadActivity.list",
   threadImagesList: "threadImages.list",
+  projectCodeOverview: "projectCode.overview",
+  projectCodeCommits: "projectCode.commits",
+  projectCodeWorktrees: "projectCode.worktrees",
   teammatesSubscribe: "teammates.subscribe",
   teammatesSave: "teammates.save",
   teammatesDelete: "teammates.delete",
@@ -3199,6 +3211,24 @@ const WsThreadImagesListRpc = Rpc.make(WS_METHODS.threadImagesList, {
   error: Schema.Union([ThreadImagesError, EnvironmentAuthorizationError]),
 });
 
+const WsProjectCodeOverviewRpc = Rpc.make(WS_METHODS.projectCodeOverview, {
+  payload: ProjectCodeOverviewInput,
+  success: ProjectCodeOverview,
+  error: Schema.Union([ProjectCodeError, EnvironmentAuthorizationError]),
+});
+
+const WsProjectCodeCommitsRpc = Rpc.make(WS_METHODS.projectCodeCommits, {
+  payload: ProjectCodeCommitsInput,
+  success: ProjectCodeCommitsResult,
+  error: Schema.Union([ProjectCodeError, EnvironmentAuthorizationError]),
+});
+
+const WsProjectCodeWorktreesRpc = Rpc.make(WS_METHODS.projectCodeWorktrees, {
+  payload: ProjectCodeWorktreesInput,
+  success: ProjectCodeWorktreesResult,
+  error: Schema.Union([ProjectCodeError, EnvironmentAuthorizationError]),
+});
+
 const WsTeammatesSubscribeRpc = Rpc.make(WS_METHODS.teammatesSubscribe, {
   payload: TeammateListInput,
   success: TeammateListResult,
@@ -3649,6 +3679,9 @@ export const WsRpcGroup = RpcGroup.make(
   WsHomeWidgetsApplyEditsRpc,
   WsThreadActivityListRpc,
   WsThreadImagesListRpc,
+  WsProjectCodeOverviewRpc,
+  WsProjectCodeCommitsRpc,
+  WsProjectCodeWorktreesRpc,
   WsTeammatesSubscribeRpc,
   WsTeammatesSaveRpc,
   WsTeammatesDeleteRpc,

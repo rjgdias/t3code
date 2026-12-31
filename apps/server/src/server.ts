@@ -157,6 +157,7 @@ import * as HomeWidgets from "./homeWidgets.ts";
 import * as SecondBrain from "./secondBrain/SecondBrain.ts";
 import * as NoteSync from "./secondBrain/sync/NoteSync.ts";
 import * as ThreadActivity from "./threadActivity/ThreadActivity.ts";
+import * as ProjectCodeService from "./project/ProjectCodeService.ts";
 import * as ThreadImages from "./threadImages/ThreadImages.ts";
 import * as Keybindings from "./keybindings.ts";
 import * as ServerRuntimeStartup from "./serverRuntimeStartup.ts";
@@ -920,6 +921,7 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
           WrappedService.layer,
           ThreadActivity.layer,
           ThreadImages.layer,
+          ProjectCodeService.layer.pipe(Layer.provide(ProjectStore.layer)),
         ),
       ),
     ),

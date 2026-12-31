@@ -31,7 +31,7 @@ import {
 import { Link } from "@tanstack/react-router";
 import { type Msg, msg, part, plural, T, useGT, useLocale, useMessages } from "gt-react";
 import { SettingsIcon } from "lucide-react";
-import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { cn } from "../../lib/utils";
@@ -41,6 +41,7 @@ import { useEnvironmentScope } from "../../state/session";
 import { textDirection } from "../../textDirection";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { type Look, LOOKS, PAIR_PHASES } from "../factory/factoryText";
+import { PageTabs } from "../PageTabs";
 import { openTeammateDialog } from "../teammates/teammateDialogStore";
 import { TeammateFace } from "../teammates/TeammateFace";
 import { Button } from "../ui/button";
@@ -116,54 +117,19 @@ export function CentralPanel(props: {
   readonly onStepShown: () => void;
 }) {
   const gt = useGT();
-  const m = useMessages();
   const id = useId();
   const { tab } = props;
-  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    const isRtl = getComputedStyle(event.currentTarget).direction === "rtl";
-    const index = CENTRAL_TABS.indexOf(tab);
-    const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
-    const next =
-      event.key === "Home"
-        ? 0
-        : event.key === "End"
-          ? CENTRAL_TABS.length - 1
-          : step === 0
-            ? null
-            : (index + (isRtl ? -step : step) + CENTRAL_TABS.length) % CENTRAL_TABS.length;
-    if (next === null) return;
-    event.preventDefault();
-    props.onTab(CENTRAL_TABS[next]!);
-    event.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]')[next]?.focus();
-  };
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div
-        role="tablist"
-        aria-label={gt`Work and rules`}
-        onKeyDown={onKeyDown}
-        className="mx-5 flex shrink-0 items-center gap-1 border-b py-3 pe-8 @min-[58rem]/area:pe-0"
-      >
-        {CENTRAL_TABS.map((one) => (
-          <button
-            key={one}
-            type="button"
-            role="tab"
-            id={`${id}-${one}`}
-            aria-selected={one === tab}
-            aria-controls={`${id}-panel`}
-            tabIndex={one === tab ? 0 : -1}
-            onClick={() => props.onTab(one)}
-            className={cn(
-              "h-8 cursor-pointer rounded-lg px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset pointer-coarse:h-11",
-              one === tab
-                ? "bg-accent font-semibold text-accent-foreground forced-colors:outline-2 forced-colors:outline-solid"
-                : "text-muted-foreground hover:text-foreground",
-            )}
-          >
-            {m(TAB_LABELS[one])}
-          </button>
-        ))}
+      <div className="mx-5 shrink-0 border-b py-3 pe-8 @min-[58rem]/area:pe-0">
+        <PageTabs
+          id={id}
+          label={gt`Work and rules`}
+          tabs={CENTRAL_TABS}
+          labels={TAB_LABELS}
+          tab={tab}
+          onTab={props.onTab}
+        />
       </div>
       <ScrollArea className="min-h-0 flex-1">
         <div

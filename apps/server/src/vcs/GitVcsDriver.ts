@@ -458,6 +458,11 @@ export const RepositoryHooks = Context.Reference<RepositoryHooksPolicy>("t3/vcs/
 
 export const BackgroundGitWork = VcsProcess.BackgroundGitWork;
 
+/** Git reads only what this machine holds: a partial clone never fetches a missing object. */
+export const LocalObjectsOnly = Context.Reference<boolean>("t3/vcs/LocalObjectsOnly", {
+  defaultValue: () => false,
+});
+
 export interface SavedWorktreeHead {
   readonly savedRef: string;
   /** What to check out: the branch, or `savedRef` for a detached HEAD or a branch since deleted. */

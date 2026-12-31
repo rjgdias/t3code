@@ -123,7 +123,10 @@ export const make = Effect.gen(function* () {
       };
     }
 
-    return yield* git.getReviewDiffPreview(input);
+    const { localOnly, ...preview } = input;
+    return yield* git
+      .getReviewDiffPreview(preview)
+      .pipe(Effect.provideService(GitVcsDriver.LocalObjectsOnly, localOnly === true));
   });
 
   const getDiffFileContents: ReviewService["Service"]["getDiffFileContents"] = Effect.fn(

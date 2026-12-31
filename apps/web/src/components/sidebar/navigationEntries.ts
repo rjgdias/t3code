@@ -9,17 +9,19 @@ export const SECTIONED_NAVIGATION_ENTRIES = [
   "central",
   "scheduledTasks",
   "code",
-  "conversations",
   "images",
   ...OPTIONAL_NAVIGATION_ENTRIES,
 ] as const;
-export type SidebarNavigationEntry = (typeof SECTIONED_NAVIGATION_ENTRIES)[number];
+/** What a device may have saved as hidden. `conversations` was a shortcut before it became a filter. */
+export const STORED_NAVIGATION_ENTRIES = [
+  ...SECTIONED_NAVIGATION_ENTRIES,
+  "conversations",
+] as const;
 
 export const SIDEBAR_NAVIGATION_LABELS = {
   ...NAVIGATION_ENTRY_LABELS,
   central: msg({ context: "page of the Maestro: what waits, the team and its work" })`Board`,
   scheduledTasks: msg("Scheduled tasks"),
-  code: msg({ context: "sidebar filter: threads that belong to a project" })`Code`,
-  conversations: msg({ context: "sidebar filter: threads outside projects" })`Conversations`,
+  code: msg({ context: "page with a project's changes, history and files" })`Code`,
   images: msg("Images"),
 };

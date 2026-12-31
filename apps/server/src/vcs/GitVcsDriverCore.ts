@@ -2037,6 +2037,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
           ...unsetInheritedRepositoryEnv(hostEnv, hostPlatform),
           // Concurrent status polls must not take index.lock to save refreshed indexes.
           GIT_OPTIONAL_LOCKS: "0",
+          ...((yield* GitVcsDriver.LocalObjectsOnly) ? { GIT_NO_LAZY_FETCH: "1" } : {}),
           ...input.env,
           ...trace2Monitor.env,
         };

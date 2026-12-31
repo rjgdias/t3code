@@ -1,5 +1,4 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { ThreadKindFilter } from "@t3tools/client-runtime/state/thread-date-sections";
 import { FORK_PRODUCT_NAME } from "@t3tools/shared/forkIdentity";
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import { part, plural, useGT, useMessages } from "gt-react";
@@ -8,7 +7,6 @@ import {
   CalendarCheckIcon,
   CodeIcon,
   ImagesIcon,
-  MessagesSquareIcon,
   NetworkIcon,
   PencilIcon,
   SquareKanbanIcon,
@@ -18,15 +16,17 @@ import { type ReactNode, useState } from "react";
 import { useHiddenNavigationEntries } from "../../hooks/useHiddenNavigationEntries";
 import { useSecondBrainEnvironmentIds } from "../../state/environments";
 import { useOpenJobs } from "../../state/maestro";
+import { useProjectCodeEnvironmentIds } from "../../state/projectCode";
 import { pendingNoteSuggestionsAtom } from "../../state/secondBrain";
 import { useHasMaestro, useHasTeammates } from "../../state/teammates";
 import { useImagesSupported } from "../../state/threadImages";
 import { textDirection } from "../../textDirection";
+import { useOpenCodePage } from "../code/useOpenCodePage";
 import { Input } from "../ui/input";
 import { SidebarGroup, useSidebarMobile } from "../ui/sidebar";
 import { SIDEBAR_NAVIGATION_LABELS } from "./navigationEntries";
 import { SidebarLine, SidebarLineCount } from "./SidebarLine";
-import { useTeammatesView, useUserName } from "./sidebarExtras";
+import { useUserName } from "./sidebarExtras";
 
 const NAME_LENGTH = 40;
 
@@ -116,7 +116,6 @@ const PAGE_ICONS = {
   scheduledTasks: CalendarCheckIcon,
   images: ImagesIcon,
   code: CodeIcon,
-  conversations: MessagesSquareIcon,
 } as const;
 type PageId = keyof typeof PAGE_ICONS;
 
@@ -126,26 +125,24 @@ const PAGE_PATHS = {
   secondBrain: "/second-brain",
   scheduledTasks: "/settings/scheduled-tasks",
   images: "/images",
+  code: "/code",
 } as const;
 
-const isFilter = (id: PageId) => id === "code" || id === "conversations";
-
-/** The app's pages by name, then the two kinds of thread the list can be narrowed to. */
-export function SidebarPages(props: {
-  readonly filter: ThreadKindFilter;
-  readonly onFilterChange: (filter: ThreadKindFilter) => void;
-}) {
+/** The app's pages by name. */
+export function SidebarPages() {
   const gt = useGT();
   const m = useMessages();
   const navigate = useNavigate();
   const { isMobile, setOpenMobile } = useSidebarMobile();
   const [hidden] = useHiddenNavigationEntries();
-  const [teammatesView] = useTeammatesView();
   const pathname = useLocation({ select: (location) => location.pathname });
+  const isBoard = useLocation({ select: ({ search }) => search.panel === "board" });
+  const { open: openCode } = useOpenCodePage();
   const hasMaestro = useHasMaestro();
   const hasTeammates = useHasTeammates();
   const hasNotes = useSecondBrainEnvironmentIds().length > 0;
   const imagesSupported = useImagesSupported();
+  const hasCode = useProjectCodeEnvironmentIds().length > 0;
   const jobs = useOpenJobs().length;
   const suggestions = useAtomValue(pendingNoteSuggestionsAtom);
   const isMissing: Readonly<Partial<Record<PageId, boolean>>> = {
@@ -153,23 +150,23 @@ export function SidebarPages(props: {
     canvas: !hasTeammates,
     secondBrain: !hasNotes,
     images: !imagesSupported,
+    code: !hasCode,
   };
   const pages = (Object.keys(PAGE_ICONS) as PageId[]).filter(
     (id) => !hidden.includes(id) && isMissing[id] !== true,
   );
   if (pages.length === 0) return null;
   const isActive = (id: PageId) => {
-    if (id === "code" || id === "conversations") return props.filter === id;
-    // The Maestro's own row stands for the same page while the teammates show as rows.
-    if (id === "central" && teammatesView === "rows") return false;
-    return pathname === PAGE_PATHS[id];
+    // Without the board on screen, the Maestro's own row stands for the Central.
+    return pathname === PAGE_PATHS[id] && (id !== "central" || isBoard);
   };
   const select = (id: PageId) => {
-    if (id === "code" || id === "conversations") {
-      props.onFilterChange(props.filter === id ? "all" : id);
+    if (isMobile) setOpenMobile(false);
+    if (id === "code") {
+      // Opening it again would leave the project and the tab on screen.
+      if (!isActive("code")) openCode();
       return;
     }
-    if (isMobile) setOpenMobile(false);
     if (id === "central") void navigate({ to: PAGE_PATHS.central, search: { panel: "board" } });
     else void navigate({ to: PAGE_PATHS[id] });
   };
@@ -200,8 +197,7 @@ export function SidebarPages(props: {
             key={id}
             icon={<Icon />}
             isActive={active}
-            aria-current={!isFilter(id) && active ? "page" : undefined}
-            aria-pressed={isFilter(id) ? active : undefined}
+            aria-current={active ? "page" : undefined}
             onClick={() => select(id)}
             end={ends[id]}
           >

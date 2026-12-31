@@ -29,6 +29,7 @@ export function useReviewFilePatches({
   previewInput,
   preview,
   startsFolded,
+  localOnly = false,
 }: {
   enabled?: boolean;
   environmentId: EnvironmentId | undefined;
@@ -42,6 +43,8 @@ export function useReviewFilePatches({
   preview: RenderablePatch | null;
   /** Folded files leave the end of a short list in view, so one read loads all of it. */
   startsFolded: boolean;
+  /** Never fetch what a partial clone left on the remote. */
+  localOnly?: boolean;
 }) {
   const registry = useContext(RegistryContext);
   const scope = JSON.stringify([
@@ -86,6 +89,7 @@ export function useReviewFilePatches({
               ...(source.kind === "commit" ? { commitSha: source.id } : {}),
               ...(source.mergeBase ? { mergeBase: source.mergeBase } : {}),
               ignoreWhitespace,
+              ...(localOnly ? { localOnly } : {}),
             },
           },
         }

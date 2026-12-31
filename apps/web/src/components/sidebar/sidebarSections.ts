@@ -3,6 +3,7 @@ import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environ
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import {
   createOpenThreadHold,
+  filterThreadsByKind,
   matchesThreadKind,
   sectionThreadsByDate,
   THREAD_DATE_SECTIONS,
@@ -14,7 +15,6 @@ import { resolveSidebarRowLayout } from "@t3tools/client-runtime/thread-row-layo
 import * as Schema from "effect/Schema";
 import { useSyncExternalStore } from "react";
 
-import { useHiddenNavigationEntries } from "../../hooks/useHiddenNavigationEntries";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { useClientSettings } from "../../hooks/useSettings";
 
@@ -26,19 +26,6 @@ export function useSidebarSectioned(): boolean {
 }
 
 const KindFilter = Schema.Literals(["all", "code", "conversations"]);
-
-/** Which kind of thread the list shows. A filter whose shortcut is hidden is off. */
-export function useSidebarKindFilter() {
-  const sectioned = useSidebarSectioned();
-  const [hidden] = useHiddenNavigationEntries();
-  const [stored, setStored] = useLocalStorage<ThreadKindFilter, string>(
-    "t3code:sidebar:kind-filter",
-    "all",
-    KindFilter,
-  );
-  const active = stored !== "all" && sectioned && !hidden.includes(stored);
-  return [active ? stored : "all", setStored] as const;
-}
 
 /** Rows under a group heading keep to one line, like every other row of the date layout. */
 export const COMPACT_ROW_LAYOUT = resolveSidebarRowLayout({
@@ -141,7 +128,7 @@ interface KindProject {
   readonly isScratch?: boolean | undefined;
 }
 
-/** The list the Code or Conversations shortcut leaves, and what waits for the user outside it. */
+/** The list the kind filter leaves, and what waits for the user outside it. */
 export function useSidebarKindScope<P extends KindProject>(input: {
   readonly enabled: boolean;
   readonly threads: readonly EnvironmentThreadShell[];
@@ -151,38 +138,26 @@ export function useSidebarKindScope<P extends KindProject>(input: {
   /** Threads that show elsewhere, so they are not missing from the list. */
   readonly shownElsewhere: ReadonlySet<string>;
 }) {
-  const [filter, setFilter] = useSidebarKindFilter();
-  if (filter === "all" || !input.enabled) {
-    return {
-      filter,
-      setFilter,
-      listedThreads: input.threads,
-      projectKeys: null,
-      waitingOutside: 0,
-    };
-  }
-  const listedThreads: EnvironmentThreadShell[] = [];
-  let waitingOutside = 0;
-  for (const thread of input.threads) {
-    const project = input.projectByKey.get(`${thread.environmentId}:${thread.projectId}`);
-    const key = threadKeyOf(thread);
-    // The open thread stays listed, so a filter never takes the user's place away.
-    if (matchesThreadKind(filter, project) || key === input.routeThreadKey) {
-      listedThreads.push(thread);
-    } else if (
-      thread.archivedAt === null &&
-      thread.settledOverride !== "settled" &&
-      thread.lineage.relationshipToParent === null &&
-      !input.shownElsewhere.has(key) &&
-      threadNeedsUser(thread)
-    ) {
-      waitingOutside += 1;
-    }
-  }
-  const projectKeys: ReadonlySet<string> = new Set(
-    input.projects
-      .filter((project) => matchesThreadKind(filter, project))
-      .map((project) => `${project.environmentId}:${project.id}`),
+  const [stored, setFilter] = useLocalStorage<ThreadKindFilter, string>(
+    "t3code:sidebar:kind-filter",
+    "all",
+    KindFilter,
   );
-  return { filter, setFilter, listedThreads, projectKeys, waitingOutside };
+  const { filter, threads, waitingOutside } = filterThreadsByKind({
+    stored,
+    enabled: input.enabled,
+    threads: input.threads,
+    projectOf: (thread) => input.projectByKey.get(`${thread.environmentId}:${thread.projectId}`),
+    openThreadKey: input.routeThreadKey,
+    shownElsewhere: input.shownElsewhere,
+  });
+  const projectKeys: ReadonlySet<string> | null =
+    filter === null || filter === "all"
+      ? null
+      : new Set(
+          input.projects
+            .filter((project) => matchesThreadKind(filter, project))
+            .map((project) => `${project.environmentId}:${project.id}`),
+        );
+  return { filter, setFilter, listedThreads: threads, projectKeys, waitingOutside };
 }

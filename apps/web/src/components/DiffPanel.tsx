@@ -23,7 +23,6 @@ import {
   PilcrowIcon,
   Rows3Icon,
   TextWrapIcon,
-  ChevronRightIcon,
   ChevronsDownUpIcon,
   ChevronsUpDownIcon,
 } from "lucide-react";
@@ -97,6 +96,7 @@ import { DiffPanelLoadingState, DiffPanelShell, type DiffPanelMode } from "./Dif
 import { useDiffWorkerPool, useDiffWorkerPoolReady } from "./DiffWorkerPoolProvider";
 import { DiffStatLabel } from "./chat/DiffStatLabel";
 import { AnnotatableCodeView, type AnnotatableCodeViewHandle } from "./diffs/AnnotatableCodeView";
+import { DiffFileCollapseToggle } from "./diffs/DiffFileCollapseToggle";
 import { DiffFileTree } from "./diffs/DiffFileTree";
 import { FileExplorerPane } from "./files/FileExplorerPane";
 import { diffFileTreeEntries } from "./diffs/diffFileTree.logic";
@@ -136,7 +136,6 @@ import { vcsEnvironment } from "../state/vcs";
 import { buildBaseRefChoices, filterBaseRefChoices } from "../lib/baseRefChoices";
 import { createGitDiffFileContentsLoader } from "../lib/diffFileContents";
 
-import { observeIntersection } from "~/lib/observeIntersection";
 import { useReviewFilePatches } from "./diffs/useReviewFilePatches";
 import { DiffFileLoadingBoundary } from "./diffs/DiffFileLoadingBoundary";
 import { DiffFileStatus } from "./diffs/DiffFileStatus";
@@ -165,61 +164,6 @@ const EMPTY_COLLAPSED_DIFF_FILE_KEYS: ReadonlySet<string> = new Set();
 
 // The diff view calls its header slots again for every file whenever the panel renders;
 // memo keeps a file's header from rendering again while its own props are unchanged.
-const DiffFileCollapseToggle = memo(function DiffFileCollapseToggle({
-  filePath,
-  fileKey,
-  collapsed,
-  needsLoad,
-  onToggle,
-  onLoadFile,
-}: {
-  filePath: string;
-  fileKey: string;
-  collapsed: boolean;
-  needsLoad: boolean;
-  onToggle: (fileKey: string) => void;
-  onLoadFile: (filePath: string) => void;
-}) {
-  const gt = useGT();
-  return (
-    <SharedTooltipTrigger
-      render={
-        <Button
-          size="icon-micro"
-          variant="ghost"
-          className="-ms-0.5"
-          aria-label={
-            collapsed ? gt`Expand ${{ path: filePath }}` : gt`Collapse ${{ path: filePath }}`
-          }
-          aria-expanded={!collapsed}
-          ref={(node) => {
-            if (!node || !needsLoad) return;
-            return observeIntersection(
-              node,
-              (entry) => {
-                if (entry.isIntersecting) onLoadFile(filePath);
-              },
-              { rootMargin: "600px" },
-            );
-          }}
-          data-diff-file-key={fileKey}
-          onClick={(event) => {
-            event.stopPropagation();
-            onToggle(fileKey);
-          }}
-        />
-      }
-      label={collapsed ? gt`Expand diff` : gt`Collapse diff`}
-    >
-      {collapsed ? (
-        <ChevronRightIcon className="size-4 text-muted-foreground/80" />
-      ) : (
-        <ChevronDownIcon className="size-4 text-muted-foreground/80" />
-      )}
-    </SharedTooltipTrigger>
-  );
-});
-
 const DiffFileHeaderSuffix = memo(function DiffFileHeaderSuffix({
   filePath,
   workspaceRoot,

@@ -120,6 +120,8 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   threadActivity: Schema.optionalKey(Schema.Boolean),
   /** Lists the images its threads keep (`threadImages.list`). */
   threadImages: Schema.optionalKey(Schema.Boolean),
+  /** Reads a project's branch, commits and worktrees (`projectCode.*`), and `localOnly` diffs. */
+  projectCode: Schema.optionalKey(Schema.Boolean),
   /** Side chats: hidden `lineage.sideChat` forks. Older servers ignore the fork flag. */
   sideChats: Schema.optionalKey(Schema.Boolean),
   vcsBranchStatus: Schema.optionalKey(Schema.Boolean),

@@ -196,6 +196,7 @@
     "./state/second-brain": "./src/state/secondBrain.ts",
     "./state/thread-activity": "./src/state/threadActivity.ts",
     "./state/thread-images": "./src/state/threadImages.ts",
+    "./state/project-code": "./src/state/projectCode.ts",
     "./state/git": "./src/state/git.ts",
     "./state/command-output": "./src/state/commandOutput.ts",
     "./state/guest-share": "./src/state/guestShare.ts",

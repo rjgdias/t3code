@@ -199,6 +199,7 @@ import * as TeammateRequestService from "./teammates/TeammateRequestService.ts";
 import * as TeammateService from "./teammates/TeammateService.ts";
 import * as TeammateStore from "./teammates/TeammateStore.ts";
 import * as ThreadActivity from "./threadActivity/ThreadActivity.ts";
+import * as ProjectCodeService from "./project/ProjectCodeService.ts";
 import * as ThreadImages from "./threadImages/ThreadImages.ts";
 import * as Keybindings from "./keybindings.ts";
 import * as ExternalLauncher from "./process/externalLauncher.ts";
@@ -3516,6 +3517,7 @@ const layerWsRpc = (
         const teammateMemory = yield* TeammateMemory.TeammateMemory;
         const threadActivity = yield* ThreadActivity.ThreadActivity;
         const threadImages = yield* ThreadImages.ThreadImages;
+        const projectCode = yield* ProjectCodeService.ProjectCodeService;
         const teammateRequests = yield* TeammateRequestService.TeammateRequestService;
         const teammateEvents = yield* TeammateEventService.TeammateEventService;
         const maestro = yield* MaestroService.MaestroService;
@@ -4156,6 +4158,9 @@ const layerWsRpc = (
             ),
           [WS_METHODS.threadActivityList]: (_input) => threadActivity.list(),
           [WS_METHODS.threadImagesList]: (input) => threadImages.list(input),
+          [WS_METHODS.projectCodeOverview]: (input) => projectCode.overview(input),
+          [WS_METHODS.projectCodeCommits]: (input) => projectCode.commits(input),
+          [WS_METHODS.projectCodeWorktrees]: (input) => projectCode.worktrees(input),
           [WS_METHODS.teammatesSubscribe]: (_input) => teammateStore.changes,
           [WS_METHODS.teammatesSave]: (input) => teammates.save(input),
           [WS_METHODS.teammatesDelete]: (input) => teammates.delete(input),

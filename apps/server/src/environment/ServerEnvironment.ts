@@ -239,6 +239,7 @@ export const make = Effect.gen(function* () {
       secondBrain: true,
       threadActivity: true,
       threadImages: true,
+      projectCode: true,
       teammates: true,
       teammateMemory: true,
       secondBrainGraph: true,
