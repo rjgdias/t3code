@@ -155,12 +155,15 @@ function jobFromPair(job: MaestroJob, pair: StoredPair): MaestroJob {
   const writer = pair.writers.find(({ version }) => version === pair.chosen) ?? pair.writers[0];
   const threadId = writer?.threadId ?? job.threadId;
   const result = pair.phase === "chosen" ? (writer?.result ?? job.result) : job.result;
+  // The job was given to the first of the two, but its result is by whoever wrote the version kept.
+  const person = pair.phase === "chosen" ? (writer?.person ?? job.person) : job.person;
   return status === job.status &&
     threadId === job.threadId &&
     result === job.result &&
+    person.teammateId === job.person.teammateId &&
     pair.error === job.error
     ? job
-    : { ...job, status, threadId, result, error: pair.error };
+    : { ...job, person, status, threadId, result, error: pair.error };
 }
 
 /** Where work that is not in the main branch can be found. */

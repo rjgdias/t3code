@@ -225,6 +225,7 @@ it.live(
         const done = yield* server.untilPlanDone(plan.id);
         assert.include(done.jobs[0], { status: "done", threadId: second!, mode: "pair" });
         assert.strictEqual(done.jobs[0]!.result, "I, version 2, did it");
+        assert.strictEqual(done.jobs[0]!.person.name, "Zuleica");
         // The other version stays until the person throws it away, and the chosen one cannot be.
         assert.isTrue(yield* fileSystem.exists(oneFolder!.path));
         yield* server.pairs.discard({ id: pair.id, version: 2 }).pipe(Effect.flip);
