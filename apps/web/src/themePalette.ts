@@ -63,6 +63,7 @@ import { LANDSCAPE_THEMES } from "@t3tools/shared/landscapeThemes";
 import {
   EMBEDDED_WALLPAPER_IMAGE,
   parseThemeWallpaper,
+  SIDEBAR_LANDSCAPE_LIFT,
   solveSidebarLandscape,
   solveThemeSidebar,
   solveThemeWallpaper,
@@ -588,6 +589,8 @@ const WALLPAPER_VARIABLES = {
   textScrim: "--theme-wallpaper-text-scrim",
   edgeScrim: "--theme-wallpaper-edge-scrim",
   sidebarScrim: "--theme-wallpaper-sidebar-scrim",
+  sidebarLift: "--theme-wallpaper-sidebar-lift",
+  sidebarPosition: "--theme-wallpaper-sidebar-position",
   position: "--theme-wallpaper-position",
   primary: "--theme-wallpaper-primary",
   info: "--theme-wallpaper-info",
@@ -596,7 +599,13 @@ const WALLPAPER_VARIABLES = {
   purple: "--theme-wallpaper-purple",
   guest: "--theme-wallpaper-guest",
 } as const satisfies Record<
-  ThemeWallpaperAccent | "textScrim" | "edgeScrim" | "sidebarScrim" | "position",
+  | ThemeWallpaperAccent
+  | "textScrim"
+  | "edgeScrim"
+  | "sidebarScrim"
+  | "sidebarLift"
+  | "sidebarPosition"
+  | "position",
   string
 >;
 
@@ -666,6 +675,14 @@ function applyThemeColors(
   root.style.setProperty(
     WALLPAPER_VARIABLES.sidebarScrim,
     scrim(solveSidebarLandscape(painted, appearance, wallpaper)),
+  );
+  // Dodging with this gray multiplies the image by the lift.
+  const dodge = `${(1 - 1 / SIDEBAR_LANDSCAPE_LIFT[appearance]) * 100}%`;
+  root.style.setProperty(WALLPAPER_VARIABLES.sidebarLift, `rgb(${dodge} ${dodge} ${dodge})`);
+  // A crop this narrow, taken at the very edge, would miss what the image is of.
+  root.style.setProperty(
+    WALLPAPER_VARIABLES.sidebarPosition,
+    `${Math.min(85, Math.max(15, wallpaper.positionX))}% ${wallpaper.positionY}%`,
   );
   root.style.setProperty(
     WALLPAPER_VARIABLES.position,

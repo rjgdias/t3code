@@ -21,6 +21,7 @@ import { type ReactNode, useId, useState } from "react";
 
 import { isElectron } from "../../env";
 import { useNowMinute } from "../../hooks/useNowMinute";
+import { observeResize } from "../../lib/observeResize";
 import { cn } from "../../lib/utils";
 import { workspaceAreaProps } from "../../lib/workspaceFocus";
 import { useProjects } from "../../state/entities";
@@ -33,6 +34,7 @@ import { useMaestroRevision } from "../chat/maestroRevision";
 import { PageEmptyState } from "../PageEmptyState";
 import { READABLE_MUTED } from "../secondBrain/readableMuted";
 import { SIDEBAR_NAVIGATION_LABELS } from "../sidebar/navigationEntries";
+import { useUserName } from "../sidebar/sidebarExtras";
 import { openTeammateDialog } from "../teammates/teammateDialogStore";
 import { TeammateFace } from "../teammates/TeammateFace";
 import { useCanChangeTeammate } from "../teammates/TeammateMenu";
@@ -51,8 +53,8 @@ import { RulesPanel } from "./RulesPanel";
 
 export interface CentralSearch {
   readonly environmentId?: EnvironmentId | undefined;
-  /** The first one when unset. */
-  readonly panel?: Exclude<CentralTab, "board"> | undefined;
+  /** The board when unset. Set, it also opens the panel where the window is too narrow for it. */
+  readonly panel?: CentralTab | undefined;
   /** Whose rules show. */
   readonly project?: string | undefined;
   /** The one that is unfolded. */
@@ -178,11 +180,13 @@ function Central(props: {
   const waitingThreads = useWaitingJobThreads(environmentId);
   const { canvas, status, retry } = useTeammateCanvas(environmentId, null);
   const jobs = state === null ? null : centralJobs(state, (id) => waitingThreads.has(id));
-  const [drawer, setDrawer] = useState(false);
+  const [isNarrow, setIsNarrow] = useState(false);
+  const drawer = isNarrow && search.panel !== undefined;
   const tab: CentralTab = search.panel ?? "board";
   const go = (next: Partial<CentralSearch>) =>
     void navigate({ to: "/central", search: { ...search, ...next }, replace: true });
-  const onTab = (next: CentralTab) => go({ panel: next === "board" ? undefined : next });
+  const onTab = (next: CentralTab) =>
+    go({ panel: next === "board" && !isNarrow ? undefined : next });
   const waiting = jobs === null ? 0 : centralBoardWaiting(jobs);
   const storageProblem = state?.storageProblem ?? null;
 
@@ -225,10 +229,10 @@ function Central(props: {
                 variant="outline"
                 aria-haspopup="dialog"
                 aria-expanded={drawer}
-                onClick={() => setDrawer(true)}
+                onClick={() => go({ panel: tab })}
               >
                 <PanelRightIcon className="rtl:-scale-x-100" />
-                <T context="button, opens the panel with the jobs and the rules">Board</T>
+                <T context="button, opens the panel with the jobs and the rules">Panel</T>
                 {waiting > 0 ? (
                   <span className="text-warning-foreground tabular-nums">
                     <span aria-hidden>{waiting}</span>
@@ -284,12 +288,23 @@ function Central(props: {
       </div>
       <aside
         aria-label={gt`Work and rules`}
+        // The width at which it shows is in its classes alone. Hidden, it has none.
+        ref={(element) =>
+          element === null
+            ? undefined
+            : observeResize(element, ([entry]) => setIsNarrow(entry?.contentRect.width === 0))
+        }
         className="hidden w-100 shrink-0 flex-col border-s bg-card/40 @min-[58rem]/area:flex"
       >
         {isElectron ? <div className="drag-region h-(--workspace-topbar-height) shrink-0" /> : null}
         {panel}
       </aside>
-      <Sheet open={drawer} onOpenChange={setDrawer}>
+      <Sheet
+        open={drawer}
+        onOpenChange={(open) => {
+          if (!open) go({ panel: undefined, rule: undefined });
+        }}
+      >
         <SheetPopup>
           <SheetTitle className="sr-only">{gt`Work and rules`}</SheetTitle>
           {panel}
@@ -352,6 +367,7 @@ function Greeting(props: {
   const now = new Date(useNowMinute());
   const hour = now.getHours();
   const { face, color } = props.maestro.teammate;
+  const [name] = useUserName();
   const summary = props.jobs === null ? null : centralSummary(props.jobs, now.getTime());
   return (
     <header className="flex items-center gap-4.5">
@@ -368,10 +384,16 @@ function Greeting(props: {
       <div className="min-w-0">
         <h1 className="text-xl leading-tight font-semibold tracking-tight">
           {hour >= 5 && hour < 12
-            ? gt`Good morning`
+            ? name
+              ? gt`Good morning, ${{ name }}`
+              : gt`Good morning`
             : hour >= 12 && hour < 18
-              ? gt`Good afternoon`
-              : gt`Good evening`}
+              ? name
+                ? gt`Good afternoon, ${{ name }}`
+                : gt`Good afternoon`
+              : name
+                ? gt`Good evening, ${{ name }}`
+                : gt`Good evening`}
         </h1>
         <p className="mt-1 max-w-[62ch] text-base text-muted-foreground">
           {summary === null ? (

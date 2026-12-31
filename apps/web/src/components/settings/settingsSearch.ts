@@ -547,6 +547,12 @@ const SETTINGS_ROWS = [
     searchTerms: [msg("agents list rows faces strip")],
   },
   {
+    id: "sidebar-projects",
+    title: msg("Projects in the sidebar"),
+    to: "/settings/general",
+    searchTerms: [msg("folders list hide show")],
+  },
+  {
     id: "sidebar-project-rules",
     title: msg("Project rules in the sidebar"),
     to: "/settings/general",
@@ -1894,6 +1900,7 @@ const SETTINGS_SUBSECTIONS = {
     rows: [
       "navigation-entries",
       "sidebar-teammates-view",
+      "sidebar-projects",
       "sidebar-project-rules",
       "project-grouping",
       "project-order",

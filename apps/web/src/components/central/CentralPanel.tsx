@@ -1,5 +1,4 @@
 import {
-  CENTRAL_BOARD_GROUPS,
   centralBoard,
   type CentralBoardGroup,
   type CentralJob,
@@ -7,6 +6,7 @@ import {
 } from "@t3tools/client-runtime/central";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
+import type { MaestroJobState } from "@t3tools/client-runtime/maestro";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { Link } from "@tanstack/react-router";
 import { type Msg, msg, T, useGT, useLocale, useMessages } from "gt-react";
@@ -16,7 +16,6 @@ import { useNowMinute } from "../../hooks/useNowMinute";
 import { cn } from "../../lib/utils";
 import { textDirection } from "../../textDirection";
 import { buildThreadRouteParams } from "../../threadRoutes";
-import { MAESTRO_JOB_LOOKS } from "../teammates/maestroText";
 import { TeammateFace } from "../teammates/TeammateFace";
 import { Button } from "../ui/button";
 import { ScrollArea } from "../ui/scroll-area";
@@ -31,13 +30,45 @@ const TAB_LABELS: Readonly<Record<CentralTab, string | Msg>> = {
   results: msg({ context: "tab, finished jobs" })`Results`,
 };
 
-const GROUP_LABELS: Readonly<Record<CentralBoardGroup, string | Msg>> = {
-  decide: msg({ context: "group of jobs that need a decision" })`To decide`,
-  waiting: msg({ context: "group of jobs" })`Waiting for you`,
-  problem: msg({ context: "group of jobs" })`With a problem`,
-  doing: msg({ context: "group of jobs" })`In progress`,
-  done: msg({ context: "group of jobs" })`Done`,
-  "not-done": msg({ context: "group of jobs" })`Not completed`,
+/** What the work goes through, in order. A step says what it is for even while nothing is in it. */
+const STEPS: ReadonlyArray<{
+  readonly id: string;
+  readonly title: string | Msg;
+  readonly description: string | Msg;
+  /** What asks for the user comes first. */
+  readonly groups: ReadonlyArray<CentralBoardGroup>;
+}> = [
+  {
+    id: "decide",
+    title: msg({ context: "step of the work, a verb" })`Decide`,
+    description: msg("Nothing here goes on without your answer"),
+    groups: ["waiting", "decide"],
+  },
+  {
+    id: "divide",
+    title: msg({ context: "step of the work, a verb: split it between teammates" })`Divide`,
+    description: msg("Each teammate takes care of one part"),
+    groups: ["problem", "doing"],
+  },
+  {
+    id: "deliver",
+    title: msg({ context: "step of the work, a verb" })`Deliver`,
+    description: msg("What is done, for you to check"),
+    groups: ["done"],
+  },
+];
+
+/** Short, because the job's name shares the line. */
+const SITUATIONS: Readonly<Record<MaestroJobState, readonly [string | Msg, string]>> = {
+  approval: [msg({ context: "a job, on the board" })`waits for you`, "text-warning-foreground"],
+  "needs-you": [msg({ context: "a job, on the board" })`waits for you`, "text-warning-foreground"],
+  dependency: [msg({ context: "a job, on the board" })`waits its turn`, "text-muted-foreground"],
+  queued: [msg({ context: "a job, on the board" })`in the queue`, "text-muted-foreground"],
+  working: [msg({ context: "a job, on the board" })`in progress`, "text-info-foreground"],
+  failed: [msg({ context: "a job, on the board" })`failed`, "text-destructive-foreground"],
+  done: [msg({ context: "a job, on the board" })`done`, "text-success-foreground"],
+  stopped: [msg({ context: "a job, on the board" })`stopped`, "text-muted-foreground"],
+  "not-done": [msg({ context: "a job, on the board" })`not done`, "text-muted-foreground"],
 };
 
 const DONE_SHOWN = 5;
@@ -144,6 +175,7 @@ function Board(props: {
 }) {
   const gt = useGT();
   const m = useMessages();
+  const id = useId();
   const [projectId, setProjectId] = useState<string | null>(null);
   const [showNotDone, setShowNotDone] = useState(false);
   const { environmentId } = props;
@@ -154,13 +186,7 @@ function Board(props: {
   const board = centralBoard(
     props.jobs.filter(({ job }) => chosen === null || job.projectId === chosen),
   );
-  if (props.jobs.length === 0) {
-    return (
-      <p className="py-4 text-sm text-muted-foreground">
-        <T>No jobs yet. They show up here once a plan is made.</T>
-      </p>
-    );
-  }
+  const notDone = board["not-done"];
   const chosenTitle = chosen === null ? gt`All projects` : projects.get(chosen)!;
   return (
     <>
@@ -177,8 +203,8 @@ function Board(props: {
               <SelectItem value="">
                 <T>All projects</T>
               </SelectItem>
-              {[...projects].map(([id, title]) => (
-                <SelectItem key={id} value={id} label={title}>
+              {[...projects].map(([key, title]) => (
+                <SelectItem key={key} value={key} label={title}>
                   <span className="block truncate" dir={textDirection(title)}>
                     {title}
                   </span>
@@ -188,50 +214,73 @@ function Board(props: {
           </Select>
         </div>
       ) : null}
-      {CENTRAL_BOARD_GROUPS.map((group) => {
-        const jobs = board[group];
-        if (jobs.length === 0) return null;
-        const isFolded = group === "not-done" && !showNotDone;
-        const shown = isFolded ? [] : group === "done" ? jobs.slice(0, DONE_SHOWN) : jobs;
-        return (
-          <section key={group} className="border-b py-3 last:border-b-0">
-            <h3 className="flex items-baseline gap-2 text-base font-semibold">
-              {m(GROUP_LABELS[group])}
-              <span className="text-xs font-normal text-muted-foreground tabular-nums">
-                {jobs.length}
+      <ol>
+        {STEPS.map((step, index) => {
+          const jobs = step.groups.flatMap((group) => board[group]);
+          const shown = step.id === "deliver" ? jobs.slice(0, DONE_SHOWN) : jobs;
+          return (
+            <li key={step.id} className="flex gap-3 border-b py-3.5 last:border-b-0">
+              <span
+                aria-hidden
+                className="flex size-5.5 shrink-0 items-center justify-center rounded-full bg-foreground text-xs font-bold text-background tabular-nums"
+              >
+                {index + 1}
               </span>
-              {group === "not-done" ? (
-                <span className="ms-auto">
-                  <Button
-                    size="xs"
-                    variant="ghost-muted"
-                    aria-expanded={showNotDone}
-                    onClick={() => setShowNotDone(!showNotDone)}
-                  >
-                    {showNotDone ? (
-                      <T context="button, folds a list away">Hide</T>
-                    ) : (
-                      <T context="button, unfolds a list">Show</T>
-                    )}
+              <section aria-labelledby={`${id}-${step.id}`} className="min-w-0 flex-1">
+                <h3 id={`${id}-${step.id}`} className="text-base leading-5.5 font-semibold">
+                  {m(step.title)}
+                </h3>
+                <p className="text-sm text-muted-foreground">{m(step.description)}</p>
+                {shown.length === 0 ? (
+                  <p className="pt-1.5 text-sm text-muted-foreground">
+                    <T context="a step of the work without any job">Nothing now</T>
+                  </p>
+                ) : (
+                  <ul className="pt-1.5">
+                    {shown.map((one) => (
+                      <BoardRow key={one.key} environmentId={environmentId} one={one} />
+                    ))}
+                  </ul>
+                )}
+                {jobs.length > shown.length ? (
+                  <Button size="xs" variant="ghost-muted" onClick={props.onResults}>
+                    <T>See all in Results</T>
                   </Button>
-                </span>
-              ) : null}
-            </h3>
-            {shown.length === 0 ? null : (
-              <ul className="pt-1">
-                {shown.map((one) => (
-                  <BoardRow key={one.key} environmentId={environmentId} one={one} />
-                ))}
-              </ul>
-            )}
-            {group === "done" && jobs.length > DONE_SHOWN ? (
-              <Button size="xs" variant="ghost-muted" onClick={props.onResults}>
-                <T>See all in Results</T>
+                ) : null}
+              </section>
+            </li>
+          );
+        })}
+      </ol>
+      {notDone.length === 0 ? null : (
+        <section className="border-t py-3">
+          <h3 className="flex items-center gap-2 text-sm text-muted-foreground">
+            <T context="group of jobs">Not completed</T>
+            <span className="text-xs tabular-nums">{notDone.length}</span>
+            <span className="ms-auto">
+              <Button
+                size="xs"
+                variant="ghost-muted"
+                aria-expanded={showNotDone}
+                onClick={() => setShowNotDone(!showNotDone)}
+              >
+                {showNotDone ? (
+                  <T context="button, folds a list away">Hide</T>
+                ) : (
+                  <T context="button, unfolds a list">Show</T>
+                )}
               </Button>
-            ) : null}
-          </section>
-        );
-      })}
+            </span>
+          </h3>
+          {showNotDone ? (
+            <ul className="pt-1">
+              {notDone.map((one) => (
+                <BoardRow key={one.key} environmentId={environmentId} one={one} />
+              ))}
+            </ul>
+          ) : null}
+        </section>
+      )}
     </>
   );
 }
@@ -239,12 +288,13 @@ function Board(props: {
 function BoardRow(props: { readonly environmentId: EnvironmentId; readonly one: CentralJob }) {
   const m = useMessages();
   const { one } = props;
-  const look = MAESTRO_JOB_LOOKS[one.state];
+  const { endedAt } = one.job;
+  const [situation, color] = SITUATIONS[one.state];
   return (
     <li>
       <Link
         {...jobLink(props.environmentId, one)}
-        title={`${one.job.title} · ${one.job.person.name}`}
+        title={`${one.job.title} · ${one.job.person.name} · ${one.job.projectTitle}`}
         className={cn(ROW, "h-8 text-sm pointer-coarse:h-11")}
       >
         <TeammateFace
@@ -255,9 +305,10 @@ function BoardRow(props: { readonly environmentId: EnvironmentId; readonly one: 
         <span dir={textDirection(one.job.title)} className="min-w-0 flex-1 truncate">
           {one.job.title}
         </span>
-        <span className={cn("flex max-w-[45%] shrink-0 items-center gap-1 text-xs", look.color)}>
-          <look.icon aria-hidden className="size-3.5 shrink-0" />
-          <span className="truncate">{m(look.label)}</span>
+        <span className={cn("max-w-[45%] shrink-0 truncate text-xs", color)}>
+          {one.state === "done" && endedAt !== undefined
+            ? formatRelativeTimeLabel(endedAt, m)
+            : m(situation)}
         </span>
       </Link>
     </li>

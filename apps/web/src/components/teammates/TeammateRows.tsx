@@ -29,7 +29,7 @@ import { TeammateFace } from "./TeammateFace";
 import { TeammateMenuItems } from "./TeammateMenu";
 import { SidebarTeammatesMenuItems } from "./TeammatesStrip";
 
-const SHOWN = 6;
+const SHOWN = 10;
 
 /** Short, because a name shares its line with it. Nothing to say when nothing runs. */
 const SITUATIONS: Readonly<Partial<Record<TeammateState, readonly [string | Msg, string]>>> = {

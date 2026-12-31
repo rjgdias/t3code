@@ -4,7 +4,7 @@ import { maestroOf } from "@t3tools/client-runtime/maestro";
 import type { ScopedProjectRef, ScopedThreadRef } from "@t3tools/contracts/environment";
 import { PROJECT_RULE_KINDS } from "@t3tools/contracts/projectRules";
 import { useNavigate } from "@tanstack/react-router";
-import { T, useGT, useMessages } from "gt-react";
+import { T, useGT, useLocale, useMessages } from "gt-react";
 import { EllipsisIcon, EyeOffIcon, FileTextIcon } from "lucide-react";
 import { useId } from "react";
 
@@ -18,15 +18,17 @@ import { CollapsibleSectionHeader } from "../ui/collapsible-section-header";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { SidebarGroup, useSidebarMobile } from "../ui/sidebar";
 import { useProjectRulesSectionState } from "./sidebarExtras";
+import { SidebarLine } from "./SidebarLine";
 
 /** The three notes of one project's rules, one click away. They open in the Central. */
 export function ProjectRulesSection(props: {
   readonly openThread: ScopedThreadRef | null;
-  /** What the thread list is filtered to. It stands in while no thread is open. */
+  /** What the thread list is filtered to, or else its first project. It stands in while no thread is open. */
   readonly filtered: ReadonlyArray<{ readonly memberProjectRefs: ReadonlyArray<ScopedProjectRef> }>;
 }) {
   const gt = useGT();
   const m = useMessages();
+  const locale = useLocale();
   const navigate = useNavigate();
   const headingId = useId();
   const listId = useId();
@@ -86,8 +88,8 @@ export function ProjectRulesSection(props: {
         <ul id={listId} className="m-0 flex flex-col p-0">
           {PROJECT_RULE_KINDS.map((kind) => (
             <li key={kind} className="list-none">
-              <button
-                type="button"
+              <SidebarLine
+                icon={<FileTextIcon />}
                 onClick={() => {
                   if (isMobile) setOpenMobile(false);
                   void navigate({
@@ -100,19 +102,19 @@ export function ProjectRulesSection(props: {
                     },
                   });
                 }}
-                className="flex h-8 w-full cursor-pointer items-center gap-2.5 rounded-(--control-radius) px-2 text-start text-sm text-sidebar-foreground outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring pointer-coarse:h-11"
+                end={
+                  rules?.notes.some((note) => note.kind === kind && note.suggestionId !== null) ? (
+                    <span className="size-1.5 shrink-0 rounded-full bg-warning">
+                      <span className="sr-only">{gt`Suggestion waiting`}</span>
+                    </span>
+                  ) : null
+                }
               >
-                <FileTextIcon
-                  aria-hidden
-                  className="mx-0.75 size-4 shrink-0 text-sidebar-muted-foreground"
-                />
-                {m(PROJECT_RULE_LABELS[kind])}
-                {rules?.notes.some((note) => note.kind === kind && note.suggestionId !== null) ? (
-                  <span className="ms-auto size-1.5 shrink-0 rounded-full bg-warning">
-                    <span className="sr-only">{gt`Suggestion waiting`}</span>
-                  </span>
-                ) : null}
-              </button>
+                <span className="font-mono text-xs">
+                  <span aria-hidden>/</span>
+                  {m(PROJECT_RULE_LABELS[kind]).toLocaleLowerCase(locale)}
+                </span>
+              </SidebarLine>
             </li>
           ))}
         </ul>

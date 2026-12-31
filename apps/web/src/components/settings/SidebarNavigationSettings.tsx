@@ -26,6 +26,7 @@ import { Switch } from "../ui/switch";
 import {
   type TeammatesView,
   useProjectRulesSectionState,
+  useSidebarProjectsState,
   useTeammatesView,
 } from "../sidebar/sidebarExtras";
 import { SettingResetButton, SettingsRow } from "./settingsLayout";
@@ -133,6 +134,7 @@ export function SidebarTeammatesSettings() {
   const setting = useSearchableSetting();
   const [view, setView] = useTeammatesView();
   const [rules, setRules] = useProjectRulesSectionState();
+  const [projects, setProjects] = useSidebarProjectsState();
   return (
     <>
       <SettingsRow
@@ -160,6 +162,18 @@ export function SidebarTeammatesSettings() {
               ))}
             </SelectPopup>
           </Select>
+        }
+      />
+      <SettingsRow
+        {...setting("sidebar-projects")}
+        devicePreference
+        description={<T>Shows your projects by name. Select one to see only its threads.</T>}
+        control={
+          <Switch
+            checked={projects !== "hidden"}
+            onCheckedChange={(checked) => setProjects(checked ? "open" : "hidden")}
+            aria-label={gt`Projects in the sidebar`}
+          />
         }
       />
       <SettingsRow

@@ -131,15 +131,6 @@ export interface CentralJob {
 
 export type CentralBoardGroup = "decide" | "waiting" | "problem" | "doing" | "done" | "not-done";
 
-export const CENTRAL_BOARD_GROUPS: ReadonlyArray<CentralBoardGroup> = [
-  "decide",
-  "waiting",
-  "problem",
-  "doing",
-  "done",
-  "not-done",
-];
-
 /** The one place that says which group a job is in. */
 const GROUP_OF_STATE: Readonly<Record<MaestroJobState, CentralBoardGroup>> = {
   approval: "decide",
@@ -195,6 +186,12 @@ export function centralBoard(
 export const centralBoardWaiting = (jobs: ReadonlyArray<CentralJob>): number => {
   const { decide, waiting } = centralBoard(jobs);
   return decide.length + waiting.length;
+};
+
+/** The jobs that are not over, or that ended with a problem to look at. */
+export const centralOpenJobs = (jobs: ReadonlyArray<CentralJob>): ReadonlyArray<CentralJob> => {
+  const { decide, waiting, problem, doing } = centralBoard(jobs);
+  return [...waiting, ...decide, ...problem, ...doing];
 };
 
 /** When a job was over. Before that was kept, only its plan has a date. */

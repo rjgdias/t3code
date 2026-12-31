@@ -45,7 +45,9 @@ On web and desktop, the sidebar groups threads by the last day you or the agent 
 - **Settle all older threads**: Use the button on the **Older** heading. It tells you how many threads it will settle and how many stay open before you confirm, and you can undo it.
 - **Show only code or conversations**: Select **Code** for threads in a project or **Conversations** for threads without one. Select it again, or **See all**, to show everything. A count tells you when a thread outside the filter needs you.
 - **Go back to one list in your own order**: Set **Settings → Appearance → Sidebar layout** to **Classic**. The choice applies to this device.
-- **Find a shortcut that does not fit**: In a narrow sidebar, the shortcuts at the top that do not fit are under **⋯**.
+- **See one project**: Select it under **Projects** to list only its threads, and select it again to see all. The number beside it counts the jobs your [Maestro](./teammates.md) has open there.
+- **Make room**: Select the heading of **Projects**, **Teammates** or the rules to fold it. Choose which pages show, and whether projects do, in **Settings → General**.
+- **Say your name**: Select the row at the top of the sidebar. The name stays on this device.
 - **Choose what thread rows show**: **Settings → Appearance → Sidebar thread rows** applies to the classic layout and to project folders. By date, every thread keeps the same single line.
 
 - **Resize or hide** (web/desktop): Drag the sidebar's right edge past its minimum width to hide it; hover the left window edge and click or drag the handle to bring it back.
@@ -56,7 +58,7 @@ On web and desktop, the sidebar groups threads by the last day you or the agent 
 
 ### Images
 
-On web and desktop, **Images** at the top of the sidebar lists the images you attached to threads and those agents saved there, newest first. Open or download one, or go to the thread it came from. Large images, and those past the first few megabytes of a page, load when you select them. Images of deleted threads are not listed.
+On web and desktop, **Images** in the sidebar lists the images you attached to threads and those agents saved there, newest first. Open or download one, or go to the thread it came from. Large images, and those past the first few megabytes of a page, load when you select them. Images of deleted threads are not listed.
 
 ### Working section (beta)
 

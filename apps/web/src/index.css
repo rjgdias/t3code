@@ -2806,22 +2806,25 @@ code {
       position: absolute;
       inset: auto 0 0;
       z-index: -1;
-      height: min(400px, 44%);
+      height: min(400px, 50%);
       pointer-events: none;
       background-image:
-        var(--surface-grain), linear-gradient(to bottom, var(--sidebar), transparent 60%),
+        var(--surface-grain), linear-gradient(to bottom, var(--sidebar), transparent 40%),
         linear-gradient(
           color-mix(in srgb, var(--sidebar) var(--theme-wallpaper-sidebar-scrim), transparent),
           color-mix(in srgb, var(--sidebar) var(--theme-wallpaper-sidebar-scrim), transparent)
         ),
+        linear-gradient(var(--theme-wallpaper-sidebar-lift), var(--theme-wallpaper-sidebar-lift)),
         var(--theme-background-image, none);
       background-position:
         0 0,
         0 0,
         0 0,
-        var(--theme-wallpaper-position);
-      background-repeat: repeat, no-repeat, no-repeat, no-repeat;
-      background-size: var(--surface-grain-size), auto, auto, cover;
+        0 0,
+        var(--theme-wallpaper-sidebar-position);
+      background-repeat: repeat, no-repeat, no-repeat, no-repeat, no-repeat;
+      background-size: var(--surface-grain-size), auto, auto, auto, cover;
+      background-blend-mode: normal, normal, normal, color-dodge, normal;
     }
 
     /* The veil is solved for the full colors, which leaves nothing for a faded one. */

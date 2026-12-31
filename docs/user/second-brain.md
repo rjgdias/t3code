@@ -2,7 +2,7 @@
 
 Second Brain keeps your notes next to your threads. You read and write them in T3 Code, and agents can look things up in them and suggest changes. An agent's suggestion never changes a note until you approve it.
 
-Open it with the brain icon in the sidebar, or with **Open Second Brain** in the command palette. To hide the icon, use the sidebar settings. Second Brain is on web and desktop.
+Open it from the sidebar, or with **Open Second Brain** in the command palette. To hide it there, use the sidebar settings. Second Brain is on web and desktop.
 
 ## Choose a folder
 
@@ -99,7 +99,7 @@ T3 Code refuses a memory that looks like it holds a password, key or token. If y
 
 ## Project rules
 
-The [rules of a project](./teammates.md#project-rules) are up to three notes in `Regras`, in a folder for each project: `principios.md`, `metas.md` and `pesquisa.md`. Edit them here or in Obsidian, and the project's teammates get the new text with the next message. If you rename the folder, choose it again in **Rules**, in the Central. As with memories, a rule that looks like it holds a password, key or token is not given to teammates.
+The [rules of a project](./teammates.md#project-rules) are up to three notes in `Regras`, in a folder for each project: `principios.md`, `metas.md` and `pesquisa.md`. Edit them here or in Obsidian, and the project's teammates get the new text with the next message. If you rename the folder, choose it again in **Rules**, on the board. As with memories, a rule that looks like it holds a password, key or token is not given to teammates.
 
 ## Get a note back
 

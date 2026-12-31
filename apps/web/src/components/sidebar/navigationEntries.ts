@@ -17,7 +17,7 @@ export type SidebarNavigationEntry = (typeof SECTIONED_NAVIGATION_ENTRIES)[numbe
 
 export const SIDEBAR_NAVIGATION_LABELS = {
   ...NAVIGATION_ENTRY_LABELS,
-  central: msg({ context: "page of the Maestro: what waits, the team and its work" })`Central`,
+  central: msg({ context: "page of the Maestro: what waits, the team and its work" })`Board`,
   scheduledTasks: msg("Scheduled tasks"),
   code: msg({ context: "sidebar filter: threads that belong to a project" })`Code`,
   conversations: msg({ context: "sidebar filter: threads outside projects" })`Conversations`,

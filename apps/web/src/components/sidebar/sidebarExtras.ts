@@ -15,5 +15,11 @@ const SectionState = Schema.Literals(["open", "folded", "hidden"]);
 export const useProjectRulesSectionState = () =>
   useLocalStorage("t3code:sidebar:project-rules", "open", SectionState);
 
+export const useSidebarProjectsState = () =>
+  useLocalStorage("t3code:sidebar:projects", "open", SectionState);
+
+/** What the app calls the user, on this device. Empty until they say it. */
+export const useUserName = () => useLocalStorage("t3code:user-name", "", Schema.String);
+
 export const useTeammateRowsFolded = () =>
   useLocalStorage("t3code:sidebar:teammates-folded", false, Schema.Boolean);

@@ -3,6 +3,7 @@ import { PROJECT_RULE_KINDS, type ProjectRuleKind } from "@t3tools/contracts/pro
 import { createFileRoute } from "@tanstack/react-router";
 
 import { CentralPage, type CentralSearch } from "../components/central/CentralPage";
+import { CENTRAL_TABS, type CentralTab } from "../components/central/CentralPanel";
 
 const id = (value: unknown) =>
   typeof value === "string" && value.trim() !== "" && value.length <= 1024 ? value : undefined;
@@ -15,7 +16,7 @@ export const Route = createFileRoute("/_chat/central")({
     ...(PROJECT_RULE_KINDS.some((kind) => kind === raw.rule)
       ? { rule: raw.rule as ProjectRuleKind }
       : {}),
-    ...(raw.panel === "rules" || raw.panel === "results" ? { panel: raw.panel } : {}),
+    ...(CENTRAL_TABS.some((tab) => tab === raw.panel) ? { panel: raw.panel as CentralTab } : {}),
   }),
   component: CentralPage,
 });

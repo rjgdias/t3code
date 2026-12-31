@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import { type CentralJob, centralJobs, centralOpenJobs } from "@t3tools/client-runtime/central";
 import { parseScopedThreadKey, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import {
   type MaestroCards,
@@ -134,6 +135,18 @@ const maestroEnvironmentsAtom = Atom.make(
       ),
     ),
 ).pipe(Atom.withLabel("web-maestro-environments"));
+
+const openJobsAtom = Atom.make((get): ReadonlyArray<CentralJob> =>
+  [...get(maestroEnvironmentsAtom)].flatMap((environmentId) => {
+    const state = get(maestroStateAtom(environmentId));
+    if (state === null) return [];
+    const waiting = get(waitingJobThreadsAtom(environmentId));
+    return centralOpenJobs(centralJobs(state, (threadId) => waiting.has(threadId)));
+  }),
+).pipe(Atom.withLabel("web-maestro-open-jobs"));
+
+/** The jobs still on a board, of every connected environment. */
+export const useOpenJobs = (): ReadonlyArray<CentralJob> => useAtomValue(openJobsAtom);
 
 export const useMaestroEnvironmentIds = (): ReadonlySet<EnvironmentId> =>
   useAtomValue(maestroEnvironmentsAtom);

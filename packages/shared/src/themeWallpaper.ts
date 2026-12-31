@@ -177,6 +177,15 @@ export function solveThemeWallpaper(
 }
 
 /**
+ * A dark image is brightened before it is veiled. Its midtones hold the drawing, and the veil that
+ * keeps text readable over the brightest pixel would otherwise hide them.
+ */
+export const SIDEBAR_LANDSCAPE_LIFT = { light: 1, dark: 3.4 } as const satisfies Record<
+  ThemeAppearance,
+  number
+>;
+
+/**
  * How strongly the image can show at the foot of a sidebar in the theme's own colors, which stay as
  * they are: text keeps its contrast over the image's worst pixel, on every row surface.
  */
@@ -200,7 +209,10 @@ export function solveSidebarLandscape(
     fixed.info,
     fixed.success,
   ].map((value) => over(value, base));
-  const extremes = [wallpaper.darkest, wallpaper.lightest].map((value) => over(value, base));
+  const lifted = (channel: number) => Math.min(255, channel * SIDEBAR_LANDSCAPE_LIFT[appearance]);
+  const extremes = [wallpaper.darkest, wallpaper.lightest]
+    .map((value) => over(value, base))
+    .map(({ r, g, b }) => ({ r: lifted(r), g: lifted(g), b: lifted(b) }));
   const isReadable = (opacity: number) =>
     extremes.every((extreme) => {
       const sidebar = mixThemeRgbColors(base, extreme, opacity);

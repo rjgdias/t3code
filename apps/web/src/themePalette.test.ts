@@ -4,6 +4,7 @@ import {
   T3_CODE_LIGHT_THEME_COLORS,
 } from "@t3tools/shared/themePalettes";
 import {
+  SIDEBAR_LANDSCAPE_LIFT,
   solveSidebarLandscape,
   solveThemeSidebar,
   solveThemeWallpaper,
@@ -186,8 +187,17 @@ describe("the landscape at the foot of the sidebar", () => {
       const full = { ...wallpaper!, intensity: 100 };
       const opacity = solveSidebarLandscape(colors, appearance, full);
       expect(opacity).toBeGreaterThan(0.1);
+      const lifted = (pixel: string) =>
+        pixel.replace(/[\da-f]{2}/gi, (channel) =>
+          Math.min(
+            255,
+            Math.round(Number.parseInt(channel, 16) * SIDEBAR_LANDSCAPE_LIFT[appearance]),
+          )
+            .toString(16)
+            .padStart(2, "0"),
+        );
       for (const pixel of [full.darkest, full.lightest]) {
-        const sidebar = blend(pixel, colors.sidebar, opacity);
+        const sidebar = blend(lifted(pixel), colors.sidebar, opacity);
         const rows = (["sidebarRowHover", "sidebarRowActive", "sidebarRowSelected"] as const).map(
           (role) => {
             const hex = themeColorToHex(colors[role])!;

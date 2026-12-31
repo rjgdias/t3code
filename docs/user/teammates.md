@@ -59,15 +59,15 @@ Write to the Maestro as to any teammate. When the plan waits for you, a card lis
 
 The card then shows how each job is going. **Stop the plan** ends the jobs in progress and does not start the others. Up to three jobs run at the same time; the others wait their turn.
 
-### Follow everything in the Central
+### Follow everything on the board
 
-Select the Maestro in the sidebar, or run **Open the Central** in the command palette. The Central gathers, on one screen:
+Select the Maestro or **Board** in the sidebar, or run **Open the board** in the command palette. It gathers, on one screen:
 
 - **What needs you**: plans to approve, actions that need your yes, teammates waiting, memory suggestions and questions about a project's rules, oldest first. You can answer most of them there.
 - **Your team now**: who is working for whom.
-- **The board, the rules and the results** of the work the Maestro split.
+- **The work the Maestro split**, in three steps: **Decide** waits for your answer, **Divide** is what teammates are doing, and **Deliver** is what is done. The rules and the results are beside it. In a narrow window, open them with **Panel**.
 
-Write at the bottom to send the Maestro a message. For the whole conversation, select **Open the conversation with** its name. Opening the Central does not run a model.
+Write at the bottom to send the Maestro a message. For the whole conversation, select **Open the conversation with** its name. Opening the board does not run a model.
 
 **Where it stopped**, at the top of the conversation, sums up what is in progress, what waits for you, and the decisions the Maestro kept for later plans. Select one to see the list. Delete a decision that no longer holds.
 
@@ -83,15 +83,15 @@ A lead gets the Maestro's jobs for its project and splits them between the proje
 
 ### Project rules
 
-Each project can have three short notes that its teammates read before they ask you: **Principles** (trade-offs, standards and what must never happen), **Goals** (priorities and how to measure them) and **Research** (how to test an idea before building it). Open them in **Rules**, in the Central.
+Each project can have three short notes that its teammates read before they ask you: **Principles** (trade-offs, standards and what must never happen), **Goals** (priorities and how to measure them) and **Research** (how to test an idea before building it). Open them in **Rules**, on the board.
 
 - **Create the notes**: **Create rules with an interview** asks the project's planner, or the Maestro when it has none, to interview you and suggest the three notes. This runs that teammate's model. You can also write each note yourself.
-- **Nothing changes without your yes.** Teammates can only suggest changes, which wait for you in the Central.
+- **Nothing changes without your yes.** Teammates can only suggest changes, which wait for you on the board.
 - **When the rules do not answer**: a teammate can ask you, with the options it sees. Answer, and choose whether your answer becomes a rule too. **Let them decide** makes no rule.
 
 The rules are notes in your [Second Brain](./second-brain.md#project-rules). Like the job, they guide a teammate and do not block it.
 
-The open project's rules also appear in the sidebar. Hide them in their menu, and show them again in **Settings → General**.
+The rules of the open project, or else of the first one in the sidebar, are one click away there. Hide them in their menu, and show them again in **Settings → General**.
 
 ### See every project
 
@@ -115,7 +115,7 @@ The canvas only shows what is going on: opening it does not run a model. Subagen
 
 ## Work with a teammate
 
-- **Open it**: Select it in the sidebar. The mark on its face shows whether it is working, waiting for you, or has nothing running. The Maestro opens the [Central](#follow-everything-in-the-central).
+- **Open it**: Select it in the sidebar. The mark on its face shows whether it is working, waiting for you, or has nothing running. The Maestro opens the [board](#follow-everything-on-the-board).
 - **List or faces**: The sidebar shows a line per teammate. For a strip with only the faces, choose **Show as faces** in the section's menu, or change it in **Settings → General**.
 - **Change the order**: Use the move options in the teammate's menu.
 - **Find what waits for you**: Choose **Open the next one waiting for you** in the teammate's menu.

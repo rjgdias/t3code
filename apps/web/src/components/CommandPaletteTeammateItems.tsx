@@ -85,7 +85,7 @@ export function useCommandPaletteTeammateItems(
       kind: "action" as const,
       value: `action:open-central:${entry.key}`,
       searchTerms: ["central", "maestro", "waiting for me", "board", "rules", "results"],
-      title: gt`Open the Central`,
+      title: gt`Open the board`,
       description:
         maestros.length > 1
           ? environments.find(({ environmentId }) => environmentId === entry.environmentId)?.label

@@ -287,6 +287,8 @@ import { SidebarKindFilterChip, SidebarTopNavigation } from "./sidebar/SidebarTo
 import { TeammateRows } from "./teammates/TeammateRows";
 import { TeammatesStrip, useCreateTeammate } from "./teammates/TeammatesStrip";
 import { ProjectRulesSection } from "./sidebar/ProjectRulesSection";
+import { SidebarPages, SidebarProfile } from "./sidebar/SidebarPages";
+import { SidebarProjects } from "./sidebar/SidebarProjects";
 import { useTeammatesView } from "./sidebar/sidebarExtras";
 import {
   COMPACT_ROW_LAYOUT,
@@ -4160,11 +4162,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const [teammatesView] = useTeammatesView();
   return (
     <SidebarFolderDrop>
-      {sectioned ? (
-        <SidebarTopNavigation filter={kindFilter} onFilterChange={changeKindFilter} />
-      ) : (
-        <SidebarChromeHeader isElectron={isElectron} />
-      )}
+      {sectioned ? <SidebarTopNavigation /> : <SidebarChromeHeader isElectron={isElectron} />}
       <SidebarContent
         ref={sidebarContentRef}
         className={cn(
@@ -4193,6 +4191,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               if (showRecentSearches) clearSearchHighlight();
             }}
           >
+            {sectioned ? <SidebarProfile /> : null}
             {sectioned && teammatesView === "faces" ? (
               <TeammatesStrip
                 excludedEnvironmentIds={excludedEnvironmentIds}
@@ -4284,6 +4283,17 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             onThreadContextMenu={handleThreadContextMenu}
           />
         ) : null}
+        {showThreadList && sectioned ? (
+          <>
+            <SidebarPages filter={kindFilter} onFilterChange={changeKindFilter} />
+            <SidebarProjects
+              groups={scopeGroups.filter(({ isScratch }) => isScratch !== true)}
+              scopeKeys={projectScopeKeys}
+              onScope={setProjectScopeKeys}
+              onAddProject={openAddProjectCommandPalette}
+            />
+          </>
+        ) : null}
         {showThreadList && sectioned && teammatesView === "rows" ? (
           <TeammateRows
             excludedEnvironmentIds={excludedEnvironmentIds}
@@ -4291,7 +4301,19 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           />
         ) : null}
         {showThreadList ? (
-          <ProjectRulesSection openThread={routeThreadRef} filtered={scopedProjectGroups} />
+          <ProjectRulesSection
+            openThread={routeThreadRef}
+            filtered={
+              scopedProjectGroups.length > 0 || !sectioned
+                ? scopedProjectGroups
+                : scopeGroups
+                    .filter(
+                      ({ isScratch, memberProjectRefs }) =>
+                        isScratch !== true && memberProjectRefs.length === 1,
+                    )
+                    .slice(0, 1)
+            }
+          />
         ) : null}
         <SidebarGroup className="flex-1" role="presentation">
           {showRecentSearches ? (
