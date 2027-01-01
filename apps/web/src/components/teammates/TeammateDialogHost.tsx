@@ -21,6 +21,9 @@ const TeamGuideDialog = lazy(() =>
 const GatekeeperDialog = lazy(() =>
   import("./GatekeeperDialog").then((module) => ({ default: module.GatekeeperDialog })),
 );
+const RuleTrialDialog = lazy(() =>
+  import("./RuleTrialDialog").then((module) => ({ default: module.RuleTrialDialog })),
+);
 const MaestroDialog = lazy(() =>
   import("./MaestroDialog").then((module) => ({ default: module.MaestroDialog })),
 );
@@ -61,6 +64,13 @@ export function TeammateDialogHost() {
           <TeamGuideDialog key="guide" onClose={close} />
         ) : request.kind === "gatekeeper" ? (
           <GatekeeperDialog key="gatekeeper" project={request.project} onClose={close} />
+        ) : request.kind === "rule-trial" ? (
+          <RuleTrialDialog
+            key="rule-trial"
+            project={request.project}
+            start={request.start}
+            onClose={close}
+          />
         ) : request.kind === "maestro" || (request.kind === "edit" && request === ofMaestro) ? (
           <MaestroDialog
             key="maestro"

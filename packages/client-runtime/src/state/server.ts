@@ -2438,6 +2438,24 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:server:gatekeeper:change-action",
       tag: WS_METHODS.gatekeeperChangeAction,
     }),
+    actOnPlantedDefects: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:planted-defects:act",
+      tag: WS_METHODS.plantedDefectsAct,
+    }),
+    actOnRuleTrial: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:rule-trial:act",
+      tag: WS_METHODS.ruleTrialAct,
+    }),
+    decideRuleTrial: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:rule-trial:decide",
+      tag: WS_METHODS.ruleTrialDecide,
+    }),
+    /** What a trial would take, looked at again when it starts. */
+    ruleTrialOptions: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:server:rule-trial:options",
+      tag: WS_METHODS.ruleTrialOptions,
+      idleTtlMs: 1_000,
+    }),
     answerMaestroAsk: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:maestro:answer-ask",
       tag: WS_METHODS.maestroAnswerAsk,

@@ -2,6 +2,7 @@ import {
   GatekeeperBatch,
   GatekeeperChange,
   GatekeeperChangeId,
+  GatekeeperCheckRecord,
   GatekeeperConfig,
   GatekeeperDelivery,
   isGatekeeperBatchOver,
@@ -42,6 +43,8 @@ export interface GatekeeperData {
   readonly changes: ReadonlyArray<StoredChange>;
   readonly batches: ReadonlyArray<StoredBatch>;
   readonly deliveries: ReadonlyArray<GatekeeperDelivery>;
+  /** One per project. */
+  readonly checkRecords: ReadonlyArray<GatekeeperCheckRecord>;
 }
 
 export class GatekeeperStore extends Context.Service<
@@ -76,6 +79,11 @@ export const layer = Layer.effect(
       idOf: ({ id }) => id,
       isOpen: () => false,
       max: 200,
+    }),
+    checkRecords: factoryList(GatekeeperCheckRecord, {
+      idOf: ({ id }) => id,
+      isOpen: () => true,
+      max: 0,
     }),
   }),
 );

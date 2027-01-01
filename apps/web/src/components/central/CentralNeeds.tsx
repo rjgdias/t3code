@@ -13,6 +13,7 @@ import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 
 import { textDirection } from "../../textDirection";
 import { cn } from "~/lib/utils";
+import { useProjectOfNote } from "../../state/projectRules";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { MaestroAskCard } from "../chat/MaestroAskCard";
 import { MaestroPlanCard } from "../chat/MaestroPlanCard";
@@ -20,12 +21,16 @@ import { TeammateDecisionPanel } from "../chat/TeammateRequestCard";
 import { useMaestroActions } from "../chat/useMaestroActions";
 import { BlockedChangeCard, DeliveryCard } from "../factory/DeliveryCard";
 import { PairDecisionCard } from "../factory/PairDecisionCard";
+import { PlantedRunCard } from "../factory/PlantedRunCard";
+import { RuleTrialCard } from "../factory/RuleTrialCard";
 import { TeamProposalCard } from "../factory/TeamProposalCard";
 import { SuggestionReview } from "../secondBrain/SuggestionReview";
 import { TeammateFace } from "../teammates/TeammateFace";
 import { Button } from "../ui/button";
 import { needRows } from "./centralNeeds.logic";
 import { RulesQuestionCard } from "./RulesQuestionCard";
+import { TrialFace } from "./ImproveStep";
+import { useSuggestionTrial } from "./suggestionTrial";
 
 const SHOWN = 4;
 /** A plan this small shows whole in its row, so it can be approved from there. */
@@ -190,6 +195,12 @@ function NeedRow(props: {
   const { environmentId, item, settled } = props;
   const actions = useMaestroActions(environmentId);
   const look = useRowLook(item, props.maestro, props.entries);
+  const suggestion = item.kind === "suggestion" ? item.suggestion : null;
+  const trial = useSuggestionTrial(
+    environmentId,
+    suggestion?.id ?? null,
+    useProjectOfNote(environmentId, suggestion?.path ?? null),
+  );
   const canExpand = item.kind !== "thread" && (!settled || item.kind === "question");
   const expanded = props.expanded && canExpand;
   // Who may only read sees what it is about, and no button that promises an answer.
@@ -208,7 +219,9 @@ function NeedRow(props: {
       className="rounded-xl border bg-background"
     >
       <div className="flex min-h-14.5 flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5">
-        {look.person === null ? (
+        {item.kind === "trial" ? (
+          <TrialFace trial={item.trial} className="size-8 rounded-lg" />
+        ) : look.person === null ? (
           <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted">
             <InboxIcon aria-hidden className="size-4 text-muted-foreground" />
           </span>
@@ -319,6 +332,10 @@ function NeedRow(props: {
             />
           ) : item.kind === "change" ? (
             <BlockedChangeCard embedded environmentId={environmentId} change={item.change} />
+          ) : item.kind === "planted" ? (
+            <PlantedRunCard embedded environmentId={environmentId} run={item.run} />
+          ) : item.kind === "trial" ? (
+            <RuleTrialCard embedded environmentId={environmentId} trial={item.trial} />
           ) : item.kind === "suggestion" ? (
             <div className="flex h-[min(34rem,75dvh)] flex-col overflow-hidden rounded-b-xl">
               <SuggestionReview
@@ -326,6 +343,7 @@ function NeedRow(props: {
                 id={item.suggestion.id}
                 connected={actions.connected}
                 embedded
+                trial={trial}
                 onApproved={props.onToggle}
                 onClosed={props.onToggle}
               />
@@ -480,6 +498,43 @@ function useRowLook(
               : gt`${plural({ count }, { one: part`${{ count }} change ready to enter ${{ branch }}`, other: part`${{ count }} changes ready to enter ${{ branch }}` })}`,
         detail: (
           <span className="line-clamp-2">{changes.map(({ title }) => title).join(" · ")}</span>
+        ),
+        action: <T context="button, shows the details">See</T>,
+        answers: true,
+      };
+    }
+    case "planted": {
+      const { run } = item;
+      const count = run.defects.filter(({ outcome }) => outcome === "missed").length;
+      const guard = entries.find(
+        ({ teammate }) => isGatekeeper(teammate) && teammate.projectId === run.projectId,
+      );
+      return {
+        person: guard?.teammate ?? null,
+        title: gt`${plural({ count }, { one: part`${{ count }} defect passed without being caught`, other: part`${{ count }} defects passed without being caught` })}`,
+        detail: gt`In the checks of ${{ project: run.projectTitle }}`,
+        action: <T context="button, shows the details">See</T>,
+        answers: true,
+      };
+    }
+    case "trial": {
+      const { trial } = item;
+      return {
+        person: trial.proposedBy,
+        title:
+          trial.status === "suggested"
+            ? gt`${{ name: trial.proposedBy?.name ?? "" }} suggests trying a rule`
+            : trial.status === "failed"
+              ? gt`The trial of a rule did not finish`
+              : trial.result === "won"
+                ? gt`The rule won its trial. Does it stay?`
+                : trial.result === "lost"
+                  ? gt`The rule lost its trial. Does it go?`
+                  : gt`The trial of a rule was a tie`,
+        detail: (
+          <span dir={textDirection(trial.rule)} className="line-clamp-2">
+            “{trial.rule}”
+          </span>
         ),
         action: <T context="button, shows the details">See</T>,
         answers: true,

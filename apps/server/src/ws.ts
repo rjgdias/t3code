@@ -188,7 +188,9 @@ import * as SecondBrain from "./secondBrain/SecondBrain.ts";
 import * as NoteSync from "./secondBrain/sync/NoteSync.ts";
 import * as GatekeeperService from "./gatekeeper/GatekeeperService.ts";
 import { factoryUpdates } from "./teammates/factoryUpdates.ts";
+import * as PlantedDefects from "./gatekeeper/PlantedDefects.ts";
 import * as PairService from "./teammates/PairService.ts";
+import * as RuleTrialService from "./teammates/RuleTrialService.ts";
 import * as TeamProposalService from "./teammates/TeamProposalService.ts";
 import * as MaestroService from "./teammates/MaestroService.ts";
 import * as ProjectRules from "./projectRules/ProjectRules.ts";
@@ -3523,6 +3525,8 @@ const layerWsRpc = (
         const maestro = yield* MaestroService.MaestroService;
         const pairs = yield* PairService.PairService;
         const gatekeeper = yield* GatekeeperService.GatekeeperService;
+        const plantedDefects = yield* PlantedDefects.PlantedDefects;
+        const ruleTrials = yield* RuleTrialService.RuleTrialService;
         const teamProposals = yield* TeamProposalService.TeamProposalService;
         const factoryChanges = yield* factoryUpdates;
         const projectRules = yield* ProjectRules.ProjectRules;
@@ -4136,8 +4140,12 @@ const layerWsRpc = (
           [WS_METHODS.secondBrainTrash]: (_input) => secondBrain.trash,
           [WS_METHODS.secondBrainSuggestions]: (_input) => secondBrain.suggestions,
           [WS_METHODS.secondBrainSuggestion]: (input) => secondBrain.suggestion(input.id),
-          [WS_METHODS.secondBrainApprove]: (input) => secondBrain.approve(input),
-          [WS_METHODS.secondBrainReject]: (input) => secondBrain.reject(input.id),
+          [WS_METHODS.secondBrainApprove]: (input) =>
+            ruleTrials.assertNotOnTrial(input.id).pipe(Effect.andThen(secondBrain.approve(input))),
+          [WS_METHODS.secondBrainReject]: (input) =>
+            ruleTrials
+              .assertNotOnTrial(input.id)
+              .pipe(Effect.andThen(secondBrain.reject(input.id))),
           [WS_METHODS.secondBrainSubscribe]: (_input) => secondBrain.activity,
           [WS_METHODS.secondBrainSyncSubscribe]: (_input) => noteSync.changes,
           [WS_METHODS.secondBrainSyncRepositories]: (_input) => noteSync.repositories,
@@ -4185,7 +4193,13 @@ const layerWsRpc = (
           [WS_METHODS.maestroSetJobMode]: (input) => maestro.setJobMode(input),
           [WS_METHODS.factorySubscribe]: (_input) => factoryChanges,
           [WS_METHODS.factoryReadDiff]: (input) =>
-            input.kind === "batch" ? gatekeeper.readDiff(input.batchId) : pairs.readDiff(input),
+            input.kind === "batch"
+              ? gatekeeper.readDiff(input.batchId)
+              : input.kind === "planted"
+                ? plantedDefects.readDiff(input)
+                : input.kind === "trial"
+                  ? ruleTrials.readDiff(input)
+                  : pairs.readDiff(input),
           [WS_METHODS.teamProposalDecide]: (input) => teamProposals.decide(input),
           [WS_METHODS.maestroPairDecide]: (input) => pairs.decide(input),
           [WS_METHODS.maestroPairDiscard]: (input) => pairs.discard(input),
@@ -4193,6 +4207,10 @@ const layerWsRpc = (
           [WS_METHODS.gatekeeperConfigure]: (input) => gatekeeper.configure(input),
           [WS_METHODS.gatekeeperDecide]: (input) => gatekeeper.decide(input),
           [WS_METHODS.gatekeeperChangeAction]: (input) => gatekeeper.changeAction(input),
+          [WS_METHODS.plantedDefectsAct]: (input) => plantedDefects.act(input),
+          [WS_METHODS.ruleTrialAct]: (input) => ruleTrials.act(input),
+          [WS_METHODS.ruleTrialDecide]: (input) => ruleTrials.decide(input),
+          [WS_METHODS.ruleTrialOptions]: (input) => ruleTrials.options(input),
           [WS_METHODS.maestroAnswerAsk]: (input) => maestro.answerAsk(input),
           [WS_METHODS.maestroDeleteDecision]: (input) => maestro.deleteDecision(input),
           [WS_METHODS.projectRulesSubscribe]: (input) => projectRulesQuestions.changes(input),

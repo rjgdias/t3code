@@ -142,6 +142,10 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.gatekeeperConfigure]: AuthOrchestrationOperateScope,
   [WS_METHODS.gatekeeperDecide]: AuthOrchestrationOperateScope,
   [WS_METHODS.gatekeeperChangeAction]: AuthOrchestrationOperateScope,
+  [WS_METHODS.plantedDefectsAct]: AuthOrchestrationOperateScope,
+  [WS_METHODS.ruleTrialAct]: AuthOrchestrationOperateScope,
+  // It writes a note.
+  [WS_METHODS.ruleTrialDecide]: AuthFilesystemWriteScope,
   [WS_METHODS.projectRulesSetFolder]: AuthFilesystemWriteScope,
   [WS_METHODS.projectRulesAnswer]: AuthOrchestrationOperateScope,
   [WS_METHODS.projectRulesRetrySuggestion]: AuthOrchestrationOperateScope,

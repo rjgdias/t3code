@@ -249,6 +249,7 @@ export const make = Effect.gen(function* () {
       teammateCanvas: true,
       maestro: true,
       teamFactory: true,
+      teamQuality: true,
       projectRules: true,
       linkedThreadRefreshes: true,
       issueLinkedThreads: true,

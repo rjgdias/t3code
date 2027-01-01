@@ -27,9 +27,13 @@ import * as ProjectRulesStore from "../projectRules/ProjectRulesStore.ts";
 import * as CheckRunner from "../gatekeeper/CheckRunner.ts";
 import * as GatekeeperService from "../gatekeeper/GatekeeperService.ts";
 import * as GatekeeperStore from "../gatekeeper/GatekeeperStore.ts";
+import * as PlantedDefects from "../gatekeeper/PlantedDefects.ts";
+import * as PlantedDefectsStore from "../gatekeeper/PlantedDefectsStore.ts";
 import * as WorkGit from "../gatekeeper/WorkGit.ts";
 import * as PairService from "../teammates/PairService.ts";
 import * as PairStore from "../teammates/PairStore.ts";
+import * as RuleTrialService from "../teammates/RuleTrialService.ts";
+import * as RuleTrialStore from "../teammates/RuleTrialStore.ts";
 import * as TeamProposalService from "../teammates/TeamProposalService.ts";
 import * as TeamProposalStore from "../teammates/TeamProposalStore.ts";
 import * as WorkTurns from "../teammates/WorkTurns.ts";
@@ -413,6 +417,8 @@ const layerFactoryStores = Layer.mergeAll(
   PairStore.layer,
   GatekeeperStore.layer,
   TeamProposalStore.layer,
+  PlantedDefectsStore.layer,
+  RuleTrialStore.layer,
 );
 const layerFactoryWork = Layer.mergeAll(
   WorkGit.layer,
@@ -422,8 +428,9 @@ const layerFactoryWork = Layer.mergeAll(
   ),
 );
 const layerFactoryProvided = Layer.mergeAll(
-  PairService.layer,
+  RuleTrialService.layer.pipe(Layer.provideMerge(PairService.layer)),
   GatekeeperService.layer,
+  PlantedDefects.layer,
   TeamProposalService.layer,
 ).pipe(
   Layer.provide(
@@ -433,6 +440,7 @@ const layerFactoryProvided = Layer.mergeAll(
       layerThreadManagementProvided,
       layerScheduledTaskProvided,
       layerProjectService,
+      layerProjectRulesProvided,
       MaestroStore.layer,
     ),
   ),

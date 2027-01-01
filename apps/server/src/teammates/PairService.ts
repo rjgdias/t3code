@@ -8,6 +8,7 @@ import {
   type MaestroPairDecideInput,
   type MaestroPairDiscardInput,
   type MaestroPairId,
+  PAIR_PROBLEMS,
   type PairReviewer,
   type PairVersion,
   type PairVote,
@@ -26,6 +27,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Random from "effect/Random";
+import * as Schedule from "effect/Schedule";
 
 import * as ServerConfig from "../config.ts";
 import * as CheckRunner from "../gatekeeper/CheckRunner.ts";
@@ -47,7 +49,7 @@ import {
   writerMessage,
 } from "./pair.logic.ts";
 import * as PairStore from "./PairStore.ts";
-import type { StoredPair } from "./PairStore.ts";
+import type { StoredPair, TrialWork } from "./PairStore.ts";
 import * as TeammateStore from "./TeammateStore.ts";
 import * as WorkTurns from "./WorkTurns.ts";
 
@@ -80,6 +82,8 @@ export interface PairStart {
   readonly instruction: string;
   readonly writers: ReadonlyArray<TeammateRequestPerson>;
   readonly reviewers: ReadonlyArray<TeammateRequestPerson>;
+  /** For `kind: "trial"`, where version 1 is the one with the rule. */
+  readonly trial?: TrialWork;
 }
 
 /**
@@ -96,13 +100,15 @@ export class PairService extends Context.Service<
     /** For people only: no agent tool reaches these two. */
     readonly decide: (input: MaestroPairDecideInput) => Effect.Effect<void, FactoryError>;
     readonly discard: (input: MaestroPairDiscardInput) => Effect.Effect<void, FactoryError>;
+    /** Takes a task of a trial away with its folders. Its commits stay under refs of their own. */
+    readonly removeTrial: (id: MaestroPairId) => Effect.Effect<void, FactoryError>;
     /** Only from the conversation that was given this review, once per round. */
     readonly submitReview: (
       callerThreadId: ThreadId,
       draft: BlindReviewDraft,
     ) => Effect.Effect<void, FactoryError>;
     readonly readDiff: (
-      input: Exclude<FactoryDiffInput, { kind: "batch" }>,
+      input: Extract<FactoryDiffInput, { kind: "version" | "between" }>,
     ) => Effect.Effect<{ readonly diff: string; readonly truncated: boolean }, FactoryError>;
   }
 >()("t3/teammates/PairService") {}
@@ -117,6 +123,9 @@ const NOT_READY: Record<Extract<WorkGit.Readiness, { ok: false }>["reason"], str
   lfs: "This project keeps files in Git LFS, which separate copies of the work would miss.",
 };
 export const notReadyText = (reason: keyof typeof NOT_READY) => NOT_READY[reason];
+
+const errorOf = (people: ReadonlyArray<{ readonly error: string | null }>) =>
+  people.find(({ error }) => error !== null)?.error ?? null;
 
 const make = Effect.gen(function* () {
   const store = yield* PairStore.PairStore;
@@ -195,7 +204,13 @@ const make = Effect.gen(function* () {
   });
 
   /** The teammate as it is now, and the permission of its own conversation. */
-  const participant = Effect.fn("PairService.participant")(function* (id: TeammateId) {
+  const participant = Effect.fn("PairService.participant")(function* (
+    { trial }: StoredPair,
+    id: TeammateId,
+  ) {
+    // Settled when the trial began, so an edit in the middle does not change one side alone.
+    const settled = trial?.people.find(({ teammateId }) => teammateId === id);
+    if (settled !== undefined) return { teammate: settled, runtimeMode: settled.runtimeMode };
     const teammate = (yield* teammates.list).find((candidate) => candidate.id === id);
     if (teammate === undefined) {
       return yield* refuse("not-found", "This teammate no longer exists.");
@@ -225,8 +240,9 @@ const make = Effect.gen(function* () {
     const config = (yield* gatekeeper.read).configs.find(
       ({ projectId }) => projectId === pair.projectId,
     );
-    const baseCommit =
-      config?.enabled === true
+    const baseCommit = pair.trial
+      ? yield* work.resolve(cwd, pair.trial.base)
+      : config?.enabled === true
         ? yield* work.resolve(cwd, `refs/heads/${config.branch}`)
         : ready.head;
     const folders = yield* Effect.forEach(pair.writers, ({ version }) =>
@@ -256,7 +272,7 @@ const make = Effect.gen(function* () {
   const write = Effect.fn("PairService.write")(
     function* (pair: StoredPair, { version, person, threadId }: PairWriter) {
       const folder = pair.folders.find((entry) => entry.version === version)!;
-      const { teammate, runtimeMode } = yield* participant(person.teammateId);
+      const { teammate, runtimeMode } = yield* participant(pair, person.teammateId);
       const key = writerKey(pair, version);
       const messageId =
         pair.round === 1
@@ -287,14 +303,14 @@ const make = Effect.gen(function* () {
         return yield* refuse(
           "work",
           ending.outcome === "stopped"
-            ? "The turn was stopped before it finished."
-            : ending.text || "The turn failed.",
+            ? PAIR_PROBLEMS.stopped
+            : ending.text || PAIR_PROBLEMS.failed,
         );
       }
       // Keeps the tie to the work of other jobs it merged, for those that build on this one.
       const held = yield* work.commitsBeyond(folder.path, pair.baseCommit!);
       const before = (yield* store.read).pairs.flatMap(({ id, writers }) =>
-        id === pair.id
+        id === pair.id || pair.kind === "trial"
           ? []
           : writers.flatMap(({ commit }) => (commit !== null && held.has(commit) ? [commit] : [])),
       );
@@ -306,8 +322,8 @@ const make = Effect.gen(function* () {
         message: null,
       });
       // Work by one can be a question answered. Of two, there has to be something to compare.
-      if (taken.files === 0 && pair.kind === "pair") {
-        return yield* refuse("work", "The folder holds no change.");
+      if (taken.files === 0 && pair.kind !== "solo") {
+        return yield* refuse("work", PAIR_PROBLEMS.unchanged);
       }
       yield* update(pair.id, ["writing", "fixing"], (current) =>
         withWriter(current, version, {
@@ -347,6 +363,9 @@ const make = Effect.gen(function* () {
       if (versions.length === 0) {
         return { ...current, phase: "failed", error: current.writers[0]?.error ?? null };
       }
+      if (current.kind === "trial" && versions.length < 2) {
+        return { ...current, phase: "failed", error: errorOf(current.writers) };
+      }
       if (current.kind === "solo") {
         return { ...current, phase: "chosen", chosen: versions[0]!, chosenBy: "only" };
       }
@@ -371,6 +390,7 @@ const make = Effect.gen(function* () {
         folder,
         prepare: config.prepare,
         checks: config.checks,
+        priority: pair.kind === "trial" ? "background" : "delivery",
       });
       const cleaned = results.map((result) => ({
         ...result,
@@ -445,7 +465,7 @@ const make = Effect.gen(function* () {
     function* (pair: StoredPair, index: number) {
       const assigned = pair.reviews[index]!;
       const { person } = pair.reviewers[index]!;
-      const { teammate, runtimeMode } = yield* participant(person.teammateId);
+      const { teammate, runtimeMode } = yield* participant(pair, person.teammateId);
       const key = reviewKey(pair, index, pair.round);
       yield* openReviewFolder(pair, assigned);
       const { messageId } = yield* turns.start({
@@ -486,9 +506,7 @@ const make = Effect.gen(function* () {
       }
       return yield* refuse(
         "work",
-        first.outcome === "failed"
-          ? first.text || "The turn failed."
-          : "The review ended without an answer.",
+        first.outcome === "failed" ? first.text || PAIR_PROBLEMS.failed : PAIR_PROBLEMS.unanswered,
       );
     },
     (effect, pair, index) =>
@@ -512,6 +530,16 @@ const make = Effect.gen(function* () {
       { concurrency: "unbounded", discard: true },
     );
     yield* update(pair.id, ["reviewing"], (current) => {
+      if (current.kind === "trial") {
+        const votes = current.reviewers.map(({ vote }) => vote?.preferred ?? null);
+        if (votes.length < 2 || votes.includes(null)) {
+          return { ...current, phase: "failed", error: errorOf(current.reviewers) };
+        }
+        // Without a winner it is a tie. Nothing is corrected: that would be another task.
+        return votes[0] === votes[1]
+          ? { ...current, phase: "chosen", chosen: votes[0]!, chosenBy: "reviewers" }
+          : { ...current, phase: "chosen" };
+      }
       const outcome = roundOutcome(current);
       switch (outcome.next) {
         case "chosen":
@@ -591,7 +619,7 @@ const make = Effect.gen(function* () {
                   error: cut(
                     Cause.findErrorOption(cause).pipe(
                       Option.match({
-                        onNone: () => "This job could not go on.",
+                        onNone: () => PAIR_PROBLEMS.unknown,
                         onSome: ({ message }) => message,
                       }),
                     ),
@@ -655,6 +683,7 @@ const make = Effect.gen(function* () {
         folders: [],
         reviews: [],
         blindThreads: [],
+        ...(input.trial === undefined ? {} : { trial: input.trial }),
       };
       return Effect.succeed([undefined, { ...data, pairs: [...data.pairs, made] }] as const);
     });
@@ -700,6 +729,19 @@ const make = Effect.gen(function* () {
     if (decided !== null) yield* sweep(decided);
   });
 
+  /** The agent takes a moment to leave the folder it worked in. */
+  const removeVersion = Effect.fn("PairService.removeVersion")(function* (
+    cwd: string,
+    pair: StoredPair,
+    folder: StoredPair["folders"][number],
+  ) {
+    const threadId = pair.writers.find(({ version }) => version === folder.version)?.threadId;
+    if (threadId != null) yield* turns.release(threadId);
+    yield* work
+      .removeFolder(cwd, folder.path)
+      .pipe(Effect.retry({ times: 5, schedule: Schedule.spaced("1 second") }));
+  });
+
   const discard: PairService["Service"]["discard"] = Effect.fn("PairService.discard")(function* ({
     id,
     version,
@@ -709,7 +751,7 @@ const make = Effect.gen(function* () {
     if (pair === undefined || folder === undefined) {
       return yield* refuse("not-found", "This version is no longer here.");
     }
-    if (!isMaestroPairOver(pair) || pair.chosen === version) {
+    if (pair.kind === "trial" || !isMaestroPairOver(pair) || pair.chosen === version) {
       return yield* refuse("not-allowed", "This version is still in use.");
     }
     const cwd = yield* rootOf(pair.projectId);
@@ -723,7 +765,7 @@ const make = Effect.gen(function* () {
           message: null,
         })
         .pipe(Effect.mapError(broke));
-      yield* work.removeFolder(cwd, folder.path).pipe(
+      yield* removeVersion(cwd, pair, folder).pipe(
         Effect.mapError(
           (cause) =>
             new FactoryError({
@@ -739,6 +781,28 @@ const make = Effect.gen(function* () {
       withWriter(current, version, { discarded: true }),
     );
   });
+
+  const removeTrial: PairService["Service"]["removeTrial"] = Effect.fn("PairService.removeTrial")(
+    function* (id) {
+      if ((yield* find(id))?.kind !== "trial") return;
+      yield* stop(id);
+      const pair = yield* find(id);
+      if (pair === undefined) return;
+      yield* sweep(pair);
+      const cwd = yield* rootOf(pair.projectId);
+      for (const folder of pair.folders) {
+        if (yield* fileSystem.exists(folder.path).pipe(Effect.orElseSucceed(() => true))) {
+          yield* removeVersion(cwd, pair, folder).pipe(Effect.mapError(broke));
+        }
+      }
+      yield* store.modify((data) =>
+        Effect.succeed([
+          undefined,
+          { ...data, pairs: data.pairs.filter((entry) => entry.id !== id) },
+        ] as const),
+      );
+    },
+  );
 
   const submitReview: PairService["Service"]["submitReview"] = Effect.fn(
     "PairService.submitReview",
@@ -835,7 +899,7 @@ const make = Effect.gen(function* () {
     ),
   );
 
-  return PairService.of({ start, stop, decide, discard, submitReview, readDiff });
+  return PairService.of({ start, stop, decide, discard, removeTrial, submitReview, readDiff });
 });
 
 export const layer = Layer.effect(PairService, make);

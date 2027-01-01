@@ -262,8 +262,8 @@ export const layerFromProjectStore: Layer.Layer<
                   isPlanJobOpen(request) &&
                   request.runs.some(({ person }) => person.teammateId === teammate.id),
               );
-        const away =
-          teammate === undefined && PairStore.worksAway(yield* pairStore.read, input.thread.id);
+        const pairs = yield* pairStore.read;
+        const away = teammate === undefined && PairStore.worksAway(pairs, input.thread.id);
         return ProviderAdapter.ProviderAdapterRuntimePolicy.make({
           ...policy,
           ...(teammate === undefined
@@ -272,7 +272,9 @@ export const layerFromProjectStore: Layer.Layer<
                   standingInstructions: [
                     {
                       id: "project_rules" as const,
-                      text: yield* projectRules.instructionsFor(input.thread.projectId),
+                      text:
+                        PairStore.trialRulesOf(pairs, input.thread.id) ??
+                        (yield* projectRules.instructionsFor(input.thread.projectId)),
                     },
                     { id: "maestro" as const, text: awayWorkInstructions(maestro.preferences) },
                   ],

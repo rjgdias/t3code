@@ -13,6 +13,7 @@ import type { OrchestrationV2Run } from "@t3tools/contracts/orchestrationV2";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { TeammateId } from "@t3tools/contracts/teammate";
 import { type TeammateRequestStatus } from "@t3tools/contracts/teammateRequest";
+import { derive } from "@t3tools/provider-core/server/IdAllocator";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
@@ -31,6 +32,7 @@ import { makeScheduledTaskServiceLayer } from "./ScheduledTaskHarness.ts";
 import * as ServerConfig from "../src/config.ts";
 import * as ServerEnvironment from "../src/environment/ServerEnvironment.ts";
 import * as ProjectStore from "../src/orchestration-v2/ProjectStore.ts";
+import { SERVER_RECOVERY_SIGNAL } from "../src/orchestration-v2/RestartContinuation.ts";
 import * as ThreadLaunchService from "../src/orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadManagementService from "../src/orchestration-v2/ThreadManagementService.ts";
 import * as SqlitePersistence from "../src/persistence/Sqlite.ts";
@@ -46,11 +48,15 @@ import * as ServerSettings from "../src/serverSettings.ts";
 import * as CheckRunner from "../src/gatekeeper/CheckRunner.ts";
 import * as GatekeeperService from "../src/gatekeeper/GatekeeperService.ts";
 import * as GatekeeperStore from "../src/gatekeeper/GatekeeperStore.ts";
+import * as PlantedDefects from "../src/gatekeeper/PlantedDefects.ts";
+import * as PlantedDefectsStore from "../src/gatekeeper/PlantedDefectsStore.ts";
 import * as WorkGit from "../src/gatekeeper/WorkGit.ts";
 import * as ProcessRunner from "../src/processRunner.ts";
 import * as ProviderRegistry from "../src/provider/ProviderRegistry.ts";
 import * as PairService from "../src/teammates/PairService.ts";
 import * as PairStore from "../src/teammates/PairStore.ts";
+import * as RuleTrialService from "../src/teammates/RuleTrialService.ts";
+import * as RuleTrialStore from "../src/teammates/RuleTrialStore.ts";
 import * as TeamProposalService from "../src/teammates/TeamProposalService.ts";
 import * as TeamProposalStore from "../src/teammates/TeamProposalStore.ts";
 import * as WorkTurns from "../src/teammates/WorkTurns.ts";
@@ -110,12 +116,16 @@ export const makeWorld = Effect.gen(function* () {
     baseDir: yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-teammate-requests-" }),
     endings: new Map<string, Deferred.Deferred<Ending>>(),
     answers: new Map<string, string>(),
+    /** Turns the end of a server cut, which nothing else continues. */
+    cut: new Set<string>(),
     providers: layerOneModel,
     /** Every turn the server waits for, oldest first. */
     followed: yield* SubscriptionRef.make<
       ReadonlyArray<{ readonly threadId: ThreadId; readonly runId: RunId }>
     >([]),
     stopped: [] as Array<string | undefined>,
+    /** Conversations whose agent was let go. */
+    released: [] as Array<ThreadId>,
     beforeSend: Effect.void as Effect.Effect<void>,
     afterSend: Effect.void as Effect.Effect<void>,
   };
@@ -148,12 +158,19 @@ const layerNotes = SecondBrain.layer.pipe(
 export const boot = Effect.fnUntraced(function* (world: World) {
   const layerGit = Layer.mergeAll(GitVcsDriver.layer, ProcessRunner.layer);
   const layerFactory = Layer.mergeAll(
-    PairService.layer,
+    RuleTrialService.layer.pipe(Layer.provideMerge(PairService.layer)),
     GatekeeperService.layer,
+    PlantedDefects.layer,
     TeamProposalService.layer.pipe(Layer.provide(world.providers)),
   ).pipe(
     Layer.provideMerge(
-      Layer.mergeAll(PairStore.layer, GatekeeperStore.layer, TeamProposalStore.layer),
+      Layer.mergeAll(
+        PairStore.layer,
+        GatekeeperStore.layer,
+        TeamProposalStore.layer,
+        PlantedDefectsStore.layer,
+        RuleTrialStore.layer,
+      ),
     ),
     Layer.provideMerge(Layer.mergeAll(WorkGit.layer, CheckRunner.layer, WorkTurns.layer)),
     Layer.provideMerge(layerGit),
@@ -178,6 +195,13 @@ export const boot = Effect.fnUntraced(function* (world: World) {
         sql: world.sql,
         decorateThreadManagement: (real) => ({
           ...real,
+          dispatch: (command) =>
+            command.type === "provider-session.detach"
+              ? Effect.sync(() => {
+                  world.released.push(command.threadId);
+                  return { sequence: 0, storedEvents: [] } as never;
+                })
+              : real.dispatch(command),
           sendToThread: (input) =>
             Effect.suspend(() => world.beforeSend).pipe(
               Effect.andThen(real.sendToThread(input)),
@@ -201,7 +225,13 @@ export const boot = Effect.fnUntraced(function* (world: World) {
               world.answers.set(run.id, ending.text);
               return {
                 threadId: input.threadId,
-                run: { ...run, status: ending.status },
+                run: {
+                  ...run,
+                  status: ending.status,
+                  ...(world.cut.has(run.id)
+                    ? { startedAt: run.requestedAt, completedAt: run.requestedAt }
+                    : {}),
+                },
                 timedOut: false,
               };
             }),
@@ -223,6 +253,10 @@ export const boot = Effect.fnUntraced(function* (world: World) {
               )
               .pipe(
                 Effect.map((records) => {
+                  if (fields.length === 1 && fields[0] === "providerSessions") {
+                    const providerSessions = [{ id: `session:${threadId}`, status: "ready" }];
+                    return { ...records, providerSessions };
+                  }
                   if (filter?.runStatuses !== undefined) {
                     return {
                       ...records,
@@ -233,6 +267,14 @@ export const boot = Effect.fnUntraced(function* (world: World) {
                           run.status === "queued" ? { ...run, status: "running" } : run,
                         ),
                     };
+                  }
+                  const cutId = filter?.messageRunIds ? null : filter?.turnItemRunIds?.[0];
+                  if (cutId != null && filter?.turnItemTypes?.includes("system_notice")) {
+                    const id = derive.runSignalTurnItem({
+                      runId: cutId,
+                      signal: SERVER_RECOVERY_SIGNAL,
+                    });
+                    return { ...records, turnItems: world.cut.has(cutId) ? [{ id }] : [] };
                   }
                   const runId = filter?.messageRunIds?.[0];
                   const text = runId === undefined ? undefined : world.answers.get(runId);
@@ -304,9 +346,14 @@ export const boot = Effect.fnUntraced(function* (world: World) {
     pairStore: Context.get(context, PairStore.PairStore),
     gatekeeper: Context.get(context, GatekeeperService.GatekeeperService),
     gatekeeperStore: Context.get(context, GatekeeperStore.GatekeeperStore),
+    planted: Context.get(context, PlantedDefects.PlantedDefects),
+    plantedStore: Context.get(context, PlantedDefectsStore.PlantedDefectsStore),
+    trials: Context.get(context, RuleTrialService.RuleTrialService),
+    trialStore: Context.get(context, RuleTrialStore.RuleTrialStore),
     proposals: Context.get(context, TeamProposalService.TeamProposalService),
     proposalStore: Context.get(context, TeamProposalStore.TeamProposalStore),
     git: Context.get(context, GitVcsDriver.GitVcsDriver),
+    work: Context.get(context, WorkGit.WorkGit),
     maestroStore,
     teammateStore: Context.get(context, TeammateStore.TeammateStore),
     until,
@@ -322,6 +369,13 @@ export const boot = Effect.fnUntraced(function* (world: World) {
     end: (runId: RunId | null | undefined, text: string, status: Ending["status"] = "completed") =>
       Effect.sync(() => world.answers.set(runId!, text)).pipe(
         Effect.andThen(Deferred.succeed(endingOf(world, runId!), { status, text })),
+      ),
+    /** What a start does with a turn that waited for an approval when the last server ended. */
+    cutTurn: (runId: RunId) =>
+      Effect.sync(() => world.cut.add(runId).size).pipe(
+        Effect.andThen(
+          Deferred.succeed(endingOf(world, runId), { status: "cancelled" as const, text: "" }),
+        ),
       ),
     messages: (threadId: ThreadId) =>
       threads

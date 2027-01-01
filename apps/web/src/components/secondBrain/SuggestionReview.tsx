@@ -16,7 +16,7 @@ import {
 import { Link, useBlocker } from "@tanstack/react-router";
 import { T, useGT, useMessages } from "gt-react";
 import { InboxIcon, TriangleAlertIcon } from "lucide-react";
-import { useId, useRef, useState } from "react";
+import { type ReactNode, useId, useRef, useState } from "react";
 
 import { requestConfirmDialog } from "../../confirmDialog";
 import { cn } from "../../lib/utils";
@@ -164,6 +164,7 @@ export function SuggestionReview({
   connected,
   outsideTeam = false,
   embedded = false,
+  trial,
   onApproved,
   onClosed,
 }: {
@@ -174,6 +175,8 @@ export function SuggestionReview({
   readonly outsideTeam?: boolean;
   /** Inside a page that has its own `h1` and already names the note. */
   readonly embedded?: boolean;
+  /** Between the two answers. `held` takes their place while something else decides. */
+  readonly trial?: { readonly action: ReactNode; readonly held: boolean } | undefined;
   readonly onApproved: (path: string) => void;
   readonly onClosed: () => void;
 }) {
@@ -296,7 +299,9 @@ export function SuggestionReview({
               {suggestion.path}
             </p>
           </div>
-          {canWrite ? (
+          {trial?.held ? (
+            trial.action
+          ) : canWrite ? (
             <div className="flex flex-wrap items-center gap-2">
               <Button
                 size="sm"
@@ -306,6 +311,7 @@ export function SuggestionReview({
               >
                 <T context="verb, reject an agent's suggestion">Reject</T>
               </Button>
+              {trial?.action}
               {archives ? null : editing ? (
                 <Button size="sm" variant="outline" disabled={busy} onClick={showComparison}>
                   <T context="verb, compare two versions of a note">Compare</T>

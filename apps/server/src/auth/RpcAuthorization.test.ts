@@ -100,6 +100,9 @@ describe("RPC authorization scopes", () => {
       WS_METHODS.gatekeeperConfigure,
       WS_METHODS.gatekeeperDecide,
       WS_METHODS.gatekeeperChangeAction,
+      WS_METHODS.plantedDefectsAct,
+      WS_METHODS.ruleTrialAct,
+      WS_METHODS.ruleTrialOptions,
     ]) {
       expect(requiredScopeForRpcMethod(method)).toBe(AuthOrchestrationOperateScope);
     }
@@ -116,9 +119,11 @@ describe("RPC authorization scopes", () => {
     expect(requiredScopeForRpcMethod(WS_METHODS.projectRulesSubscribe)).toBe(
       requiredScopeForRpcMethod(WS_METHODS.secondBrainRead),
     );
-    expect(requiredScopeForRpcMethod(WS_METHODS.projectRulesSetFolder)).toBe(
-      requiredScopeForRpcMethod(WS_METHODS.secondBrainSave),
-    );
+    for (const method of [WS_METHODS.projectRulesSetFolder, WS_METHODS.ruleTrialDecide]) {
+      expect(requiredScopeForRpcMethod(method)).toBe(
+        requiredScopeForRpcMethod(WS_METHODS.secondBrainSave),
+      );
+    }
     for (const method of [
       WS_METHODS.projectRulesAnswer,
       WS_METHODS.projectRulesRetrySuggestion,

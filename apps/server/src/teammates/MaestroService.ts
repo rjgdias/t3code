@@ -864,6 +864,8 @@ const make = Effect.gen(function* () {
         const writer = pair.writers.find(({ version }) => version === pair.chosen);
         const folder = pair.folders.find(({ version }) => version === pair.chosen);
         if (
+          // Work of a rule's trial is only compared. It never enters a branch.
+          pair.kind === "trial" ||
           pair.phase !== "chosen" ||
           config?.enabled !== true ||
           writer?.threadId == null ||

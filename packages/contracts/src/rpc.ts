@@ -652,6 +652,13 @@ import {
   GatekeeperSuggestion,
 } from "./gatekeeper.ts";
 import { MaestroPairDecideInput, MaestroPairDiscardInput } from "./maestroPair.ts";
+import { PlantedActInput } from "./plantedDefects.ts";
+import {
+  RuleTrialActInput,
+  RuleTrialDecideInput,
+  RuleTrialOptionsInput,
+  RuleTrialOptionsResult,
+} from "./ruleTrial.ts";
 import { TeamProposalDecideInput } from "./teamProposal.ts";
 import {
   ProjectRulesAnswerInput,
@@ -960,6 +967,10 @@ export const WS_METHODS = {
   gatekeeperConfigure: "gatekeeper.configure",
   gatekeeperDecide: "gatekeeper.decide",
   gatekeeperChangeAction: "gatekeeper.changeAction",
+  plantedDefectsAct: "plantedDefects.act",
+  ruleTrialAct: "ruleTrial.act",
+  ruleTrialDecide: "ruleTrial.decide",
+  ruleTrialOptions: "ruleTrial.options",
   projectRulesSubscribe: "projectRules.subscribe",
   projectRulesSetFolder: "projectRules.setFolder",
   projectRulesAnswer: "projectRules.answer",
@@ -3434,6 +3445,30 @@ const WsGatekeeperChangeActionRpc = Rpc.make(WS_METHODS.gatekeeperChangeAction, 
   error: FactoryRpcError,
 });
 
+const WsPlantedDefectsActRpc = Rpc.make(WS_METHODS.plantedDefectsAct, {
+  payload: PlantedActInput,
+  success: Schema.Void,
+  error: FactoryRpcError,
+});
+
+const WsRuleTrialActRpc = Rpc.make(WS_METHODS.ruleTrialAct, {
+  payload: RuleTrialActInput,
+  success: Schema.Void,
+  error: FactoryRpcError,
+});
+
+const WsRuleTrialDecideRpc = Rpc.make(WS_METHODS.ruleTrialDecide, {
+  payload: RuleTrialDecideInput,
+  success: Schema.Void,
+  error: FactoryRpcError,
+});
+
+const WsRuleTrialOptionsRpc = Rpc.make(WS_METHODS.ruleTrialOptions, {
+  payload: RuleTrialOptionsInput,
+  success: RuleTrialOptionsResult,
+  error: FactoryRpcError,
+});
+
 const ProjectRulesRpcError = Schema.Union([ProjectRulesError, EnvironmentAuthorizationError]);
 
 const WsProjectRulesSubscribeRpc = Rpc.make(WS_METHODS.projectRulesSubscribe, {
@@ -3715,6 +3750,10 @@ export const WsRpcGroup = RpcGroup.make(
   WsGatekeeperConfigureRpc,
   WsGatekeeperDecideRpc,
   WsGatekeeperChangeActionRpc,
+  WsPlantedDefectsActRpc,
+  WsRuleTrialActRpc,
+  WsRuleTrialDecideRpc,
+  WsRuleTrialOptionsRpc,
   WsProjectRulesSubscribeRpc,
   WsProjectRulesSetFolderRpc,
   WsProjectRulesAnswerRpc,

@@ -37,6 +37,7 @@ import {
 } from "@t3tools/contracts/maestro";
 import type { MaestroPair } from "@t3tools/contracts/maestroPair";
 import { isTeamProposalOpen, type TeamProposal } from "@t3tools/contracts/teamProposal";
+import { PLANTED_COVER_SUMMARY } from "@t3tools/contracts/plantedDefects";
 import {
   PROJECT_RULES_ANSWER_SUMMARY,
   type ProjectRulesQuestion,
@@ -196,6 +197,8 @@ export function workEntryDisplayLabel(
     return resolve(msg("News from the teammates"));
   if (entry.itemType === "notification" && entry.label === PROJECT_RULES_ANSWER_SUMMARY)
     return resolve(msg("Your answer about the project's rules"));
+  if (entry.itemType === "notification" && entry.label === PLANTED_COVER_SUMMARY)
+    return resolve(msg("Your request for tests"));
   if (entry.itemType === "reasoning" || entry.tone === "thinking") {
     const thought = entry.detail?.trim().replace(/\s+/g, " ");
     return thought || entry.label;

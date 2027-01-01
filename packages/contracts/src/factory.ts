@@ -5,10 +5,13 @@ import {
   GatekeeperBatch,
   GatekeeperBatchId,
   GatekeeperChange,
+  GatekeeperCheckRecord,
   GatekeeperConfig,
   GatekeeperDelivery,
 } from "./gatekeeper.ts";
 import { MaestroPair, MaestroPairId, PairVersion } from "./maestroPair.ts";
+import { PlantedRun, PlantedRunId } from "./plantedDefects.ts";
+import { RuleTrial, RuleTrialId } from "./ruleTrial.ts";
 import { TeamProposal } from "./teamProposal.ts";
 import { TeammateStorageProblem } from "./teammate.ts";
 
@@ -24,6 +27,10 @@ export const FactoryUpdate = Schema.Struct({
   changes: ForwardCompatibleArray(GatekeeperChange),
   batches: ForwardCompatibleArray(GatekeeperBatch),
   deliveries: ForwardCompatibleArray(GatekeeperDelivery),
+  // Missing from servers without `teamQuality`.
+  checkRecords: Schema.optionalKey(ForwardCompatibleArray(GatekeeperCheckRecord)),
+  plantedRuns: Schema.optionalKey(ForwardCompatibleArray(PlantedRun)),
+  ruleTrials: Schema.optionalKey(ForwardCompatibleArray(RuleTrial)),
   /** Ids of entries of any kind that are gone. */
   removedIds: Schema.Array(Schema.String),
   storageProblem: Schema.optionalKey(TeammateStorageProblem),
@@ -35,6 +42,18 @@ export const FactoryDiffInput = Schema.Union([
   /** From version 1 to version 2. */
   Schema.Struct({ kind: Schema.Literal("between"), pairId: MaestroPairId }),
   Schema.Struct({ kind: Schema.Literal("batch"), batchId: GatekeeperBatchId }),
+  Schema.Struct({
+    kind: Schema.Literal("planted"),
+    runId: PlantedRunId,
+    defectId: Schema.String,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("trial"),
+    trialId: RuleTrialId,
+    taskId: Schema.String,
+    /** `between`: from the version without the rule to the one with it. */
+    view: Schema.Literals(["with", "without", "between"]),
+  }),
 ]);
 export type FactoryDiffInput = typeof FactoryDiffInput.Type;
 

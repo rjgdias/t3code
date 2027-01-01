@@ -517,6 +517,10 @@ const make = Effect.gen(function* () {
               const next: ProjectRulesUpdate = {
                 questions: questionsShown(data),
                 project,
+                folders: data.folders.map(({ projectId: owner, folder }) => ({
+                  projectId: owner,
+                  folder,
+                })),
                 ...(problem === null ? {} : { storageProblem: problem }),
               };
               return next;

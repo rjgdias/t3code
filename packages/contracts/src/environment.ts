@@ -315,6 +315,8 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   maestro: Schema.optionalKey(Schema.Boolean),
   /** Keeps team proposals, blind pairs and the gatekeeper's queue (`factory.subscribe`). */
   teamFactory: Schema.optionalKey(Schema.Boolean),
+  /** Plants errors to try a project's checks, and tries rules blind (`plantedDefects.act`, `ruleTrial.act`). */
+  teamQuality: Schema.optionalKey(Schema.Boolean),
   /** Keeps rules per project and the questions they do not answer (`projectRules.subscribe`). */
   projectRules: Schema.optionalKey(Schema.Boolean),
   /** Follows the relay's signed mint key manifests; older servers trust only the key pinned at link. */

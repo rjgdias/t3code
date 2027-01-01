@@ -11,7 +11,7 @@ import { part, plural, T, useGT } from "gt-react";
 import { useId, useState } from "react";
 
 import { cn } from "../../lib/utils";
-import { useFactoryActions } from "../../state/factory";
+import { useFactoryActions, useFactoryState } from "../../state/factory";
 import { textDirection } from "../../textDirection";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { DiffStatLabel } from "../chat/DiffStatLabel";
@@ -43,6 +43,11 @@ export function DeliveryCard(props: {
   const { environmentId, batch } = props;
   const { branch } = batch;
   const actions = useFactoryActions(environmentId);
+  const checkNames = new Map(
+    useFactoryState(environmentId)
+      ?.configs.find(({ projectId }) => projectId === batch.projectId)
+      ?.checks.flatMap(({ command, name }) => (name === undefined ? [] : [[command, name]])),
+  );
   const [showsDiff, setShowsDiff] = useState(false);
   const [returns, setReturns] = useState(false);
   const changes = props.changes.filter(({ id }) => batch.changeIds.includes(id));
@@ -100,7 +105,7 @@ export function DeliveryCard(props: {
       )}
       {batch.checks.length > 0 || isReady ? (
         <div className="space-y-1.5 border-t px-3.5 py-2.5">
-          <CheckList checks={batch.checks} />
+          <CheckList checks={batch.checks} names={checkNames} />
           {batch.commandFiles.length > 0 ? (
             <p className="text-xs text-warning-foreground">
               <T>Changes a file that decides what these commands really run:</T>{" "}

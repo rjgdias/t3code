@@ -67,7 +67,7 @@ Select the Maestro or **Board** in the sidebar, or run **Open the board** in the
 
 - **What needs you**: plans to approve, actions that need your yes, teammates waiting, memory suggestions and questions about a project's rules, oldest first. You can answer most of them there.
 - **Your team now**: who is working for whom, including who writes and who reviews in a pair, and what the Gatekeeper is doing.
-- **The work the Maestro split**, in three steps: **Decide** waits for your answer, **Divide** is what teammates are doing, and **Deliver** is what is done. The rules and the results are beside it. In a narrow window, open them with **Panel**.
+- **The work the Maestro split**, step by step: **Decide** waits for your answer, **Divide** is what teammates are doing, and **Deliver** is what is done. Two more steps, [**Catch defects**](#catch-defects) and [**Improve**](#try-a-rule-before-you-keep-it), are about how well the team works. The rules and the results are beside it. In a narrow window, open them with **Panel**.
 
 Write at the bottom to send the Maestro a message. For the whole conversation, select **Open the conversation with** its name. Opening the board does not run a model.
 
@@ -105,6 +105,30 @@ What to expect:
 - **If the branch moves** before your yes takes effect, everything is checked again and you are asked again.
 - **Your own work is safe.** If you have unsaved changes in files the merge would touch, nothing is merged and the card names them. The Gatekeeper never forces, resets or deletes a branch of yours.
 - **If the main branch already fails on its own**, the card says so and blames no change.
+
+### Catch defects
+
+**Catch defects**, on the board, shows the checks of each project that has them, with the last real result and when it ran. Give a check a name in the Gatekeeper's settings to recognize it.
+
+To find out whether the checks would catch an error, select **Try it** under **Planted defect**. The checks first run on a separate copy of the main branch as it is. Then up to five small errors go into that copy, one at a time, and the checks run on each. Your code and branches stay as they are. No model runs, but the checks run for real: a database or service they use is touched too.
+
+- **A defect that passed** shows the file, the line, and what was swapped. Sometimes the swap does not change what the code does, so look before you act. Then select **Ask the Maestro for tests**, which brings you a plan to approve, or **Dismiss**.
+- **Deliveries go first**, and one project is tried at a time. **Stop** keeps what was already found.
+- **It may find nowhere to plant.** It only uses recent JavaScript and TypeScript code, and says so when there is none. Code in other languages stays out, for safety, and the result names it.
+
+### Try a rule before you keep it
+
+**Improve**, on the board, compares work done with and without a rule. Select **Try a rule**, or **Try it first** on a suggestion that waits for you. A teammate can suggest a trial, but only you can start one.
+
+1. Choose the rule: a new one, or one that already holds.
+2. Choose one to three tasks: finished work to do again, or tasks you write.
+3. Check who takes part and how many runs it uses of your plan: **four for each task**. Then start.
+
+One teammate does each task twice, with the rule and without it, and two others review both without being told that a rule is being tried. The result says what each reviewer preferred and why, and opens the code of the two. Nothing changes until you keep or discard the rule, and the work of the trial never enters your project.
+
+One to three tasks say little. Take the result as a hint, above all with one task or a tie. A trial that stops or fails has no winner.
+
+If T3 Code restarts in the middle, the trial goes on from where it was. When a trial ends, its folders are removed, but its branches stay in your repository, with names that start with `t3/work-`. Delete them when you no longer want to look at the code.
 
 ### Let the Maestro improve the team
 

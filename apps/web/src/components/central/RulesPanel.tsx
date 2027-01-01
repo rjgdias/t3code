@@ -35,6 +35,7 @@ import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { PROJECT_RULE_DESCRIPTIONS, PROJECT_RULE_LABELS } from "./projectRulesText";
 import { RulesQuestionCard } from "./RulesQuestionCard";
+import { TryRuleButton, useSuggestionTrial } from "./suggestionTrial";
 
 const QUESTIONS_STEP = 5;
 
@@ -255,6 +256,11 @@ function RuleRow(props: {
   const { environmentId } = project;
   const create = useAtomCommand(secondBrainEnvironment.create, { reportFailure: false });
   const isEmpty = isEmptyNote(note);
+  const trialAction = useSuggestionTrial(
+    environmentId,
+    note.kind === "principles" ? note.suggestionId : null,
+    project.id,
+  );
 
   const openNote = (path: string, edit: boolean) =>
     navigate({
@@ -321,6 +327,7 @@ function RuleRow(props: {
                 id={note.suggestionId}
                 connected={actions.connected}
                 embedded
+                trial={trialAction}
                 onApproved={props.onToggle}
                 onClosed={props.onToggle}
               />
@@ -347,6 +354,9 @@ function RuleRow(props: {
                   <T>Open the note</T>
                 </Button>
               )}
+              {note.kind === "principles" && !props.mustChoose ? (
+                <TryRuleButton environmentId={environmentId} projectId={project.id} />
+              ) : null}
             </div>
           )}
         </div>

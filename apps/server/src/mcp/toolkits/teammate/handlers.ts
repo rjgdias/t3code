@@ -7,7 +7,10 @@ import * as Effect from "effect/Effect";
 
 import * as ProjectRulesService from "../../../projectRules/ProjectRulesService.ts";
 import * as GatekeeperStore from "../../../gatekeeper/GatekeeperStore.ts";
+import * as PlantedDefectsStore from "../../../gatekeeper/PlantedDefectsStore.ts";
 import * as PairService from "../../../teammates/PairService.ts";
+import * as RuleTrialService from "../../../teammates/RuleTrialService.ts";
+import * as RuleTrialStore from "../../../teammates/RuleTrialStore.ts";
 import { TEAM_GUIDE } from "../../../teammates/teamGuide.ts";
 import * as TeamProposalService from "../../../teammates/TeamProposalService.ts";
 import * as MaestroService from "../../../teammates/MaestroService.ts";
@@ -25,6 +28,7 @@ const JOB_PREVIEW_LENGTH = 300;
 /** Ended plans the Maestro reads again. Its own conversation has the older ones. */
 const ENDED_PLANS_SHOWN = 5;
 const DELIVERIES_SHOWN = 20;
+const TRIES_SHOWN = 5;
 
 const teamFailure = ({ reason, message }: MaestroError | ProjectRulesError | FactoryError) =>
   new OrchestratorMcpFailure({
@@ -169,6 +173,19 @@ export const layer = McpToolAccess.toLayer(TeammateToolkit, {
         deliveries: (yield* (yield* GatekeeperStore.GatekeeperStore).read).changes
           .slice(-DELIVERIES_SHOWN)
           .map(({ title, projectId, status }) => ({ title, projectId, status })),
+        plantedDefects: (yield* (yield* PlantedDefectsStore.PlantedDefectsStore).read).plantedRuns
+          .slice(-TRIES_SHOWN)
+          .map(({ projectId, status, defects }) => ({
+            projectId,
+            status,
+            caught: defects.filter(({ outcome }) => outcome === "caught").length,
+            missed: defects.flatMap(({ outcome, file, line }) =>
+              outcome === "missed" ? [`${file}:${line}`] : [],
+            ),
+          })),
+        ruleTrials: (yield* (yield* RuleTrialStore.RuleTrialStore).read).ruleTrials
+          .slice(-TRIES_SHOWN)
+          .map(({ projectId, rule, status, result }) => ({ projectId, rule, status, result })),
       };
     }),
   ),
@@ -252,6 +269,15 @@ export const layer = McpToolAccess.toLayer(TeammateToolkit, {
         suggestionId: id,
         status: "Waiting for the user, with the project's rules. It is not a rule yet.",
       };
+    }),
+  ),
+  t3_rule_trial_suggest: McpToolAccess.actsAsCaller((input) =>
+    Effect.gen(function* () {
+      const thread = yield* callingThread;
+      yield* (yield* RuleTrialService.RuleTrialService)
+        .suggest(thread.id, input)
+        .pipe(Effect.mapError(teamFailure));
+      return { next: "It waits for the user, who may never start it. Go on without it." };
     }),
   ),
 });

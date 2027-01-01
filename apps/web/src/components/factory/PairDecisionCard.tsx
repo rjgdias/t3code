@@ -103,7 +103,7 @@ export function PairDecisionCard(props: {
       </header>
       <ul className="grid border-t @min-[40rem]/pair:grid-cols-2">
         {pair.writers.map((writer) => (
-          <Version
+          <PairVersionColumn
             key={writer.version}
             pair={pair}
             writer={writer}
@@ -144,7 +144,7 @@ export function PairDecisionCard(props: {
                 ) : null}
               </span>
             ) : null}
-          </Version>
+          </PairVersionColumn>
         ))}
       </ul>
       {answered.length === 0 ? null : (
@@ -258,8 +258,11 @@ export function PairDecisionCard(props: {
   );
 }
 
-function Version(props: {
-  readonly pair: MaestroPair;
+/** One version, what the checks said about it and what the reviewers found. */
+export function PairVersionColumn(props: {
+  readonly pair: Pick<MaestroPair, "reviewers">;
+  /** For where the two are known by something else than their number. */
+  readonly title?: string;
   readonly writer: PairWriter;
   readonly onDefect: (defect: PairDefect) => void;
   readonly children: ReactNode;
@@ -287,7 +290,7 @@ function Version(props: {
       <div className="flex items-center gap-2">
         <TeammateFace face={writer.person.face} color={writer.person.color} className="size-5.5" />
         <div className="min-w-0 flex-1">
-          <h4 className="text-sm font-semibold">{gt`Version ${{ version }}`}</h4>
+          <h4 className="text-sm font-semibold">{props.title ?? gt`Version ${{ version }}`}</h4>
           <p dir="auto" className="truncate text-xs text-muted-foreground">
             {writer.person.name}
           </p>

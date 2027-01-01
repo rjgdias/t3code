@@ -5,6 +5,7 @@ import {
   centralSummary,
   type DeliverySummary,
   deliverySummary,
+  qualitySummary,
 } from "@t3tools/client-runtime/central";
 import type { FactoryState } from "@t3tools/client-runtime/factory";
 import { maestroOf } from "@t3tools/client-runtime/maestro";
@@ -50,7 +51,7 @@ import { SidebarInset } from "../ui/sidebar";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { CentralComposer } from "./CentralComposer";
 import { CentralNeeds } from "./CentralNeeds";
-import { CentralPanel, type CentralTab } from "./CentralPanel";
+import { CentralPanel, type CentralStep, type CentralTab } from "./CentralPanel";
 import { CentralTeamMap } from "./CentralTeamMap";
 import { RulesPanel } from "./RulesPanel";
 
@@ -65,7 +66,7 @@ export interface CentralSearch {
   /** The row of what waits that opens, scrolls into view and gets the focus. */
   readonly need?: string | undefined;
   /** The step of the board that does the same. */
-  readonly step?: "deliver" | undefined;
+  readonly step?: CentralStep | undefined;
 }
 
 export function CentralPage() {
@@ -386,12 +387,14 @@ function Greeting(props: {
   readonly factory: FactoryState | null;
 }) {
   const gt = useGT();
-  const now = new Date(useNowMinute());
+  const now = new Date(`${useNowMinute()}:00Z`);
   const hour = now.getHours();
   const { face, color } = props.maestro.teammate;
   const [name] = useUserName();
   const summary = props.jobs === null ? null : centralSummary(props.jobs, now.getTime());
   const delivery = deliverySummary(props.factory, now.getTime());
+  const quality = qualitySummary(props.factory, now.getTime());
+  const hasQuality = quality.planted !== null || quality.trials > 0;
   return (
     <header className="flex items-center gap-4.5">
       <span className="relative flex shrink-0">
@@ -424,7 +427,7 @@ function Greeting(props: {
           ) : (
             <>
               {delivery === null ? null : <Delivered {...delivery} />}{" "}
-              {summary.done + summary.failed === 0 && delivery === null ? (
+              {summary.done + summary.failed === 0 && delivery === null && !hasQuality ? (
                 <T>Nothing finished in the last 24 hours.</T>
               ) : null}{" "}
               {summary.done === 0 ? null : (
@@ -484,6 +487,35 @@ function Greeting(props: {
                       <Num>{summary.working}</Num>
                     </strong>{" "}
                     are in progress.
+                  </Plural>
+                </T>
+              )}{" "}
+              {quality.planted === null ? null : (
+                <T>
+                  The checks caught{" "}
+                  <strong className={STRONG}>
+                    <Num>{quality.planted.caught}</Num>
+                  </strong>{" "}
+                  of <Num>{quality.planted.decided}</Num> planted defects.
+                </T>
+              )}{" "}
+              {quality.trials === 0 ? null : (
+                <T>
+                  <Plural
+                    n={quality.trials}
+                    one={
+                      <>
+                        <strong className={STRONG}>
+                          <Num>{quality.trials}</Num>
+                        </strong>{" "}
+                        rule was tried blind.
+                      </>
+                    }
+                  >
+                    <strong className={STRONG}>
+                      <Num>{quality.trials}</Num>
+                    </strong>{" "}
+                    rules were tried blind.
                   </Plural>
                 </T>
               )}

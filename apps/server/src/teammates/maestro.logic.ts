@@ -67,6 +67,20 @@ export function pairTeam(
   return writers.length === 2 && reviewers.length === 2 ? { writers, reviewers } : null;
 }
 
+/** Who does a rule's trial: one programmer, both times, and two reviewers. */
+export function trialTeam(teammates: ReadonlyArray<Teammate>, projectId: ProjectId) {
+  const roles = [PAIR_ROLES.writers[0], ...PAIR_ROLES.reviewers] as const;
+  const found = roles.map((role) =>
+    teammates.find((teammate) => teammate.projectId === projectId && teammate.role === role),
+  );
+  const [writer, ...reviewers] = found;
+  return {
+    writer: writer ?? null,
+    reviewers: reviewers.filter((reviewer) => reviewer !== undefined),
+    missingRoles: roles.filter((_, index) => found[index] === undefined),
+  };
+}
+
 /** Waits for the user's yes, and not for an answer about the project's rules. */
 export const waitsForApproval = ({ decision }: Pick<StoredTeammateRequest, "decision">) =>
   decision?.reason === "approval" && decision.questionId === undefined;

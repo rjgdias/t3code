@@ -16,6 +16,7 @@ import {
 } from "@t3tools/contracts/guestShare";
 import { isMaestro } from "@t3tools/contracts/maestro";
 import type { GuestStreamEvent } from "@t3tools/contracts/guestStream";
+import { PLANTED_COVER_MESSAGE_PREFIX } from "@t3tools/contracts/plantedDefects";
 import { PROJECT_RULES_ANSWER_MESSAGE_PREFIX } from "@t3tools/contracts/projectRules";
 import type {
   OrchestrationV2AppThread,
@@ -249,7 +250,7 @@ const threadOf = (event: OrchestrationV2DomainEvent): OrchestrationV2AppThread |
   }
 };
 
-const PRIVATE_TOOL = /(?<![a-z0-9])t3_(?:note|project_rules|maestro|blind_review)_/i;
+const PRIVATE_TOOL = /(?<![a-z0-9])t3_(?:note|project_rules|maestro|blind_review|rule_trial)_/i;
 
 const namesPrivateTool = (value: unknown, depth: number): boolean =>
   typeof value === "string"
@@ -268,17 +269,17 @@ const usesPrivateTool = (item: Extract<OrchestrationV2TurnItem, { type: "dynamic
   namesPrivateTool(item.title, 0) ||
   namesPrivateTool(item.input, 2);
 
+/** Messages T3 Code wrote for a person with a project's rules or code in them. */
+const isPrivateMessage = (id: string) =>
+  id.startsWith(PROJECT_RULES_ANSWER_MESSAGE_PREFIX) || id.startsWith(PLANTED_COVER_MESSAGE_PREFIX);
+
 const guestMessage = <Message extends { readonly id: string; readonly text: string }>(
   message: Message,
-): Message =>
-  message.id.startsWith(PROJECT_RULES_ANSWER_MESSAGE_PREFIX) ? { ...message, text: "" } : message;
+): Message => (isPrivateMessage(message.id) ? { ...message, text: "" } : message);
 
 /** Guests see the command preview and changed filenames, without host log paths or file diffs. */
 const guestTurnItem = (item: OrchestrationV2TurnItem): OrchestrationV2TurnItem => {
-  if (
-    item.type === "user_message" &&
-    item.messageId.startsWith(PROJECT_RULES_ANSWER_MESSAGE_PREFIX)
-  ) {
+  if (item.type === "user_message" && isPrivateMessage(item.messageId)) {
     return { ...item, text: "", attachments: [] };
   }
   if (item.type === "dynamic_tool" && usesPrivateTool(item)) {

@@ -12,6 +12,7 @@ import {
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { ProviderInteractionMode, RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import type { AgentFeedbackMode } from "@t3tools/contracts/settings";
+import type { BlindRole } from "../teammates/PairStore.ts";
 import * as Context from "effect/Context";
 import type * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -188,7 +189,7 @@ export interface McpInvocationScope {
    * How the calling thread takes part in work whose authors are kept from each other, while it
    * runs. It may then use only a few tools.
    */
-  readonly blindRole?: "writer" | "reviewer" | undefined;
+  readonly blindRole?: BlindRole | undefined;
   /**
    * The origin this `/mcp` request reached, e.g. a T3 Connect tunnel. Hosted clients cannot
    * see the URL they were configured with, so links they must fetch carry it. Unset in-process.
@@ -319,7 +320,10 @@ export const maestroThreadsOnly = (): boolean => {
 export const blindReviewersOnly = (): boolean => {
   const fiber = Fiber.getCurrent();
   const scope = fiber && Context.getOrUndefined(fiber.context, McpInvocationContext);
-  return scope?.thread !== undefined && scope.blindRole === "reviewer";
+  return (
+    scope?.thread !== undefined &&
+    (scope.blindRole === "reviewer" || scope.blindRole === "trial-reviewer")
+  );
 };
 
 /**

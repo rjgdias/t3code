@@ -18,10 +18,16 @@ export const GATEKEEPER_MAX_RETURNS = 2;
 export const GATEKEEPER_MAX_CHECKS = 10;
 export const GATEKEEPER_MAX_MINUTES = 120;
 
+export const GATEKEEPER_CHECK_NAME_MAX_LENGTH = 40;
+
 const Command = TrimmedNonEmptyString.check(Schema.isMaxLength(500));
 
 export const GatekeeperCheck = Schema.Struct({
   command: Command,
+  /** What the person calls it. Only shown. */
+  name: Schema.optionalKey(
+    TrimmedNonEmptyString.check(Schema.isMaxLength(GATEKEEPER_CHECK_NAME_MAX_LENGTH)),
+  ),
   minutes: Schema.Int.check(
     Schema.isGreaterThanOrEqualTo(1),
     Schema.isLessThanOrEqualTo(GATEKEEPER_MAX_MINUTES),
@@ -40,6 +46,23 @@ export const GatekeeperConfig = Schema.Struct({
   updatedAt: IsoDateTime,
 });
 export type GatekeeperConfig = typeof GatekeeperConfig.Type;
+
+/** The last real result of each command in a project. One that did not run changes nothing here. */
+export const GatekeeperCheckRecord = Schema.Struct({
+  /** `checks:<project>` */
+  id: TrimmedNonEmptyString,
+  projectId: ProjectId,
+  results: Schema.Array(
+    Schema.Struct({
+      ...CheckResult.fields,
+      /** When the round it belongs to began: the same for all of them. */
+      at: IsoDateTime,
+      /** `planted-base`: the branch alone, before any error was planted. */
+      source: Schema.Literals(["delivery", "planted-base"]),
+    }),
+  ),
+});
+export type GatekeeperCheckRecord = typeof GatekeeperCheckRecord.Type;
 
 export const GatekeeperChangeId = TrimmedNonEmptyString.pipe(Schema.brand("GatekeeperChangeId"));
 export type GatekeeperChangeId = typeof GatekeeperChangeId.Type;

@@ -8,8 +8,10 @@ import {
 } from "@t3tools/contracts/gatekeeper";
 import type { MaestroAsk, MaestroJob, MaestroPlan } from "@t3tools/contracts/maestro";
 import type { MaestroPair } from "@t3tools/contracts/maestroPair";
+import { isPlantedRunOver, type PlantedRun } from "@t3tools/contracts/plantedDefects";
 import type { ProjectRulesQuestion } from "@t3tools/contracts/projectRules";
 import { PROJECT_RULES_ROOT } from "@t3tools/contracts/projectRules";
+import { isRuleTrialOver, type RuleTrial } from "@t3tools/contracts/ruleTrial";
 import type { SecondBrainSuggestion } from "@t3tools/contracts/secondBrain";
 import type { TeamProposal } from "@t3tools/contracts/teamProposal";
 import type { TeammateRequest } from "@t3tools/contracts/teammateRequest";
@@ -19,9 +21,15 @@ import {
   type FactoryState,
   isBatchWaiting,
   isPairWaiting,
+  isPlantedReplaced,
+  isPlantedWaiting,
+  isTrialWaiting,
   jobConversations,
   PAIR_ROLES,
+  type PlantedCount,
+  plantedCount,
   recentDeliveries,
+  trialOfSuggestion,
 } from "./factory.ts";
 import { type MaestroJobState, maestroJobState, type MaestroState } from "./maestro.ts";
 import type { EnvironmentThreadShell } from "./state/models.ts";
@@ -59,6 +67,8 @@ export type CentralItem = { readonly key: string; readonly since: string } & (
       readonly changes: ReadonlyArray<GatekeeperChange>;
     }
   | { readonly kind: "change"; readonly change: GatekeeperChange }
+  | { readonly kind: "planted"; readonly run: PlantedRun }
+  | { readonly kind: "trial"; readonly trial: RuleTrial }
 );
 
 const threadsOf = ({ mainThread, openThreads, waitingJobThreads }: TeammateEntry) => [
@@ -136,7 +146,9 @@ export function centralItems(input: CentralInput): ReadonlyArray<CentralItem> {
       ),
     ),
     ...input.suggestions.flatMap((suggestion) =>
-      teamThreads.has(suggestion.threadId) || suggestion.path.startsWith(rulesRoot)
+      // Once it is on trial, its answer is the trial's.
+      trialOfSuggestion(factory, suggestion.id) === null &&
+      (teamThreads.has(suggestion.threadId) || suggestion.path.startsWith(rulesRoot))
         ? [
             {
               kind: "suggestion" as const,
@@ -185,6 +197,30 @@ export function centralItems(input: CentralInput): ReadonlyArray<CentralItem> {
               key: `change:${change.id}`,
               since: change.updatedAt,
               change,
+            },
+          ]
+        : [],
+    ),
+    ...factory.plantedRuns.flatMap((run) =>
+      isPlantedWaiting(run) && !isPlantedReplaced(run, factory.plantedRuns)
+        ? [
+            {
+              kind: "planted" as const,
+              key: `planted:${run.id}`,
+              since: run.endedAt ?? run.updatedAt,
+              run,
+            },
+          ]
+        : [],
+    ),
+    ...factory.ruleTrials.flatMap((trial) =>
+      isTrialWaiting(trial)
+        ? [
+            {
+              kind: "trial" as const,
+              key: `trial:${trial.id}`,
+              since: trial.endedAt ?? trial.createdAt,
+              trial,
             },
           ]
         : [],
@@ -356,19 +392,72 @@ export function centralSummary(jobs: ReadonlyArray<CentralJob>, nowMs: number): 
   };
 }
 
-export interface CentralResults {
-  readonly today: ReadonlyArray<CentralJob>;
-  readonly yesterday: ReadonlyArray<CentralJob>;
-  readonly earlier: ReadonlyArray<CentralJob>;
+/** What the last planted errors and the rules tried in the last 24 hours showed. */
+export function qualitySummary(
+  factory: FactoryState | null,
+  nowMs: number,
+): { readonly planted: PlantedCount | null; readonly trials: number } {
+  const isRecent = (at: string | null) => at !== null && nowMs - Date.parse(at) < DAY_MS;
+  const planted = factory?.plantedRuns.findLast(
+    (run) => isPlantedRunOver(run) && isRecent(run.endedAt) && plantedCount(run).decided > 0,
+  );
+  return {
+    planted: planted === undefined ? null : plantedCount(planted),
+    trials:
+      factory?.ruleTrials.filter(({ result, endedAt }) => result !== null && isRecent(endedAt))
+        .length ?? 0,
+  };
 }
 
-/** By the user's own days. A job without its end's date is never said to be of today. */
-export function centralResults(done: ReadonlyArray<CentralJob>, now: Date): CentralResults {
+/** Something that is over. Only a job counts as one. */
+export type CentralOutcome = { readonly key: string; readonly endedAt: string | null } & (
+  | { readonly kind: "job"; readonly one: CentralJob }
+  | { readonly kind: "planted"; readonly run: PlantedRun }
+  | { readonly kind: "trial"; readonly trial: RuleTrial }
+);
+
+/** What ended, the newest first. What never began or said nothing is left out. */
+export function centralOutcomes(
+  done: ReadonlyArray<CentralJob>,
+  factory: FactoryState | null,
+): ReadonlyArray<CentralOutcome> {
+  const { plantedRuns, ruleTrials } = factory ?? EMPTY_FACTORY;
+  const outcomes: ReadonlyArray<CentralOutcome> = [
+    ...done.map((one) => ({
+      kind: "job" as const,
+      key: one.key,
+      endedAt: one.job.endedAt ?? null,
+      one,
+    })),
+    ...plantedRuns.flatMap((run) =>
+      isPlantedRunOver(run) && (plantedCount(run).decided > 0 || run.status === "base-fails")
+        ? [{ kind: "planted" as const, key: `planted:${run.id}`, endedAt: run.endedAt, run }]
+        : [],
+    ),
+    ...ruleTrials.flatMap((trial) =>
+      isRuleTrialOver(trial) && trial.tasks.length > 0
+        ? [{ kind: "trial" as const, key: `trial:${trial.id}`, endedAt: trial.endedAt, trial }]
+        : [],
+    ),
+  ];
+  const dateOf = (outcome: CentralOutcome) =>
+    outcome.kind === "job" ? endOf(outcome.one) : (outcome.endedAt ?? "");
+  return [...outcomes].sort((left, right) => dateOf(right).localeCompare(dateOf(left)));
+}
+
+export interface CentralResults {
+  readonly today: ReadonlyArray<CentralOutcome>;
+  readonly yesterday: ReadonlyArray<CentralOutcome>;
+  readonly earlier: ReadonlyArray<CentralOutcome>;
+}
+
+/** By the user's own days. What has no end's date is never said to be of today. */
+export function centralResults(done: ReadonlyArray<CentralOutcome>, now: Date): CentralResults {
   const startOfDay = (back: number) =>
     new Date(now.getFullYear(), now.getMonth(), now.getDate() - back).getTime();
   const [today, yesterday] = [startOfDay(0), startOfDay(1)];
-  const dayOf = ({ job }: CentralJob) => {
-    const at = job.endedAt === undefined ? Number.NEGATIVE_INFINITY : Date.parse(job.endedAt);
+  const dayOf = ({ endedAt }: CentralOutcome) => {
+    const at = endedAt === null ? Number.NEGATIVE_INFINITY : Date.parse(endedAt);
     return at >= today ? "today" : at >= yesterday ? "yesterday" : "earlier";
   };
   return {

@@ -1,5 +1,6 @@
 import type { ScopedProjectRef } from "@t3tools/contracts/environment";
 import {
+  GATEKEEPER_CHECK_NAME_MAX_LENGTH,
   GATEKEEPER_MAX_CHECKS,
   GATEKEEPER_MAX_MINUTES,
   type GatekeeperCheck,
@@ -124,8 +125,16 @@ function GatekeeperForm(props: {
   const [confirmed, setConfirmed] = useState(config?.enabled === true);
   const isOn = config?.enabled === true;
   const waiting = queue?.changes.length ?? 0;
-  const checks = rows.flatMap(({ command, minutes }) =>
-    command.trim() === "" ? [] : [{ command: command.trim(), minutes }],
+  const checks = rows.flatMap(({ command, minutes, name }) =>
+    command.trim() === ""
+      ? []
+      : [
+          {
+            command: command.trim(),
+            minutes,
+            ...(name?.trim() ? { name: name.trim() } : {}),
+          },
+        ],
   );
   const suggestions = suggestion.checks.filter(
     (command) => !checks.some((check) => check.command === command),
@@ -141,7 +150,8 @@ function GatekeeperForm(props: {
     setNextKey(nextKey + 1);
   };
   const change = (key: number, next: Partial<GatekeeperCheck>) => {
-    setConfirmed(false);
+    // A name changes nothing of what runs.
+    if (next.command !== undefined || next.minutes !== undefined) setConfirmed(false);
     setRows((current) => current.map((row) => (row.key === key ? { ...row, ...next } : row)));
   };
   const save = async (enabled: boolean) => {
@@ -238,6 +248,7 @@ function GatekeeperForm(props: {
                 key={row.key}
                 label={gt`Check ${{ index: index + 1 }}`}
                 value={row}
+                isNamed
                 onChange={(next) => change(row.key, next)}
                 onRemove={() => {
                   setConfirmed(false);
@@ -344,13 +355,28 @@ function GatekeeperForm(props: {
 function CommandRow(props: {
   readonly label: string;
   readonly value: GatekeeperCheck;
+  /** It can have a name that the board shows in place of the command. */
+  readonly isNamed?: boolean;
   readonly onChange: (next: Partial<GatekeeperCheck>) => void;
   readonly onRemove?: () => void;
 }) {
   const gt = useGT();
   const { label, value } = props;
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2">
+      {props.isNamed ? (
+        <div className="w-full sm:w-36">
+          <Input
+            dir="auto"
+            size="sm"
+            aria-label={gt`Name of ${{ label }}, optional`}
+            placeholder={gt`Name (optional)`}
+            maxLength={GATEKEEPER_CHECK_NAME_MAX_LENGTH}
+            value={value.name ?? ""}
+            onChange={(event) => props.onChange({ name: event.target.value })}
+          />
+        </div>
+      ) : null}
       <div className="min-w-0 flex-1">
         <Input
           dir="ltr"

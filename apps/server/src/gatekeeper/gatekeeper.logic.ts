@@ -2,6 +2,7 @@ import {
   GATEKEEPER_BATCH_SIZE,
   type GatekeeperBatchId,
   type GatekeeperChangeId,
+  type GatekeeperCheckRecord,
   type GatekeeperConfig,
   type GatekeeperConfigureInput,
   GATEKEEPER_ROLE,
@@ -138,6 +139,56 @@ export function needsConfirmation(
   const next = commands(input);
   return next.some((command, index) => command !== "" && command !== known[index]);
 }
+
+const RECORDED_OUTPUT_MAX_CHARS = 2_000;
+const RECORDED_COMMANDS = 20;
+
+/** Keeps the last real result of each command, so what did not run hides nothing. */
+export function recordChecks(
+  data: GatekeeperData,
+  projectId: ProjectId,
+  results: ReadonlyArray<CheckResult>,
+  round: Pick<GatekeeperCheckRecord["results"][number], "at" | "source">,
+): GatekeeperData {
+  const real = results.filter(({ outcome }) => outcome !== "not-run");
+  if (real.length === 0) return data;
+  const id = `checks:${projectId}`;
+  const known = data.checkRecords.find((record) => record.id === id)?.results ?? [];
+  const fresh = new Set(real.map(({ command }) => command));
+  return {
+    ...data,
+    checkRecords: [
+      ...data.checkRecords.filter((record) => record.id !== id),
+      {
+        id,
+        projectId,
+        results: [
+          ...known.filter(({ command }) => !fresh.has(command)),
+          ...real.map((result) => ({
+            ...result,
+            output:
+              result.outcome === "passed" ? "" : result.output.slice(-RECORDED_OUTPUT_MAX_CHARS),
+            ...round,
+          })),
+        ].slice(-RECORDED_COMMANDS),
+      },
+    ],
+  };
+}
+
+/** Whether a batch checked with `before` still holds: a new name changes nothing. */
+export const checksTheSame = (
+  before: GatekeeperConfig | undefined,
+  next: Pick<GatekeeperConfig, "branch" | "prepare" | "checks">,
+): boolean => {
+  const what = (config: typeof next) =>
+    [config.prepare, ...config.checks].map((check) => check && `${check.minutes} ${check.command}`);
+  return (
+    before !== undefined &&
+    before.branch === next.branch &&
+    JSON.stringify(what(before)) === JSON.stringify(what(next))
+  );
+};
 
 const COMMAND_FILES =
   /(?:^|\/)(?:package\.json|Makefile|[Jj]ustfile|Taskfile\.ya?ml|turbo\.json|nx\.json|vite\.config\.\w+|vitest\.config\.\w+|jest\.config\.\w+|pyproject\.toml|tox\.ini|Cargo\.toml|build\.rs|build\.gradle(?:\.kts)?|pom\.xml)$|^scripts\//;

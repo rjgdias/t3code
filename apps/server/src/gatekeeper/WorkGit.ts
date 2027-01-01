@@ -119,6 +119,33 @@ export class WorkGit extends Context.Service<
       to: string,
     ) => Effect.Effect<ReadonlyArray<string>, WorkGitError>;
     readonly fileExists: (cwd: string, commit: string, file: string) => Effect.Effect<boolean>;
+    /** The text of a file in a commit. Null when it is not there, too big or no text. */
+    readonly readFile: (
+      cwd: string,
+      commit: string,
+      file: string,
+    ) => Effect.Effect<string | null, WorkGitError>;
+    readonly files: (
+      cwd: string,
+      commit: string,
+    ) => Effect.Effect<ReadonlyArray<string>, WorkGitError>;
+    /** The newest commits of a branch first, without those its merges brought in. */
+    readonly history: (
+      cwd: string,
+      commit: string,
+      count: number,
+    ) => Effect.Effect<ReadonlyArray<string>, WorkGitError>;
+    /** The lines of `to` that `from` has not, by file. */
+    readonly changedLines: (
+      cwd: string,
+      from: string,
+      to: string,
+    ) => Effect.Effect<ReadonlyMap<string, ReadonlySet<number>>, WorkGitError>;
+    /** Those of `files` that Git is told to ignore, or that are marked as made by a program. */
+    readonly notWritten: (
+      folder: string,
+      files: ReadonlyArray<string>,
+    ) => Effect.Effect<ReadonlySet<string>, WorkGitError>;
     /** Writes the files of a commit into a plain folder without any history. */
     readonly exportTree: (
       cwd: string,
@@ -170,6 +197,38 @@ export class WorkGit extends Context.Service<
 const lines = (text: string) => text.split(/\r?\n/).filter((line) => line !== "");
 const zeroed = (text: string) => text.split("\0").filter((part) => part !== "");
 const samePath = (left: string, right: string) => left.toLowerCase() === right.toLowerCase();
+
+/** What everything is new against, for a repository without an older commit. */
+export const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+const FILE_MAX_BYTES = 200 * 1024;
+const DIFF_LINES_MAX_BYTES = 8 * 1024 * 1024;
+const FILE_LIST_MAX_BYTES = 8 * 1024 * 1024;
+
+/** The new lines that `git diff -U0` names, by file. */
+export function linesOfDiff(diff: string): ReadonlyMap<string, ReadonlySet<number>> {
+  const found = new Map<string, Set<number>>();
+  let current: Set<number> | null = null;
+  let left = 0;
+  for (const line of diff.split("\n")) {
+    // A changed line can look like a header of the diff.
+    if (left > 0 && /^[-+\\]/.test(line)) {
+      if (!line.startsWith("\\")) left -= 1;
+      continue;
+    }
+    if (line.startsWith("+++ ")) {
+      const name = /^\+\+\+ b\/(.*?)\t?$/.exec(line)?.[1];
+      current = name === undefined ? null : new Set();
+      if (name !== undefined) found.set(name, current!);
+      continue;
+    }
+    const hunk = /^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(line);
+    if (hunk === null) continue;
+    const added = Number(hunk[3] ?? 1);
+    left = added + Number(hunk[1] ?? 1);
+    for (let index = 0; index < added; index += 1) current?.add(Number(hunk[2]) + index);
+  }
+  return found;
+}
 
 /** Names that say nothing: neither the job, nor the teammate, nor which of two it is. */
 export const neutralName = (key: string) =>
@@ -446,6 +505,85 @@ const make = Effect.gen(function* () {
   const fileExists: WorkGit["Service"]["fileExists"] = (cwd, commit, file) =>
     succeeds(cwd, ["cat-file", "-e", `${commit}:${file}`]);
 
+  const readFile: WorkGit["Service"]["readFile"] = (cwd, commit, file) =>
+    git(cwd, ["cat-file", "blob", `${commit}:${file}`], {
+      allowNonZeroExit: true,
+      maxOutputBytes: FILE_MAX_BYTES,
+      appendTruncationMarker: true,
+      stopAtOutputLimit: true,
+    }).pipe(
+      Effect.map(({ exitCode, stdout, stdoutTruncated }) =>
+        exitCode !== 0 || stdoutTruncated || stdout.includes("\0") ? null : stdout,
+      ),
+    );
+
+  const files: WorkGit["Service"]["files"] = (cwd, commit) =>
+    git(cwd, ["ls-tree", "-r", "--name-only", "-z", commit], {
+      maxOutputBytes: DIFF_LINES_MAX_BYTES,
+    }).pipe(Effect.map(({ stdout }) => zeroed(stdout)));
+
+  const history: WorkGit["Service"]["history"] = (cwd, commit, count) =>
+    text(cwd, ["rev-list", "--first-parent", `--max-count=${count}`, commit]).pipe(
+      Effect.map(lines),
+    );
+
+  const changedLines: WorkGit["Service"]["changedLines"] = (cwd, from, to) =>
+    git(
+      cwd,
+      [
+        "-c",
+        "core.quotePath=false",
+        "diff",
+        "-U0",
+        "--no-color",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--no-renames",
+        "--src-prefix=a/",
+        "--dst-prefix=b/",
+        from,
+        to,
+      ],
+      {
+        maxOutputBytes: DIFF_LINES_MAX_BYTES,
+        appendTruncationMarker: true,
+        stopAtOutputLimit: true,
+      },
+    ).pipe(Effect.map(({ stdout }) => linesOfDiff(stdout)));
+
+  const notWritten: WorkGit["Service"]["notWritten"] = Effect.fn("WorkGit.notWritten")(
+    function* (folder, names) {
+      if (names.length === 0) return new Set<string>();
+      // By stdin: on Windows a command line only holds the names of a few hundred files.
+      const ignored = yield* git(folder, ["check-ignore", "--no-index", "-z", "--stdin"], {
+        // ./ keeps a name that begins with : from being read as a pattern.
+        stdin: names.map((name) => `./${name}\0`).join(""),
+        maxOutputBytes: FILE_LIST_MAX_BYTES,
+        allowNonZeroExit: true,
+      });
+      // It answers 1 when none is ignored.
+      if (ignored.exitCode > 1) {
+        return yield* new WorkGitError({ detail: "Git could not check-ignore." });
+      }
+      const marked = yield* git(
+        folder,
+        ["check-attr", "-z", "--stdin", "linguist-generated", "linguist-vendored"],
+        {
+          stdin: names.map((name) => `${name}\0`).join(""),
+          maxOutputBytes: FILE_LIST_MAX_BYTES,
+        },
+      );
+      const attributes = marked.stdout.split("\0");
+      const made = attributes.flatMap((name, index) =>
+        index % 3 === 0 &&
+        !["", "unspecified", "unset", "false"].includes(attributes[index + 2] ?? "")
+          ? [name]
+          : [],
+      );
+      return new Set([...zeroed(ignored.stdout).map((name) => name.slice(2)), ...made]);
+    },
+  );
+
   const removeFolder: WorkGit["Service"]["removeFolder"] = (cwd, folder) =>
     driver
       .removeWorktree({ cwd, path: folder, force: true })
@@ -568,6 +706,11 @@ const make = Effect.gen(function* () {
     diff,
     changedFiles,
     fileExists,
+    readFile,
+    files,
+    history,
+    changedLines,
+    notWritten,
     exportTree,
     startRepository,
     removeFolder,

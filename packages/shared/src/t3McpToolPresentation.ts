@@ -494,6 +494,10 @@ const T3_MCP_TOOL_DEFINITIONS = {
     ["Suggest", "Suggesting", "Suggested", "project rules"],
     "project-rules-suggest",
   ),
+  t3_rule_trial_suggest: tool(
+    ["Suggest", "Suggesting", "Suggested", "trying a rule"],
+    "project-rules-suggest",
+  ),
   t3_widget_delete: tool(
     ["Delete", "Deleting", "Deleted", "a Home Screen widget"],
     "widget-delete",

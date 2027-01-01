@@ -27,6 +27,8 @@ import type {
   MaestroPairDecideInput,
   MaestroPairDiscardInput,
 } from "@t3tools/contracts/maestroPair";
+import type { PlantedActInput } from "@t3tools/contracts/plantedDefects";
+import type { RuleTrialActInput, RuleTrialDecideInput } from "@t3tools/contracts/ruleTrial";
 import type { TeamProposalDecideInput } from "@t3tools/contracts/teamProposal";
 import * as Atom from "effect/reactivity/Atom";
 import * as Schema from "effect/Schema";
@@ -53,6 +55,13 @@ export const useFactorySupported = (environmentId: EnvironmentId): boolean =>
   useAtomValue(
     environmentServerConfigsAtom,
     (configs) => configs.get(environmentId)?.environment.capabilities.teamFactory === true,
+  );
+
+/** An older server cannot try its checks or a rule, so neither step shows. */
+export const useTeamQualitySupported = (environmentId: EnvironmentId): boolean =>
+  useAtomValue(
+    environmentServerConfigsAtom,
+    (configs) => configs.get(environmentId)?.environment.capabilities.teamQuality === true,
   );
 
 export function useProjectQueues(environmentId: EnvironmentId): ReadonlyArray<ProjectQueue> {
@@ -102,6 +111,13 @@ export function useFactoryActions(environmentId: EnvironmentId) {
   const configure = useAtomCommand(serverEnvironment.configureGatekeeper, quiet);
   const batch = useAtomCommand(serverEnvironment.decideGatekeeperBatch, quiet);
   const change = useAtomCommand(serverEnvironment.actOnGatekeeperChange, quiet);
+  const planted = useAtomCommand(serverEnvironment.actOnPlantedDefects, quiet);
+  const trial = useAtomCommand(serverEnvironment.actOnRuleTrial, quiet);
+  const trialChoice = useAtomCommand(serverEnvironment.decideRuleTrial, quiet);
+  // It writes a note, which not everyone who can operate may do.
+  const canDecideTrial = useAtomValue(
+    serverEnvironment.decideRuleTrial.permissionAtom(environmentId),
+  );
 
   /** Whether the server has it. A toast says why not. */
   const run = async (send: () => Promise<AtomCommandResult<unknown, unknown>>) => {
@@ -128,6 +144,7 @@ export function useFactoryActions(environmentId: EnvironmentId) {
   return {
     connected,
     canOperate,
+    canDecideTrial: canOperate && canDecideTrial,
     disabled: busy || !connected,
     setJobMode: (input: MaestroSetJobModeInput) => run(() => setMode({ environmentId, input })),
     decideProposal: (input: TeamProposalDecideInput) =>
@@ -140,5 +157,8 @@ export function useFactoryActions(environmentId: EnvironmentId) {
     decideBatch: (input: GatekeeperDecideInput) => run(() => batch({ environmentId, input })),
     actOnChange: (input: GatekeeperChangeActionInput) =>
       run(() => change({ environmentId, input })),
+    actOnPlanted: (input: PlantedActInput) => run(() => planted({ environmentId, input })),
+    actOnTrial: (input: RuleTrialActInput) => run(() => trial({ environmentId, input })),
+    decideTrial: (input: RuleTrialDecideInput) => run(() => trialChoice({ environmentId, input })),
   };
 }

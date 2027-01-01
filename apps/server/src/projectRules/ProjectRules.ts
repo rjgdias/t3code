@@ -58,6 +58,23 @@ const fileKey = (path: string) => nameKey(path.slice(path.lastIndexOf("/") + 1))
 
 const onOneLine = (text: string) => text.replaceAll(/\s+/g, " ").trim();
 
+/** A note with one more line. Without a note yet, it begins with its title. */
+export const withRule = (contents: string | null, title: string, line: string) => {
+  const before = (contents ?? `# ${title}\n`).trimEnd();
+  // A list goes on without a gap. After anything else, Markdown needs one.
+  const gap = /(?:^|\n)[-*] [^\n]*$/.test(before) ? "\n" : "\n\n";
+  return `${before}${gap}${line}\n`;
+};
+
+export interface PrinciplesNote {
+  /** Null while the project has no such note. */
+  readonly path: string | null;
+  readonly contents: string | null;
+  readonly revision: string | null;
+  /** What a new note is headed with. */
+  readonly title: string;
+}
+
 const failed = (reason: ProjectRulesError["reason"], message: string, cause?: unknown) =>
   new ProjectRulesError({ reason, message, ...(cause === undefined ? {} : { cause }) });
 
@@ -84,6 +101,21 @@ export class ProjectRules extends Context.Service<
     /** The rules block of a turn. Never fails: an agent works without the rules too. */
     readonly instructionsFor: (projectId: ProjectId) => Effect.Effect<string>;
     readonly maestroInstructions: Effect.Effect<string>;
+    readonly principles: (projectId: ProjectId) => Effect.Effect<PrinciplesNote, ProjectRulesError>;
+    /**
+     * The rules block as it would be with other principles, whole. Null when they are too long for
+     * that. It fails where `instructionsFor` falls back, so nobody takes it for the real one.
+     */
+    readonly instructionsWith: (
+      projectId: ProjectId,
+      principles: string | null,
+    ) => Effect.Effect<string | null, ProjectRulesError>;
+    /** For people only. Writes the note if it is still the one with `revision`. */
+    readonly writePrinciples: (input: {
+      readonly projectId: ProjectId;
+      readonly contents: string;
+      readonly revision: string | null;
+    }) => Effect.Effect<void, ProjectRulesError | SecondBrainError>;
   }
 >()("t3/projectRules/ProjectRules") {}
 
@@ -101,6 +133,9 @@ const make = Effect.gen(function* () {
     if (Option.isNone(shell)) return yield* failed("not-found", "This project no longer exists.");
     return shell.value.title;
   });
+
+  const headingOf = (projectId: ProjectId, kind: ProjectRuleKind) =>
+    Effect.map(titleOf(projectId), (title) => `${PROJECT_RULE_TITLES[kind]}: ${onOneLine(title)}`);
 
   const readFolder = (folder: string) => brain.readFolder(folder, FOLDER_NOTE_LIMIT);
 
@@ -325,16 +360,10 @@ const make = Effect.gen(function* () {
       const current = (yield* rulesIn(folder)).rules.find((rule) => rule.kind === kind)?.note;
       if (current?.contents === null) return problem("failed");
       const line = `- **${onOneLine(question.question)}** ${onOneLine(question.answer ?? "")}`;
-      const before =
-        current === undefined
-          ? `# ${PROJECT_RULE_TITLES[kind]}: ${onOneLine(yield* titleOf(projectId))}\n`
-          : current.contents.trimEnd();
-      // A list goes on without a gap. After anything else, Markdown needs one.
-      const gap = /(?:^|\n)[-*] [^\n]*$/.test(before) ? "\n" : "\n\n";
       return yield* brain
         .suggest({
           path: current?.path ?? path,
-          contents: `${before.trimEnd()}${gap}${line}\n`,
+          contents: withRule(current?.contents ?? null, yield* headingOf(projectId, kind), line),
           ...(current === undefined ? {} : { revision: current.revision }),
           reason: onOneLine(question.question),
           source: { kind: "user" },
@@ -414,7 +443,77 @@ const make = Effect.gen(function* () {
     }),
   ).pipe(Effect.withSpan("ProjectRules.maestroInstructions"));
 
+  /** The notes as they are on disk. Any doubt is a failure here. */
+  const readRules = Effect.fn("ProjectRules.readRules")(function* (projectId: ProjectId) {
+    const folder = yield* boundFolder(projectId);
+    if (folder === null) return [];
+    const { state, rules } = yield* rulesIn(folder).pipe(
+      Effect.mapError((cause) => failed("folder", "The notes folder cannot be read.", cause)),
+    );
+    if (state !== "ready" && state !== "not-created") {
+      return yield* failed("folder", "The notes folder cannot be read.");
+    }
+    if (rules.some(({ note }) => memoryNote(note).excluded !== undefined)) {
+      return yield* failed(
+        "folder",
+        "A note of rules cannot be read, or looks like it holds a password or key.",
+      );
+    }
+    return rules;
+  });
+
+  const principles: ProjectRules["Service"]["principles"] = Effect.fn("ProjectRules.principles")(
+    function* (projectId) {
+      const note = (yield* readRules(projectId)).find(({ kind }) => kind === "principles")?.note;
+      return {
+        path: note?.path ?? null,
+        contents: note?.contents ?? null,
+        revision: note?.revision ?? null,
+        title: yield* headingOf(projectId, "principles"),
+      };
+    },
+  );
+
+  const instructionsWith: ProjectRules["Service"]["instructionsWith"] = Effect.fn(
+    "ProjectRules.instructionsWith",
+  )(function* (projectId, contents) {
+    const rules = yield* readRules(projectId);
+    const own = rules.find(({ kind }) => kind === "principles")?.note;
+    const note = {
+      path: own?.path ?? PROJECT_RULE_FILES.principles,
+      contents: contents ?? "",
+      revision: "",
+      modifiedAt: 0,
+    };
+    if (memoryNote(note).excluded !== undefined) {
+      return yield* failed("folder", "This text looks like it holds a password or key.");
+    }
+    const composed = composeMemory(
+      [
+        ...(contents === null ? [] : [note]),
+        ...rules.flatMap((rule) => (rule.kind === "principles" ? [] : [rule.note])),
+      ],
+      false,
+      PROJECT_RULES_NOTES_MAX_BYTES,
+    );
+    return composed.mode === "index" ? null : projectRulesInstructions(composed);
+  });
+
+  const writePrinciples: ProjectRules["Service"]["writePrinciples"] = Effect.fn(
+    "ProjectRules.writePrinciples",
+  )(function* ({ projectId, contents, revision }) {
+    const folder = yield* settleFolder(projectId, null);
+    const path =
+      (yield* principles(projectId)).path ?? `${folder}/${PROJECT_RULE_FILES.principles}`;
+    yield* revision === null
+      ? brain.create({ path, contents })
+      : brain.save({ path, contents, revision });
+  });
+
   return ProjectRules.of({
+    principles,
+    instructionsWith,
+    writePrinciples,
     stateOf,
     setFolder,
     suggest,

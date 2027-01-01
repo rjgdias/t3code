@@ -19,6 +19,16 @@ export const BLIND_REVIEW_TEXT_MAX_CHARS = 1_000;
 export const MaestroPairId = TrimmedNonEmptyString.pipe(Schema.brand("MaestroPairId"));
 export type MaestroPairId = typeof MaestroPairId.Type;
 
+/** Why a job ended, as T3 Code words it. Clients match these to show them in the user's language. */
+export const PAIR_PROBLEMS = {
+  stopped: "The turn was stopped before it finished.",
+  failed: "The turn failed.",
+  unchanged: "The folder holds no change.",
+  unanswered: "The review ended without an answer.",
+  deleted: "The conversation was deleted.",
+  unknown: "This job could not go on.",
+} as const;
+
 /** One command that was run on a version. */
 export const CheckResult = Schema.Struct({
   command: Schema.String,
@@ -99,11 +109,14 @@ export const MaestroPairPhase = Schema.Literals([
 ]);
 export type MaestroPairPhase = typeof MaestroPairPhase.Type;
 
-/** One job that runs in its own copy of the project, by one teammate or by two. */
+/** One job that runs in its own copy of the project, by one teammate or by two versions of it. */
 export const MaestroPair = Schema.Struct({
   id: MaestroPairId,
-  /** `solo`: one teammate in its own folder, for the gatekeeper. Nobody reviews it blind. */
-  kind: Schema.Literals(["pair", "solo"]),
+  /**
+   * `solo`: one teammate in its own folder, for the gatekeeper. Nobody reviews it blind.
+   * `trial`: one task of a rule's trial. Version 1 has the rule. Nothing of it is ever delivered.
+   */
+  kind: Schema.Literals(["pair", "solo", "trial"]),
   planId: MaestroPlanId,
   jobId: TrimmedNonEmptyString,
   title: Schema.String,

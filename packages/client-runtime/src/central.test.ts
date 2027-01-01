@@ -13,6 +13,7 @@ import {
   centralBoardWaiting,
   centralItems,
   centralJobs,
+  centralOutcomes,
   centralResults,
   centralSummary,
   centralTeamMap,
@@ -54,6 +55,8 @@ const request = (id: string, reason: string) =>
     updatedAt: "1",
   }) as unknown as TeammateRequest;
 
+const missed = (coverRequestedAt: string | null) => ({ outcome: "missed", coverRequestedAt });
+
 it("lists each thing that waits for the user once, the oldest first", () => {
   const items = centralItems({
     state: state(
@@ -74,6 +77,8 @@ it("lists each thing that waits for the user once, the oldest first", () => {
       { id: "s", threadId: "main-bia", path: "Colegas/Bia/a.md", createdAt: "6" },
       { id: "t", threadId: "else", path: "Regras/App/metas.md", createdAt: "7" },
       { id: "u", threadId: "else", path: "Diario/a.md", createdAt: "0" },
+      // On trial, where it is answered.
+      { id: "k", threadId: "else", path: "Regras/App/principios.md", createdAt: "0" },
     ] as unknown as ReadonlyArray<SecondBrainSuggestion>,
     factory: {
       ...EMPTY_FACTORY,
@@ -94,6 +99,32 @@ it("lists each thing that waits for the user once, the oldest first", () => {
         { id: "c", status: "in-batch", updatedAt: "0" },
         { id: "d", status: "blocked", updatedAt: "92" },
       ],
+      plantedRuns: [
+        // The next one answers for it.
+        {
+          id: "k",
+          projectId: "1",
+          status: "done",
+          defects: [missed(null)],
+          dismissedAt: null,
+          endedAt: "1",
+        },
+        {
+          id: "m",
+          projectId: "1",
+          status: "done",
+          defects: [missed(null)],
+          dismissedAt: null,
+          endedAt: "94",
+        },
+        // Asked for tests, and put aside.
+        { id: "n", status: "done", defects: [missed("1")], dismissedAt: null, endedAt: "0" },
+        { id: "l", status: "done", defects: [missed(null)], dismissedAt: "1", endedAt: "0" },
+      ],
+      ruleTrials: [
+        { id: "i", status: "ready", suggestionId: null, endedAt: "95" },
+        { id: "j", status: "running", suggestionId: "k", endedAt: null },
+      ],
     } as unknown as FactoryState,
   });
   expect(items.map(({ key }) => key)).toEqual([
@@ -110,6 +141,8 @@ it("lists each thing that waits for the user once, the oldest first", () => {
     "delivery:x",
     "change:d",
     "delivery:z",
+    "planted:m",
+    "trial:i",
   ]);
 });
 
@@ -148,11 +181,26 @@ it("puts every job in one group, and counts only ends it knows the date of", () 
   });
   expect(centralBoardWaiting(jobs)).toBe(2);
   expect(centralSummary(jobs, now.getTime())).toEqual({ done: 2, failed: 0, working: 1 });
-  const results = centralResults(board.done, now);
+  const results = centralResults(
+    centralOutcomes(board.done, {
+      ...EMPTY_FACTORY,
+      plantedRuns: [
+        // Stopped before any error was tried, so it says nothing.
+        { id: "x", status: "stopped", defects: [], endedAt: now.toISOString() },
+      ],
+      ruleTrials: [
+        { id: "y", status: "kept", result: "won", tasks: [{}], endedAt: now.toISOString() },
+        // A teammate suggested it, and the user turned it down.
+        { id: "z", status: "closed", result: null, tasks: [], endedAt: now.toISOString() },
+      ],
+    } as unknown as FactoryState),
+    now,
+  );
   expect([results.today, results.yesterday, results.earlier].map((day) => day.length)).toEqual([
-    1, 1, 1,
+    2, 1, 1,
   ]);
-  expect(results.earlier[0]!.job.id).toBe("c");
+  expect(results.today.map(({ kind }) => kind).toSorted()).toEqual(["job", "trial"]);
+  expect(results.earlier[0]).toMatchObject({ kind: "job", one: { job: { id: "c" } } });
 });
 
 const card = (

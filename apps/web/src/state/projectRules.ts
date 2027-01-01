@@ -19,6 +19,7 @@ import {
   type ProjectRulesQuestion,
   type ProjectRulesQuestionId,
   type ProjectRulesSetFolderInput,
+  type ProjectRulesUpdate,
 } from "@t3tools/contracts/projectRules";
 import * as Schema from "effect/Schema";
 import { msg, useGT, useMessages } from "gt-react";
@@ -33,6 +34,7 @@ import { useTeammates } from "./teammates";
 import { useAtomCommand } from "./use-atom-command";
 
 const NO_QUESTIONS: ReadonlyArray<ProjectRulesQuestion> = [];
+const NO_FOLDERS: NonNullable<ProjectRulesUpdate["folders"]> = [];
 
 /** Whether the rules can show here: an older server has none, and a session may not read notes. */
 export function useCanReadProjectRules(environmentId: EnvironmentId | null): boolean {
@@ -58,10 +60,25 @@ export function useProjectRules(environmentId: EnvironmentId | null, projectId: 
     readable,
     questions: query.data?.questions ?? NO_QUESTIONS,
     rules: query.data?.project ?? null,
+    folders: query.data?.folders ?? NO_FOLDERS,
     storageProblem: query.data?.storageProblem ?? null,
     loaded: query.data !== null,
     error: query.error,
   };
+}
+
+const pathKey = (path: string) => path.normalize("NFC").toLowerCase();
+
+/** The project whose folder of rules a note is in. Follows nothing without a note. */
+export function useProjectOfNote(
+  environmentId: EnvironmentId,
+  path: string | null,
+): ProjectId | null {
+  const { folders } = useProjectRules(path === null ? null : environmentId, null);
+  return path === null
+    ? null
+    : (folders.find(({ folder }) => pathKey(path).startsWith(`${pathKey(folder)}/`))?.projectId ??
+        null);
 }
 
 /** The questions a teammate asked in this conversation. Other threads follow nothing. */

@@ -366,7 +366,7 @@ export function CentralTeamMap(props: {
             ))}
             {sentences.length === 0 ? null : (
               <ul className="sr-only">
-                {sentences.map((sentence) => (
+                {[...new Set(sentences)].map((sentence) => (
                   <li key={sentence}>{sentence}</li>
                 ))}
               </ul>

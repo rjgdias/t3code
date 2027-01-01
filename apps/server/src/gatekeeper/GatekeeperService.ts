@@ -40,6 +40,7 @@ import * as WorkTurns from "../teammates/WorkTurns.ts";
 import * as CheckRunner from "./CheckRunner.ts";
 import {
   activeGate,
+  checksTheSame,
   commandFiles,
   failureOutput,
   leaveBatch,
@@ -47,6 +48,7 @@ import {
   nextBatch,
   nextProbe,
   probeKey,
+  recordChecks,
   returnMessage,
   type SetApart,
 } from "./gatekeeper.logic.ts";
@@ -458,17 +460,25 @@ const make = Effect.gen(function* () {
         }
         const key = probeKey(step.ids);
         seen.set(key, yield* work.resolve(folder, "HEAD"));
+        let at = yield* now;
         const results = yield* checks.run({
           folder,
           prepare: config.prepare,
           checks: config.checks,
+          onStart: Effect.map(now, (started) => {
+            at = started;
+          }),
         });
-        outputs.set(
-          key,
-          results.map((result) => ({
-            ...result,
-            output: CheckRunner.scrubPaths(result.output, [folder]),
-          })),
+        const shown = results.map((result) => ({
+          ...result,
+          output: CheckRunner.scrubPaths(result.output, [folder]),
+        }));
+        outputs.set(key, shown);
+        yield* store.modify((data) =>
+          Effect.succeed([
+            undefined,
+            recordChecks(data, first.projectId, shown, { at, source: "delivery" }),
+          ] as const),
         );
         passed.set(key, CheckRunner.allPassed(results));
         continue;
@@ -806,7 +816,7 @@ const make = Effect.gen(function* () {
         );
     }
     const updatedAt = yield* now;
-    yield* store.modify(
+    const isSame = yield* store.modify(
       Effect.fnUntraced(function* (data: GatekeeperData) {
         const before = data.configs.find(({ projectId }) => projectId === input.projectId);
         if (!input.confirmed && needsConfirmation(before, input)) {
@@ -823,8 +833,9 @@ const make = Effect.gen(function* () {
           checks: input.checks,
           updatedAt,
         };
+        const same = before?.enabled === next.enabled && checksTheSame(before, next);
         return [
-          undefined,
+          same,
           {
             ...data,
             configs: [
@@ -833,6 +844,7 @@ const make = Effect.gen(function* () {
             ],
             // What was checked with other commands or for another branch is checked again.
             batches: data.batches.map((batch) =>
+              !same &&
               batch.projectId === input.projectId &&
               (batch.status === "awaiting-yes" || batch.status === "checking")
                 ? { ...batch, status: "preparing" as const, updatedAt }
@@ -842,6 +854,7 @@ const make = Effect.gen(function* () {
         ] as const;
       }),
     );
+    if (isSame) return;
     // A check that runs with the old settings is worth nothing now.
     yield* FiberMap.remove(queues, input.projectId);
     yield* wake(input.projectId);

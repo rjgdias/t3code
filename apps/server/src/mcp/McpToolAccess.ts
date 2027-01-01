@@ -24,6 +24,7 @@ import {
 } from "../orchestration-v2/DispatchModeLimit.ts";
 import * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
 import * as PeerForwarding from "../peer/PeerForwarding.ts";
+import type { BlindRole } from "../teammates/PairStore.ts";
 import * as ToolFailures from "./ToolFailures.ts";
 import {
   assertFullAccessNamingLink,
@@ -512,29 +513,34 @@ const refusedToMaestro = new OrchestratorMcpFailure({
     "The Maestro cannot use this tool. Give work out with `t3_maestro_plan`, and read how it stands with `t3_maestro_status`. The user stops a plan with the button on its card.",
 });
 
+const BLIND_WRITER_TOOLS = [
+  "html_preview",
+  "html_render",
+  "preview_act",
+  "preview_dialog",
+  "preview_evaluate",
+  "preview_navigate",
+  "preview_open",
+  "preview_resize",
+  "preview_set_appearance",
+  "preview_snapshot",
+  "preview_status",
+  "preview_wait_for",
+  "send_to_user",
+  "t3_background_wait",
+];
+const BLIND_REVIEWER_TOOLS = ["send_to_user", "t3_blind_review_submit"];
+
 /**
  * All that a conversation may use while nobody in it may learn who else works on the same job. A
  * list of what is allowed, so a tool added later is refused until someone looks at it.
  */
-const ALLOWED_WHILE_BLIND: Record<"writer" | "reviewer", ReadonlySet<string>> = {
-  writer: new Set([
-    "html_preview",
-    "html_render",
-    "preview_act",
-    "preview_dialog",
-    "preview_evaluate",
-    "preview_navigate",
-    "preview_open",
-    "preview_resize",
-    "preview_set_appearance",
-    "preview_snapshot",
-    "preview_status",
-    "preview_wait_for",
-    "send_to_user",
-    "t3_background_wait",
-    "t3_note_read",
-  ]),
-  reviewer: new Set(["send_to_user", "t3_blind_review_submit", "t3_note_read"]),
+const ALLOWED_WHILE_BLIND: Record<BlindRole, ReadonlySet<string>> = {
+  writer: new Set(["t3_note_read", ...BLIND_WRITER_TOOLS]),
+  reviewer: new Set(["t3_note_read", ...BLIND_REVIEWER_TOOLS]),
+  // In the notes they could read the rule that is on trial.
+  "trial-writer": new Set(BLIND_WRITER_TOOLS),
+  "trial-reviewer": new Set(BLIND_REVIEWER_TOOLS),
 };
 
 const refusedWhileBlind = new OrchestratorMcpFailure({

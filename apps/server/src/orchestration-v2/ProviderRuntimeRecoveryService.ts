@@ -37,6 +37,7 @@ import {
   restartContinuationBlocked,
   restartContinuationRun,
   restartStopRequested,
+  SERVER_RECOVERY_SIGNAL,
 } from "./RestartContinuation.ts";
 import {
   isBufferedProviderNotification,
@@ -1037,7 +1038,10 @@ export const make = Effect.gen(function* () {
                   message: `The server ${trigger === "startup" ? "restarted" : "shut down"} during worktree setup.`,
                 }
               : {
-                  id: ids.derive.runSignalTurnItem({ runId: run.id, signal: "server-recovery" }),
+                  id: ids.derive.runSignalTurnItem({
+                    runId: run.id,
+                    signal: SERVER_RECOVERY_SIGNAL,
+                  }),
                   type: "system_notice" as const,
                   status: "completed" as const,
                   title: trigger === "startup" ? "Server restarted" : "Server shut down",

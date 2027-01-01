@@ -1,13 +1,22 @@
 import type { CheckResult } from "@t3tools/contracts/maestroPair";
-import { T, useGT, useLocale, useMessages } from "gt-react";
+import { T, useLocale, useMessages } from "gt-react";
 import { ChevronDownIcon } from "lucide-react";
 import { useId, useState } from "react";
 
 import { cn } from "../../lib/utils";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { CheckOutput } from "./CheckOutput";
 import { CHECK_OUTCOMES } from "./factoryText";
 
 /** The commands that ran on a version or a batch. What one printed unfolds from its row. */
-export function CheckList({ checks }: { readonly checks: ReadonlyArray<CheckResult> }) {
+export function CheckList({
+  checks,
+  names,
+}: {
+  readonly checks: ReadonlyArray<CheckResult>;
+  /** What the user calls each command. */
+  readonly names?: ReadonlyMap<string, string>;
+}) {
   return checks.length === 0 ? (
     <p className="text-xs text-muted-foreground">
       <T>No command was run on it.</T>
@@ -15,14 +24,19 @@ export function CheckList({ checks }: { readonly checks: ReadonlyArray<CheckResu
   ) : (
     <ul className="space-y-0.5">
       {checks.map((check) => (
-        <CheckRow key={check.command} check={check} />
+        <CheckRow key={check.command} check={check} name={names?.get(check.command)} />
       ))}
     </ul>
   );
 }
 
-function CheckRow({ check }: { readonly check: CheckResult }) {
-  const gt = useGT();
+function CheckRow({
+  check,
+  name,
+}: {
+  readonly check: CheckResult;
+  readonly name: string | undefined;
+}) {
   const m = useMessages();
   const locale = useLocale();
   const id = useId();
@@ -46,9 +60,24 @@ function CheckRow({ check }: { readonly check: CheckResult }) {
   const content = (
     <>
       <look.icon aria-hidden className={cn("size-3.5 shrink-0", look.color)} />
-      <span dir="ltr" className="min-w-0 flex-1 truncate text-start font-mono">
-        {check.command}
-      </span>
+      {name === undefined ? (
+        <span dir="ltr" className="min-w-0 flex-1 truncate text-start font-mono">
+          {check.command}
+        </span>
+      ) : (
+        <Tooltip>
+          <TooltipTrigger
+            render={<span dir="auto" className="min-w-0 flex-1 truncate text-start" />}
+          >
+            {name}
+          </TooltipTrigger>
+          <TooltipPopup>
+            <span dir="ltr" className="font-mono wrap-anywhere">
+              {check.command}
+            </span>
+          </TooltipPopup>
+        </Tooltip>
+      )}
       <span className={cn("shrink-0", look.color)}>{m(label)}</span>
       {check.outcome === "not-run" ? null : (
         <span className="shrink-0 text-muted-foreground tabular-nums">{duration}</span>
@@ -78,21 +107,7 @@ function CheckRow({ check }: { readonly check: CheckResult }) {
           />
         </button>
       )}
-      {open ? (
-        <pre
-          id={id}
-          dir="ltr"
-          tabIndex={0}
-          aria-label={gt`What ${{ command: check.command }} printed`}
-          // What went wrong is at the end.
-          ref={(element) => {
-            if (element !== null) element.scrollTop = element.scrollHeight;
-          }}
-          className="my-1 max-h-60 overflow-auto rounded-md bg-muted p-2.5 font-mono text-xs whitespace-pre-wrap wrap-anywhere outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-        >
-          {check.output}
-        </pre>
-      ) : null}
+      {open ? <CheckOutput id={id} command={check.command} output={check.output} /> : null}
     </li>
   );
 }

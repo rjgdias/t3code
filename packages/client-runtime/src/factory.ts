@@ -4,6 +4,7 @@ import {
   GATEKEEPER_ROLE,
   type GatekeeperBatch,
   type GatekeeperChange,
+  type GatekeeperCheckRecord,
   type GatekeeperConfig,
   type GatekeeperDelivery,
   isGatekeeperBatchOver,
@@ -14,6 +15,8 @@ import {
   type MaestroPair,
   type PairVersion,
 } from "@t3tools/contracts/maestroPair";
+import { isPlantedRunOver, type PlantedRun } from "@t3tools/contracts/plantedDefects";
+import { isRuleTrialOver, type RuleTrial } from "@t3tools/contracts/ruleTrial";
 import type { TeamProposal } from "@t3tools/contracts/teamProposal";
 import type {
   Teammate,
@@ -32,6 +35,10 @@ export interface FactoryState {
   readonly changes: ReadonlyArray<GatekeeperChange>;
   readonly batches: ReadonlyArray<GatekeeperBatch>;
   readonly deliveries: ReadonlyArray<GatekeeperDelivery>;
+  /** One per project: how each of its checks went the last time it really ran. */
+  readonly checkRecords: ReadonlyArray<GatekeeperCheckRecord>;
+  readonly plantedRuns: ReadonlyArray<PlantedRun>;
+  readonly ruleTrials: ReadonlyArray<RuleTrial>;
   readonly storageProblem: TeammateStorageProblem | null;
 }
 
@@ -48,6 +55,9 @@ export const EMPTY_FACTORY: FactoryState = {
   changes: [],
   batches: [],
   deliveries: [],
+  checkRecords: [],
+  plantedRuns: [],
+  ruleTrials: [],
   storageProblem: null,
 };
 
@@ -81,6 +91,9 @@ export function foldFactory(current: FactoryState | null, update: FactoryUpdate)
     changes: merge(before.changes, update.changes, byId, byCreation),
     batches: merge(before.batches, update.batches, byId, byCreation),
     deliveries: merge(before.deliveries, update.deliveries, byId, (one) => one.deliveredAt),
+    checkRecords: merge(before.checkRecords, update.checkRecords ?? [], byId, byId),
+    plantedRuns: merge(before.plantedRuns, update.plantedRuns ?? [], byId, byCreation),
+    ruleTrials: merge(before.ruleTrials, update.ruleTrials ?? [], byId, byCreation),
     storageProblem: update.storageProblem ?? null,
   };
 }
@@ -235,6 +248,67 @@ export const openNeeds = (
       status !== "discarded" &&
       change.needs?.some((need) => need.id === id) === true,
   );
+
+export type CheckResultAt = GatekeeperCheckRecord["results"][number];
+
+/** The checks a project has now, each with its last real result. Null for one that never ran. */
+export const projectChecks = (
+  factory: FactoryState,
+  projectId: ProjectId,
+): ReadonlyArray<{
+  readonly check: GatekeeperConfig["checks"][number];
+  readonly result: CheckResultAt | null;
+}> => {
+  const results = factory.checkRecords.find((one) => one.projectId === projectId)?.results ?? [];
+  return (
+    factory.configs
+      .find((one) => one.projectId === projectId)
+      ?.checks.map((check) => ({
+        check,
+        result: results.find(({ command }) => command === check.command) ?? null,
+      })) ?? []
+  );
+};
+
+export interface PlantedCount {
+  readonly caught: number;
+  readonly missed: number;
+  readonly inconclusive: number;
+  /** Those that say something about the checks. */
+  readonly decided: number;
+}
+
+export const plantedCount = ({ defects }: Pick<PlantedRun, "defects">): PlantedCount => {
+  const count = (outcome: PlantedRun["defects"][number]["outcome"]) =>
+    defects.filter((defect) => defect.outcome === outcome).length;
+  const [caught, missed] = [count("caught"), count("missed")];
+  return { caught, missed, inconclusive: count("inconclusive"), decided: caught + missed };
+};
+
+/** The errors no check noticed, until the user asks for tests or puts the run aside. */
+export const isPlantedWaiting = (run: PlantedRun): boolean =>
+  isPlantedRunOver(run) &&
+  run.dismissedAt === null &&
+  run.defects.some(({ outcome, coverRequestedAt }) => outcome === "missed" && !coverRequestedAt);
+
+/** A finished run answers for the older ones of its project. */
+export const isPlantedReplaced = (run: PlantedRun, runs: ReadonlyArray<PlantedRun>): boolean =>
+  runs
+    .slice(runs.indexOf(run) + 1)
+    .some(({ projectId, status }) => projectId === run.projectId && status === "done");
+
+/** A suggested trial waits for its start, and an ended one for the user's choice. */
+export const isTrialWaiting = ({ status }: Pick<RuleTrial, "status">): boolean =>
+  status === "suggested" || status === "ready" || status === "failed";
+
+/** The open trial of a suggestion, where the suggestion is answered too. */
+export const trialOfSuggestion = (
+  factory: FactoryState | null,
+  suggestionId: string,
+): RuleTrial | null =>
+  factory?.ruleTrials.find(
+    (trial) => trial.suggestionId === suggestionId && !isRuleTrialOver(trial),
+  ) ?? null;
 
 /** Finished work of a guarded project that is still on its way in, so it is not said to be ready. */
 export const undeliveredThreads = (factory: FactoryState): ReadonlySet<ThreadId> =>

@@ -2,6 +2,8 @@ import {
   centralBoard,
   type CentralBoardGroup,
   type CentralJob,
+  type CentralOutcome,
+  centralOutcomes,
   centralResults,
 } from "@t3tools/client-runtime/central";
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
@@ -22,6 +24,7 @@ import {
   type GatekeeperBatch,
   type GatekeeperChange,
 } from "@t3tools/contracts/gatekeeper";
+import { isMaestro } from "@t3tools/contracts/maestro";
 import {
   isMaestroPairOver,
   MAESTRO_PAIR_MAX_ROUNDS,
@@ -30,27 +33,42 @@ import {
 } from "@t3tools/contracts/maestroPair";
 import { Link } from "@tanstack/react-router";
 import { type Msg, msg, part, plural, T, useGT, useLocale, useMessages } from "gt-react";
-import { SettingsIcon } from "lucide-react";
+import { SettingsIcon, ShieldCheckIcon } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { cn } from "../../lib/utils";
-import { useProject } from "../../state/entities";
-import { useFactorySupported, useProjectQueues } from "../../state/factory";
+import { useProject, useProjects } from "../../state/entities";
+import {
+  useFactoryState,
+  useFactorySupported,
+  useProjectQueues,
+  useTeamQualitySupported,
+} from "../../state/factory";
 import { useEnvironmentScope } from "../../state/session";
 import { textDirection } from "../../textDirection";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { type Look, LOOKS, PAIR_PHASES } from "../factory/factoryText";
+import { usePlantedText } from "../factory/plantedText";
+import { PlantedRunCard } from "../factory/PlantedRunCard";
+import { RuleTrialCard } from "../factory/RuleTrialCard";
+import { TRIAL_STATUSES } from "../factory/ruleTrialText";
 import { PageTabs } from "../PageTabs";
 import { openTeammateDialog } from "../teammates/teammateDialogStore";
 import { TeammateFace } from "../teammates/TeammateFace";
 import { Button } from "../ui/button";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { ScrollArea } from "../ui/scroll-area";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
+import { DefectsStep } from "./DefectsStep";
+import { ImproveStep, TrialFace } from "./ImproveStep";
+import { ROW, RowButton } from "./RowButton";
 
 export const CENTRAL_TABS = ["board", "rules", "results"] as const;
 export type CentralTab = (typeof CENTRAL_TABS)[number];
+
+/** The steps an address can name. */
+export const CENTRAL_STEPS = ["defects", "deliver", "improve"] as const;
+export type CentralStep = (typeof CENTRAL_STEPS)[number];
 
 const TAB_LABELS: Readonly<Record<CentralTab, string | Msg>> = {
   board: msg({ context: "tab, the Maestro's jobs by where they stand" })`Board`,
@@ -73,6 +91,12 @@ const STEPS: ReadonlyArray<{
     groups: ["waiting", "decide"],
   },
   {
+    id: "defects",
+    title: msg({ context: "step of the work, a verb: keep them out" })`Catch defects`,
+    description: msg("The computer checks. Saying it is ready is not enough"),
+    groups: [],
+  },
+  {
     id: "divide",
     title: msg({ context: "step of the work, a verb: split it between teammates" })`Divide`,
     description: msg("Each teammate takes care of one part"),
@@ -83,6 +107,12 @@ const STEPS: ReadonlyArray<{
     title: msg({ context: "step of the work, a verb" })`Deliver`,
     description: msg("What is done, for you to check"),
     groups: ["done"],
+  },
+  {
+    id: "improve",
+    title: msg({ context: "step of the work, a verb" })`Improve`,
+    description: msg("Try a rule blind before you keep it"),
+    groups: [],
   },
 ];
 
@@ -113,7 +143,7 @@ export function CentralPanel(props: {
   /** Leads to its card in the list of what waits. */
   readonly onNeed: (key: string) => void;
   /** The step to scroll to and focus. */
-  readonly step: "deliver" | null;
+  readonly step: CentralStep | null;
   readonly onStepShown: () => void;
 }) {
   const gt = useGT();
@@ -168,15 +198,12 @@ const jobLink = (environmentId: EnvironmentId, { job, plan }: CentralJob) => ({
   params: buildThreadRouteParams(scopeThreadRef(environmentId, job.threadId ?? plan.threadId)),
 });
 
-const ROW =
-  "-mx-2 flex items-center gap-2.25 rounded-md px-2 outline-none hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
-
 function Board(props: {
   readonly environmentId: EnvironmentId;
   readonly jobs: ReadonlyArray<CentralJob>;
   readonly entries: ReadonlyArray<TeammateEntry>;
   readonly onNeed: (key: string) => void;
-  readonly step: "deliver" | null;
+  readonly step: CentralStep | null;
   readonly onStepShown: () => void;
   readonly onResults: () => void;
 }) {
@@ -186,9 +213,30 @@ function Board(props: {
   const [projectId, setProjectId] = useState<string | null>(null);
   const [showNotDone, setShowNotDone] = useState(false);
   const { environmentId } = props;
-  const projects = new Map(
-    props.jobs.map(({ job }) => [job.projectId as string, job.projectTitle]),
+  const factory = useFactoryState(environmentId);
+  const hasQuality = useTeamQualitySupported(environmentId);
+  const known = useProjects();
+  const qualityProjects = new Map<string, string>(
+    !hasQuality
+      ? []
+      : [
+          ...props.entries.flatMap(({ teammate }) =>
+            isMaestro(teammate) ? [] : [teammate.projectId],
+          ),
+          ...(factory?.configs ?? []).map(({ projectId: own }) => own),
+          ...(factory?.plantedRuns ?? []).map(({ projectId: own }) => own),
+          ...(factory?.ruleTrials ?? []).map(({ projectId: own }) => own),
+        ].flatMap((own) => {
+          const project = known.find(
+            (one) => one.environmentId === environmentId && one.id === own,
+          );
+          return project === undefined ? [] : [[own, project.title] as const];
+        }),
   );
+  const projects = new Map([
+    ...props.jobs.map(({ job }) => [job.projectId as string, job.projectTitle] as const),
+    ...qualityProjects,
+  ]);
   const chosen = projectId !== null && projects.has(projectId) ? projectId : null;
   const board = centralBoard(
     props.jobs.filter(({ job }) => chosen === null || job.projectId === chosen),
@@ -197,13 +245,15 @@ function Board(props: {
   const waiting = new Set<string>(
     props.entries.flatMap(({ waitingJobThreads }) => waitingJobThreads.map((thread) => thread.id)),
   );
-  const deliverRef = useRef<HTMLHeadingElement>(null);
+  const headings = useRef(new Map<string, HTMLHeadingElement>());
+  const focusStep = (wanted: CentralStep) => headings.current.get(wanted)?.focus();
   const { step: wantedStep, onStepShown } = props;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- scrolls to and focuses the DOM heading that the URL names
   useEffect(() => {
     if (wantedStep === null) return;
-    deliverRef.current?.scrollIntoView({ block: "start" });
-    deliverRef.current?.focus({ preventScroll: true });
+    const heading = headings.current.get(wantedStep);
+    heading?.scrollIntoView({ block: "start" });
+    heading?.focus({ preventScroll: true });
     onStepShown();
   }, [wantedStep, onStepShown]);
   const lines = useDeliveryLines(environmentId, props.entries).filter(
@@ -238,7 +288,7 @@ function Board(props: {
         </div>
       ) : null}
       <ol>
-        {STEPS.map((step, index) => {
+        {STEPS.filter(({ groups }) => hasQuality || groups.length > 0).map((step, index) => {
           const jobs = step.groups.flatMap((group) => board[group]);
           const isDeliver = step.id === "deliver";
           const shown = isDeliver ? jobs.slice(0, DONE_SHOWN) : jobs;
@@ -254,8 +304,11 @@ function Board(props: {
               <section aria-labelledby={`${id}-${step.id}`} className="min-w-0 flex-1">
                 <h3
                   id={`${id}-${step.id}`}
-                  ref={isDeliver ? deliverRef : undefined}
-                  tabIndex={isDeliver ? -1 : undefined}
+                  ref={(element) => {
+                    if (element === null) headings.current.delete(step.id);
+                    else headings.current.set(step.id, element);
+                  }}
+                  tabIndex={-1}
                   className="rounded-sm text-base leading-5.5 font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
                 >
                   {m(step.title)}
@@ -280,7 +333,25 @@ function Board(props: {
                       />
                     ))
                   : null}
-                {shown.length === 0 ? (
+                {step.id === "defects" ? (
+                  <DefectsStep
+                    environmentId={environmentId}
+                    projects={qualityProjects}
+                    chosen={chosen}
+                    onProject={setProjectId}
+                    onNeed={props.onNeed}
+                    onLeft={() => focusStep("defects")}
+                  />
+                ) : step.id === "improve" ? (
+                  <ImproveStep
+                    environmentId={environmentId}
+                    projects={qualityProjects}
+                    chosen={chosen}
+                    onNeed={props.onNeed}
+                    onResults={props.onResults}
+                    onLeft={() => focusStep("improve")}
+                  />
+                ) : shown.length === 0 ? (
                   hasLines ? null : (
                     <p className="pt-1.5 text-sm text-muted-foreground">
                       <T context="a step of the work without any job">Nothing now</T>
@@ -420,7 +491,7 @@ function BoardRow(props: {
 function useEntryTime() {
   const m = useMessages();
   const locale = useLocale();
-  const today = new Date(useNowMinute()).toDateString();
+  const today = new Date(`${useNowMinute()}:00Z`).toDateString();
   return (iso: string) => {
     const at = new Date(iso);
     return at.toDateString() === today
@@ -456,35 +527,6 @@ const PARTICIPANT_STATES: Readonly<
     look: LOOKS.failed,
   },
 };
-
-/** A row that leads somewhere in this page. */
-function RowButton(props: {
-  readonly hint: string;
-  readonly label?: string;
-  readonly onClick: () => void;
-  readonly children: ReactNode;
-}) {
-  return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <button
-            type="button"
-            aria-label={props.label}
-            onClick={props.onClick}
-            className={cn(
-              ROW,
-              "h-8 w-[calc(100%+--spacing(4))] cursor-pointer text-start text-sm pointer-coarse:h-11",
-            )}
-          />
-        }
-      >
-        {props.children}
-      </TooltipTrigger>
-      <TooltipPopup>{props.hint}</TooltipPopup>
-    </Tooltip>
-  );
-}
 
 /** One job for two: its title once, then everyone who works on it. */
 function PairRows(props: {
@@ -788,10 +830,10 @@ function Results(props: {
   const gt = useGT();
   const m = useMessages();
   const locale = useLocale();
-  const now = new Date(useNowMinute());
+  const now = new Date(`${useNowMinute()}:00Z`);
   const timeOf = useEntryTime();
   const [limit, setLimit] = useState(RESULTS_STEP);
-  const { done } = centralBoard(props.jobs);
+  const done = centralOutcomes(centralBoard(props.jobs).done, useFactoryState(props.environmentId));
   if (done.length === 0) {
     return (
       <p className="py-4 text-sm text-muted-foreground">
@@ -814,7 +856,17 @@ function Results(props: {
           <section key={title} className="border-b py-3 last:border-b-0">
             <h3 className="text-base font-semibold">{title}</h3>
             <ul className="pt-1">
-              {jobs.map((one) => {
+              {jobs.map((outcome) => {
+                if (outcome.kind !== "job") {
+                  return (
+                    <QualityResult
+                      key={outcome.key}
+                      environmentId={props.environmentId}
+                      outcome={outcome}
+                    />
+                  );
+                }
+                const { one } = outcome;
                 const { job, plan } = one;
                 return (
                   <li key={one.key}>
@@ -874,5 +926,78 @@ function Results(props: {
         </Button>
       ) : null}
     </>
+  );
+}
+
+/** A try of the checks or of a rule. It is no job, and unfolds where it is. */
+function QualityResult(props: {
+  readonly environmentId: EnvironmentId;
+  readonly outcome: Exclude<CentralOutcome, { kind: "job" }>;
+}) {
+  const gt = useGT();
+  const m = useMessages();
+  const panelId = useId();
+  const plantedText = usePlantedText();
+  const [open, setOpen] = useState(false);
+  const { environmentId, outcome } = props;
+  const isTrial = outcome.kind === "trial";
+  const { projectTitle } = isTrial ? outcome.trial : outcome.run;
+  const text = isTrial ? `“${outcome.trial.rule}”` : plantedText(outcome.run);
+  const canOpen = isTrial || outcome.run.defects.some((defect) => defect.outcome === "missed");
+  const content = (
+    <>
+      {isTrial ? (
+        <TrialFace trial={outcome.trial} className="size-5.5" />
+      ) : (
+        <ShieldCheckIcon aria-hidden className="size-5.5 shrink-0 p-0.5 text-muted-foreground" />
+      )}
+      <span className="min-w-0 flex-1">
+        <span dir={textDirection(text)} className="line-clamp-3 font-medium wrap-anywhere">
+          {text}
+        </span>
+        <span className="block truncate text-xs text-muted-foreground">
+          <bdi>{projectTitle}</bdi> · {isTrial ? gt`Trial of a rule` : gt`Planted defect`}
+        </span>
+        {isTrial ? (
+          <span className={cn("block text-xs", TRIAL_STATUSES[outcome.trial.status][1])}>
+            {m(TRIAL_STATUSES[outcome.trial.status][0])}
+          </span>
+        ) : null}
+      </span>
+      <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+        {outcome.endedAt === null ? null : formatRelativeTimeLabel(outcome.endedAt, m)}
+      </span>
+    </>
+  );
+  const row =
+    "-mx-2 flex min-h-11 w-[calc(100%+--spacing(4))] items-start gap-2.25 px-2 py-2 text-start text-sm";
+  return (
+    <li>
+      {canOpen ? (
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={open ? panelId : undefined}
+          onClick={() => setOpen(!open)}
+          className={cn(
+            row,
+            "cursor-pointer rounded-md outline-none hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+          )}
+        >
+          {content}
+        </button>
+      ) : (
+        <div className={row}>{content}</div>
+      )}
+      {open ? (
+        <div id={panelId} className="pb-2">
+          {isTrial ? (
+            <RuleTrialCard environmentId={environmentId} trial={outcome.trial} />
+          ) : (
+            <PlantedRunCard environmentId={environmentId} run={outcome.run} />
+          )}
+        </div>
+      ) : null}
+    </li>
   );
 }

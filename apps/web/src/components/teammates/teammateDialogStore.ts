@@ -8,6 +8,7 @@ import type { TeammateRole } from "@t3tools/contracts/teammate";
 import { create } from "zustand";
 
 import type { MaestroDraft } from "./maestroDraft";
+import type { RuleTrialStart } from "./RuleTrialDialog";
 import type { RoutineDraft } from "./teammateDraft";
 
 /** Where the routines dialog opens. Without one it shows the list. */
@@ -33,6 +34,11 @@ export type TeammateDialogRequest =
       readonly returnTo?: TeammateDialogRequest;
     }
   | { readonly kind: "gatekeeper"; readonly project: ScopedProjectRef }
+  | {
+      readonly kind: "rule-trial";
+      readonly project: ScopedProjectRef;
+      readonly start?: RuleTrialStart;
+    }
   | { readonly kind: "guide"; readonly returnTo?: TeammateDialogRequest }
   /** Creates the Maestro, or changes it when `key` names one. */
   | { readonly kind: "maestro"; readonly key?: string; readonly draft?: MaestroDraft }

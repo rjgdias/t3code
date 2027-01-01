@@ -118,6 +118,10 @@ export const ProjectRulesUpdate = Schema.Struct({
   questions: ForwardCompatibleArray(ProjectRulesQuestion),
   /** Null without a project, and while the notes folder cannot be read. */
   project: Schema.NullOr(ProjectRulesState),
+  /** Which folder holds the rules of which project, to tell whose note a suggestion is for. */
+  folders: Schema.optionalKey(
+    Schema.Array(Schema.Struct({ projectId: ProjectId, folder: Schema.String })),
+  ),
   storageProblem: Schema.optionalKey(TeammateStorageProblem),
 });
 export type ProjectRulesUpdate = typeof ProjectRulesUpdate.Type;
