@@ -476,8 +476,8 @@ function RuleTrialForm(props: {
           {(own ?? options).warnings.includes("full-access") ? (
             <Warning>
               <T>
-                Who does it has full access to the computer and could open the note by itself. If
-                that happens, the two versions are not that different.
+                Someone who takes part has full access to the computer and could open the note. If
+                that happens, the result is worth less.
               </T>
             </Warning>
           ) : null}

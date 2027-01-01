@@ -371,7 +371,10 @@ const make = Effect.gen(function* () {
               : repeated === null
                 ? null
                 : { reason: "repeated", detail: repeated };
-      const writer = team.writer === null ? null : yield* participantOf(team.writer);
+      const participants = yield* Effect.forEach(
+        [...(team.writer === null ? [] : [team.writer]), ...team.reviewers],
+        participantOf,
+      );
       return {
         rules: Option.match(note, {
           onNone: () => [],
@@ -393,7 +396,9 @@ const make = Effect.gen(function* () {
         missingRoles: team.missingRoles,
         blocked,
         warnings:
-          rule !== null && rule.origin !== "new" && writer?.runtimeMode === "full-access"
+          rule !== null &&
+          rule.origin !== "new" &&
+          participants.some(({ runtimeMode }) => runtimeMode === "full-access")
             ? ["full-access"]
             : [],
       };

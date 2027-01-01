@@ -59,9 +59,13 @@ export function RuleTrialCard(props: {
           : trial.status === "stopped"
             ? gt`You stopped the trial, so there is no winner`
             : trial.result === "won"
-              ? gt`The rule won in ${{ count: count("with") }} of ${{ total }} tasks`
+              ? total === 1
+                ? gt`The rule won`
+                : gt`The rule won in ${{ count: count("with") }} of ${{ total }} tasks`
               : trial.result === "lost"
-                ? gt`The rule lost in ${{ count: count("without") }} of ${{ total }} tasks`
+                ? total === 1
+                  ? gt`The rule lost`
+                  : gt`The rule lost in ${{ count: count("without") }} of ${{ total }} tasks`
                 : trial.result === "tie"
                   ? gt`It was a tie`
                   : gt`The trial ended`;
